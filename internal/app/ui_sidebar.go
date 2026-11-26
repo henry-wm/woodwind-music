@@ -23,8 +23,14 @@ func (a *app) sidebar(cx *core.Scope, top core.Points) core.Node {
 	if left > 0 {
 		paddingTop = top + 4
 	}
-	return core.View{Style: core.Style{Width: core.Pt(sidebarWidth), Height: core.Pct(100), Background: p.sidebar,
-		Direction: core.Column, Padding: core.Edges{Top: paddingTop, Right: 14, Bottom: 14, Left: 14}, Gap: 4},
+	sideStyle := core.Style{Width: core.Pt(sidebarWidth), Height: core.Pct(100), Background: p.sidebar,
+		BackdropFilters: p.frostFilters(20), ZIndex: 1,
+		Direction: core.Column, Padding: core.Edges{Top: paddingTop, Right: 14, Bottom: 14, Left: 14}, Gap: 4}
+	if p.useFrost {
+		sideStyle.Borders = core.Edges{Right: 1}
+		sideStyle.BorderColor = p.hairline
+	}
+	return core.View{Style: sideStyle,
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node { a.rev.Get(); return a.sourceRow(p, top, left) }),
 			a.searchField(p),
@@ -81,9 +87,12 @@ func (a *app) sourceRow(p palette, top, left core.Points) core.Node {
 		items = append(items, sourceMenuOption(p, id, plug.Info().Name,
 			func() bool { return a.source().Info().ID == id }, func() { a.switchSource(id) }))
 	}
-	fill, edge := core.RGB(0xf6f6f6), core.RGBA(0x000000, 0.12)
-	if p.dark {
-		fill, edge = core.RGB(0x2b2b2e), core.RGBA(0xffffff, 0.14)
+	fill, edge := p.popupBg, p.popupBorder
+	if fill == 0 {
+		fill, edge = core.RGB(0xf6f6f6), core.RGBA(0x000000, 0.12)
+		if p.dark {
+			fill, edge = core.RGB(0x2b2b2e), core.RGBA(0xffffff, 0.14)
+		}
 	}
 	return base.Menu{TestID: "source-switcher", Label: a.sourceName(), Trigger: row, Style: style,
 		Placement: core.PlaceBottom, Align: core.AlignStart, Offset: 6, Margin: 8,
@@ -116,16 +125,56 @@ func (a *app) navItem(p palette, id string, svg *core.SVG, label string, selecte
 	if selected {
 		fg = p.accent
 	}
+	var children []core.Node
+	if selected && p.useFrost {
+		children = append(children, core.View{
+			Style: core.Style{
+				Position:      core.Absolute,
+				Left:          core.Pt(0),
+				Top:           core.Pt(6),
+				Bottom:        core.Pt(6),
+				Width:         core.Pt(3),
+				CornerRadius:  2,
+				Background:    p.accent,
+				Gradients:     p.accentGradient(180),
+				PointerEvents: core.PointerEventsNone,
+			},
+		})
+	}
+	children = append(children,
+		icon(svg, 17, fg),
+		core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: p.text}},
+	)
+	if selected && p.crestSVG != nil {
+		children = append(children, core.Icon{
+			SVG: p.crestSVG,
+			Style: core.Style{
+				Width:         core.Pt(14),
+				Height:        core.Pt(14),
+				FlexShrink:    0,
+				Color:         p.accent,
+				Opacity:       core.Alpha(0.88),
+				PointerEvents: core.PointerEventsNone,
+			},
+		})
+	}
 	b := base.Button{Label: label, TestID: id, OnPress: func(core.PressEvent) { onPress() },
 		Selected: func() bool { return selected },
 		StyleFunc: func() core.Style {
 			s := core.Style{Height: core.Pt(34), Padding: core.Symmetric(0, 10), Gap: 10, Direction: core.Row,
-				AlignItems: core.AlignCenter, CornerRadius: 8, Color: p.text, Hover: &core.Style{Background: p.hover}}
+				AlignItems: core.AlignCenter, CornerRadius: 10, Color: p.text, Overflow: core.Hidden,
+				Hover: &core.Style{Background: p.hover}}
 			if selected {
-				s.Background = p.press
+				if p.useFrost {
+					s.Background = p.navActive
+					s.BorderWidth = 0.75
+					s.BorderColor = p.navActiveBorder
+				} else {
+					s.Background = p.press
+				}
 			}
 			return s
-		}, Children: []core.Node{icon(svg, 17, fg), text(label, 13.5, core.FontWeightMedium, p.text)}}
+		}, Children: children}
 	return b
 }
 

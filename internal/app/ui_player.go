@@ -64,8 +64,12 @@ func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
 				Children: []core.Node{icon(lucideVolume, 16, p.muted)}},
 			a.volumeSlider(p, volumeWidth),
 		}})
+	barBg := p.playerBar
+	if barBg == 0 {
+		barBg = p.bg
+	}
 	return core.View{TestID: "player-bar", Style: core.Style{Height: core.Pt(playerBarHeight), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter,
-		Padding: core.Symmetric(0, 18), Gap: 16, Background: p.bg, Borders: core.Edges{Top: 1},
+		Padding: core.Symmetric(0, 18), Gap: 16, Background: barBg, BackdropFilters: p.frostFilters(22), ZIndex: 2, Borders: core.Edges{Top: 1},
 		BorderColor: p.hairline}, Children: []core.Node{
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(trackWidth)}, Children: []core.Node{left}},
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(192), Direction: core.Column, AlignItems: core.AlignCenter, Gap: 1}, Children: []core.Node{
@@ -181,32 +185,70 @@ func (a *app) transport(p palette, fg core.Color, size core.Points) []core.Node 
 	if playing {
 		glyph = transportPause
 	}
+	playStyle := core.Style{Width: core.Pt(size*1.25 + 16), Height: core.Pt(size*1.25 + 16), CornerRadius: 999,
+		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+		Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}}
+	playIconColor := p.text
+	if p.useFrost {
+		playStyle.Background = p.accent
+		playStyle.Gradients = p.accentGradient(135)
+		playStyle.ShadowColor = p.accent.Faded(0.42)
+		playStyle.ShadowRadius = 10
+		playStyle.ShadowOffset = core.Point{Y: 3}
+		playStyle.Hover = &core.Style{Opacity: core.Alpha(0.92)}
+		playStyle.Active = &core.Style{Opacity: core.Alpha(0.84)}
+		playIconColor = p.onAccent
+	}
 	return []core.Node{core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: size * 0.5}, Children: []core.Node{
 		a.playbackModeButton("playback-mode", size*0.62, fg, sideStyle),
 		a.roundButton(nil, p, size*0.85, p.text, i18n.T("Previous"), transportPrev, pl.Prev),
 		base.Button{Label: i18n.T("Play/Pause"), TestID: "play-pause", OnPress: func(core.PressEvent) { a.toggle() },
-			Style: core.Style{Width: core.Pt(size*1.25 + 16), Height: core.Pt(size*1.25 + 16), CornerRadius: 999,
-				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-				Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
-			Children: []core.Node{icon(glyph, size*1.25, p.text)}},
+			Style:    playStyle,
+			Children: []core.Node{icon(glyph, size*1.12, playIconColor)}},
 		a.roundButton(nil, p, size*0.85, p.text, i18n.T("Next"), transportNext, pl.Next),
 		a.playbackQueueButton("playback-queue", size*0.62, fg, sideStyle),
 	}}}
 }
 
 // progress is the bar of what has played. On the Now Playing view it is
-// drawn in white; in the bar, in the accent.
+// drawn in white; in the bar, in the theme's gradient with a sculpted
+// seasonal thumb when a skin is active.
 func (a *app) progress(p palette, nowPlaying bool) core.Node {
+	return themedProgress{a: a, p: p, nowPlaying: nowPlaying}
+}
+
+type themedProgress struct {
+	a          *app
+	p          palette
+	nowPlaying bool
+}
+
+func (tp themedProgress) Render(cx *core.Scope) core.Node {
+	a, p := tp.a, tp.p
 	track := p.accent
-	if nowPlaying {
+	if tp.nowPlaying {
 		track = core.RGB(0xffffff)
 	}
 	rest := p.press
-	if nowPlaying {
+	if tp.nowPlaying {
 		rest = core.RGBA(0xffffff, 0.18)
 	}
 	pl := a.pl
-	return base.Slider{
+	dragPct := core.NewSignal(cx, -1.0)
+	rangeStyle := core.Style{Height: core.Pt(4), CornerRadius: 2, Background: track}
+	if !tp.nowPlaying && p.useFrost {
+		rangeStyle.Height = core.Pt(5)
+		rangeStyle.CornerRadius = 2.5
+		rangeStyle.Gradients = p.accentGradient(90)
+	}
+	indStyle := core.Style{Height: core.Pt(4), CornerRadius: 2,
+		Margin: core.Edges{Top: 7, Left: 0, Right: 0}, Background: rest}
+	if !tp.nowPlaying && p.useFrost {
+		indStyle.Height = core.Pt(5)
+		indStyle.CornerRadius = 2.5
+		indStyle.Margin = core.Edges{Top: 6.5, Left: 0, Right: 0}
+	}
+	slider := base.Slider{
 		Value: func() base.SliderValue {
 			a.tick.Get()
 			return base.SingleValue(pl.Position().Seconds())
@@ -216,22 +258,69 @@ func (a *app) progress(p palette, nowPlaying bool) core.Node {
 			a.tick.Get()
 			return max(1, pl.Duration().Seconds())
 		},
-		OnChangeEnd: func(v base.SliderValue) { pl.Seek(time.Duration(v.End * float64(time.Second))) },
-		Label:       i18n.T("Progress"),
-		TestID:      "progress",
-		ValueText:   func(v float64) string { return clock(time.Duration(v * float64(time.Second))) },
-		Style:       core.Style{Height: core.Pt(18)},
-		TrackStyle:  core.Style{Height: core.Pt(18)},
-		IndicatorStyle: core.Style{Height: core.Pt(4), CornerRadius: 2,
-			Margin: core.Edges{Top: 7, Left: 0, Right: 0}, Background: rest},
-		RangeStyle: core.Style{Height: core.Pt(4), CornerRadius: 2, Background: track},
-		ThumbStyle: core.Style{Width: core.Pt(0), Height: core.Pt(0)},
+		OnChange: func(v base.SliderValue) {
+			dur := max(1, pl.Duration().Seconds())
+			dragPct.Set(min(1, max(0, v.End/dur)))
+		},
+		OnChangeEnd: func(v base.SliderValue) {
+			dragPct.Set(-1)
+			pl.Seek(time.Duration(v.End * float64(time.Second)))
+		},
+		Label:          i18n.T("Progress"),
+		TestID:         "progress",
+		ValueText:      func(v float64) string { return clock(time.Duration(v * float64(time.Second))) },
+		Style:          core.Style{Height: core.Pt(18)},
+		TrackStyle:     core.Style{Height: core.Pt(18)},
+		IndicatorStyle: indStyle,
+		RangeStyle:     rangeStyle,
+		ThumbStyle:     core.Style{Width: core.Pt(0), Height: core.Pt(0)},
+	}
+	if tp.nowPlaying || p.thumbSVG == nil {
+		return slider
+	}
+	thumb := core.View{
+		TestID: "progress-theme-thumb",
+		StyleFunc: func() core.Style {
+			pct := dragPct.Get()
+			if pct < 0 {
+				a.tick.Get()
+				dur := pl.Duration().Seconds()
+				if dur > 0 {
+					pct = min(1, max(0, pl.Position().Seconds()/dur))
+				} else {
+					pct = 0
+				}
+			}
+			return core.Style{
+				Position:      core.Absolute,
+				Top:           core.Pt(-1),
+				Left:          core.Pct(float32(pct * 100)),
+				Width:         core.Pt(20),
+				Height:        core.Pt(20),
+				AlignItems:    core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Transform:     core.Transform{TranslateXPercent: -50},
+				PointerEvents: core.PointerEventsNone,
+			}
+		},
+		Children: []core.Node{icon(p.thumbSVG, 19, p.accent)},
+	}
+	return core.View{
+		Style:    core.Style{Height: core.Pt(18), Width: core.Pct(100), JustifyContent: core.JustifyCenter},
+		Children: []core.Node{slider, thumb},
 	}
 }
 
 // volumeSlider is the volume in the player bar.
 func (a *app) volumeSlider(p palette, width core.Points) core.Node {
 	pl := a.pl
+	rangeStyle := core.Style{Height: core.Pt(4), CornerRadius: 2, Background: p.muted}
+	thumbStyle := core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, Background: p.text}
+	if p.useFrost {
+		rangeStyle.Background = p.accent
+		rangeStyle.Gradients = p.accentGradient(90)
+		thumbStyle = core.Style{Width: core.Pt(10), Height: core.Pt(10), CornerRadius: 5, Background: p.white, BorderWidth: 1.5, BorderColor: p.accent}
+	}
 	return base.Slider{
 		Value: func() base.SliderValue { a.tick.Get(); return base.SingleValue(pl.Volume() * 100) },
 		Min:   func() float64 { return 0 },
@@ -247,8 +336,8 @@ func (a *app) volumeSlider(p palette, width core.Points) core.Node {
 		TrackStyle: core.Style{Height: core.Pt(18)},
 		IndicatorStyle: core.Style{Height: core.Pt(4), CornerRadius: 2,
 			Margin: core.Edges{Top: 7, Left: 0, Right: 0}, Background: p.press},
-		RangeStyle: core.Style{Height: core.Pt(4), CornerRadius: 2, Background: p.muted},
-		ThumbStyle: core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, Background: p.text},
+		RangeStyle: rangeStyle,
+		ThumbStyle: thumbStyle,
 	}
 }
 

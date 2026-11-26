@@ -46,7 +46,16 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		body = append(body, a.phoneFeature(p, a.home.Sections[featured], featured))
 	}
 	if shortcuts := a.phoneDiscoveryShortcuts(p); len(shortcuts) > 0 {
-		body = append(body, core.View{TestID: "phone-discovery-shortcuts", Style: core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 14, Bottom: 8}}, Children: shortcuts})
+		shortcutStyle := core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 14, Bottom: 8}}
+		if p.isFullBackdrop() {
+			shortcutStyle.Background = p.trayBg
+			shortcutStyle.BorderWidth = 0.75
+			shortcutStyle.BorderColor = p.trayBorder
+			shortcutStyle.CornerRadius = 16
+			shortcutStyle.Padding = core.Symmetric(4, 4)
+			shortcutStyle.BackdropFilters = p.frostFilters(14)
+		}
+		body = append(body, core.View{TestID: "phone-discovery-shortcuts", Style: shortcutStyle, Children: shortcuts})
 	}
 	if featured >= 0 {
 		body = append(body, a.phoneHomeSection(p, a.home.Sections[featured], featured, 3)...)
@@ -141,6 +150,23 @@ func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) [
 	}
 	if sec.Empty != "" && len(sec.Tracks) == 0 && len(cards) == 0 {
 		body = append(body, text(sec.Empty, phoneFontBody, core.FontWeightNormal, p.muted))
+	}
+	if p.isFullBackdrop() && len(body) > 0 {
+		return []core.Node{
+			core.View{
+				Style: core.Style{
+					Direction:       core.Column,
+					Background:      p.trayBg,
+					BorderWidth:     0.75,
+					BorderColor:     p.trayBorder,
+					CornerRadius:    16,
+					Padding:         core.Edges{Top: 2, Right: 12, Bottom: 10, Left: 12},
+					Margin:          core.Edges{Top: 10, Bottom: 4},
+					BackdropFilters: p.frostFilters(14),
+				},
+				Children: body,
+			},
+		}
 	}
 	return body
 }
@@ -238,8 +264,18 @@ func (a *app) phoneDiscoveryShortcuts(p palette) []core.Node {
 	return result
 }
 func (a *app) phoneShortcut(p palette, id, label string, svg *core.SVG, action func()) core.Node {
+	tileStyle := core.Style{Width: core.Pt(34), Height: core.Pt(30), CornerRadius: 10, Background: p.accent.Faded(.07), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
+	if p.useFrost {
+		tileStyle.Width = core.Pt(38)
+		tileStyle.Height = core.Pt(34)
+		tileStyle.CornerRadius = 12
+		tileStyle.Background = p.accentSoft
+		tileStyle.Gradients = []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.20), p.accentEnd.Faded(0.18))}
+		tileStyle.BorderWidth = 0.75
+		tileStyle.BorderColor = p.navActiveBorder
+	}
 	return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() }, Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(68), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 7, Padding: core.Symmetric(8, 2), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-		core.View{Style: core.Style{Width: core.Pt(34), Height: core.Pt(30), CornerRadius: 10, Background: p.accent.Faded(.07), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(svg, 19, p.accent)}},
+		core.View{Style: tileStyle, Children: []core.Node{icon(svg, 19, p.accent)}},
 		core.Text{Content: label, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.text}},
 	}}
 }

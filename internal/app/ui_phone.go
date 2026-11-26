@@ -37,8 +37,9 @@ func (a *app) selectPhoneTab(tab int) {
 func (a *app) phoneView(cx *core.Scope, p palette) core.Node {
 	return core.View{TestID: "app-root", Style: core.Style{Width: core.Pct(100), Height: core.Pct(100),
 		Direction: core.Column, Background: p.bg, Color: p.text, FontSize: phoneFontBody, PaddingEnv: core.EnvAll(core.EnvSafeArea)}, Children: []core.Node{
+		a.themeBackdropLayer(p),
 		a.phoneHeader(cx, p),
-		core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0), Background: p.bg, Overflow: core.Hidden}, Children: []core.Node{
+		core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0), Background: p.contentSurfaceBg(), ZIndex: 1, Overflow: core.Hidden}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node { a.rev.Get(); return a.page(cx, p) }),
 		}},
 		core.Show{When: func() bool { return cx.Env().KeyboardHeight() == 0 }, Then: func(cx *core.Scope) core.Node {
@@ -69,16 +70,20 @@ func (a *app) phoneSourceButton(p palette, id string) core.Node {
 	if page != pageHome && page != pageLibrary && page != pageSearch {
 		width = 88
 	}
+	pillBg := p.surface
+	if pillBg == 0 {
+		pillBg = p.sidebar
+	}
 	return base.Button{TestID: id, Label: a.sourceName(), OnPress: func(core.PressEvent) { a.openPhoneSheet("sources") },
 		Style: core.Style{Height: core.Pt(48), Width: core.Pt(width), MaxWidth: core.Pt(width), FlexShrink: 1, MinWidth: core.Pt(72), JustifyContent: core.JustifyCenter}, Children: []core.Node{
-			core.View{Style: core.Style{Width: core.Pct(100), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Padding: core.Symmetric(7, 10), CornerRadius: 14, Background: p.sidebar}, Children: []core.Node{
+			core.View{Style: core.Style{Width: core.Pct(100), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Padding: core.Symmetric(7, 10), CornerRadius: 14, Background: pillBg, BorderWidth: 0.5, BorderColor: p.hairline, BackdropFilters: p.frostFilters(14)}, Children: []core.Node{
 				core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: p.muted}}, icon(lucideChevronDown, 13, p.muted),
 			}},
 		}}
 }
 
 func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
-	return core.View{TestID: "phone-header", Style: core.Style{FlexShrink: 0, ZIndex: 1, Background: p.bg, Padding: core.Symmetric(4, 16)}, Children: []core.Node{
+	return core.View{TestID: "phone-header", Style: core.Style{FlexShrink: 0, ZIndex: 2, Background: p.contentSurfaceBg(), Padding: core.Symmetric(4, 16)}, Children: []core.Node{
 		core.Show{When: func() bool { return a.route.Get().page == pageSearch }, Then: func(*core.Scope) core.Node { return a.phoneSearchField(p) }, Else: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				a.rev.Get()
@@ -222,18 +227,38 @@ func (a *app) phoneNavigation(cx *core.Scope, p palette) core.Node {
 			if i == a.phoneTab {
 				color = p.accent
 			}
+			var tabChildren []core.Node
+			if i == a.phoneTab && p.useFrost {
+				tabChildren = append(tabChildren, core.View{
+					Style: core.Style{
+						Position:      core.Absolute,
+						Top:           core.Pt(0),
+						Width:         core.Pt(26),
+						Height:        core.Pt(2.5),
+						CornerRadius:  2,
+						Background:    p.accent,
+						Gradients:     p.accentGradient(90),
+						PointerEvents: core.PointerEventsNone,
+					},
+				})
+			}
+			tabChildren = append(tabChildren, icon(tab.svg, 21, color), text(tab.label, 10, core.FontWeightMedium, color))
 			tabs = append(tabs, base.Button{TestID: tab.id, Label: tab.label, Selected: func() bool { return index == a.phoneTab },
 				OnPress: func(core.PressEvent) { a.selectPhoneTab(index) }, Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), Height: core.Pt(58),
 					Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 4, Active: &core.Style{Background: p.hover}},
-				Children: []core.Node{icon(tab.svg, 21, color), text(tab.label, 10, core.FontWeightMedium, color)}})
+				Children: tabChildren})
 		}
-		return core.View{TestID: "phone-navigation", Style: core.Style{Direction: core.Row, FlexShrink: 0, Background: p.bg, Borders: core.Edges{Top: 1}, BorderColor: p.hairline}, Children: tabs}
+		navBg := p.playerBar
+		if navBg == 0 {
+			navBg = p.bg
+		}
+		return core.View{TestID: "phone-navigation", Style: core.Style{Direction: core.Row, FlexShrink: 0, ZIndex: 2, Background: navBg, BackdropFilters: p.frostFilters(22), Borders: core.Edges{Top: 1}, BorderColor: p.hairline}, Children: tabs}
 	})
 }
 
 func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
-	return core.View{TestID: "player-bar", Style: core.Style{FlexShrink: 0, ZIndex: 1, Padding: core.Edges{Top: 3, Left: 12, Right: 12, Bottom: 3}, Background: p.bg}, Children: []core.Node{
-		core.View{Style: core.Style{CornerRadius: 14, Background: p.sidebar, BorderWidth: .5, BorderColor: p.hairline, Overflow: core.Hidden}, Children: []core.Node{
+	return core.View{TestID: "player-bar", Style: core.Style{FlexShrink: 0, ZIndex: 2, Padding: core.Edges{Top: 3, Left: 12, Right: 12, Bottom: 3}, Background: p.contentSurfaceBg()}, Children: []core.Node{
+		core.View{Style: core.Style{CornerRadius: 16, Background: p.sidebar, BackdropFilters: p.frostFilters(22), BorderWidth: 0.75, BorderColor: p.hairline, Overflow: core.Hidden}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				a.playRev.Get()
 				tr := a.pl.Current()
@@ -287,7 +312,35 @@ func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
 				if d := a.pl.Duration(); d > 0 {
 					percent = float32(a.pl.Position()) / float32(d) * 100
 				}
-				return core.Style{Position: core.Absolute, Left: core.Pt(0), Bottom: core.Pt(0), Width: core.Pct(min(100, max(0, percent))), Height: core.Pt(2), Background: p.accent.Faded(.75)}
+				s := core.Style{Position: core.Absolute, Left: core.Pt(0), Bottom: core.Pt(0), Width: core.Pct(min(100, max(0, percent))), Height: core.Pt(2.5), Background: p.accent.Faded(.85)}
+				if p.useFrost {
+					s.Gradients = p.accentGradient(90)
+				}
+				return s
+			}},
+			core.Show{When: func() bool { return p.useFrost && p.thumbSVG != nil }, Then: func(*core.Scope) core.Node {
+				return core.View{
+					TestID: "mini-progress-thumb",
+					StyleFunc: func() core.Style {
+						a.tick.Get()
+						percent := float32(0)
+						if d := a.pl.Duration(); d > 0 {
+							percent = float32(a.pl.Position()) / float32(d) * 100
+						}
+						return core.Style{
+							Position:       core.Absolute,
+							Left:           core.Pct(min(97, max(3, percent))),
+							Bottom:         core.Pt(-2),
+							Width:          core.Pt(11),
+							Height:         core.Pt(11),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Transform:      core.Transform{TranslateXPercent: -50},
+							PointerEvents:  core.PointerEventsNone,
+						}
+					},
+					Children: []core.Node{icon(p.thumbSVG, 11, p.accent)},
+				}
 			}},
 		}},
 	}}

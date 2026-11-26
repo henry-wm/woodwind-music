@@ -81,6 +81,9 @@ func (a *app) settingsView(cx *core.Scope) core.Node {
 	cx.OnKey("mod+f", func() { a.settingsRef.Focus() })
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		a.rev.Get()
+		if a.themeRev != nil {
+			a.themeRev.Get()
+		}
 		p := a.palette(cx)
 		return core.Group{a.settingsLayout(cx, p, a.settingsCategories(p)), a.pluginDialogs(cx, true)}
 	})
@@ -348,7 +351,7 @@ func (r settingsRowDef) info(p palette) core.Node {
 // settingsCategories are the pages of the settings.
 func (a *app) settingsCategories(p palette) []settingsCatDef {
 	general := settingsCatDef{id: "general", label: i18n.T("General"), icon: lucide.Settings(),
-		groups: []settingsGroupDef{{rows: a.generalRows()}}}
+		groups: []settingsGroupDef{{rows: a.generalRows()}, a.themeSettingsGroup()}}
 
 	playbackRows := []settingsRowDef{
 		{label: i18n.T("Quality"), sub: i18n.T("What's asked of plugins that have a choice, from the next song on"),
@@ -544,7 +547,7 @@ func (a *app) appearanceControl(p palette) core.Node {
 	if a.settingsInMain && a.phoneLayout(a.cx) {
 		return settingsChoice[string]{palette: p, Touch: true, Label: i18n.T("Appearance"), TestID: "settings-appearance",
 			Options: []ui.Option[string]{{Value: "system", Label: i18n.T("System")}, {Value: "light", Label: i18n.T("Light")}, {Value: "dark", Label: i18n.T("Dark")}},
-			Value:   func() string { return a.set.Appearance }, OnChange: func(v string) {
+			Value: func() string { return a.set.Appearance }, OnChange: func(v string) {
 				a.set.Appearance = v
 				a.set.save()
 				switch v {
@@ -554,6 +557,10 @@ func (a *app) appearanceControl(p palette) core.Node {
 					a.cx.SetAppearance(core.AppearanceDark)
 				default:
 					a.cx.SetAppearance(core.AppearanceSystem)
+				}
+				a.applyTheme(a.cx)
+				if a.themeRev != nil {
+					a.themeRev.Update(func(n int) int { return n + 1 })
 				}
 				a.bump()
 			}}
@@ -596,6 +603,10 @@ func (a *app) appearanceControl(p palette) core.Node {
 				a.cx.SetAppearance(core.AppearanceDark)
 			default:
 				a.cx.SetAppearance(core.AppearanceSystem)
+			}
+			a.applyTheme(a.cx)
+			if a.themeRev != nil {
+				a.themeRev.Update(func(n int) int { return n + 1 })
 			}
 			a.bump()
 		}, Style: style, Children: []core.Node{text(o.label, 13, core.FontWeightNormal, fg)}})

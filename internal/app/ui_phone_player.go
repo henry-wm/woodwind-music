@@ -185,15 +185,71 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 }
 
 func (a *app) phoneProgress(p palette) core.Node {
+	return phoneThemedProgress{a: a, p: p}
+}
+
+type phoneThemedProgress struct {
+	a *app
+	p palette
+}
+
+func (tp phoneThemedProgress) Render(cx *core.Scope) core.Node {
+	a, p := tp.a, tp.p
+	thumbSVG := a.palette(cx).thumbSVG
+	dragPct := core.NewSignal(cx, -1.0)
+	thumbStyle := core.Style{Width: core.Pt(9), Height: core.Pt(9), CornerRadius: 5, Background: p.text}
+	if thumbSVG != nil {
+		thumbStyle = core.Style{Width: core.Pt(0), Height: core.Pt(0)}
+	}
 	// A large invisible track makes a thin progress line easy to drag.
-	return base.Slider{TestID: "progress", Label: i18n.T("Progress"),
+	slider := base.Slider{TestID: "progress", Label: i18n.T("Progress"),
 		Value: func() base.SliderValue { a.tick.Get(); return base.SingleValue(a.pl.Position().Seconds()) },
 		Min:   func() float64 { return 0 }, Max: func() float64 { a.tick.Get(); return max(1, a.pl.Duration().Seconds()) },
-		OnChangeEnd: func(v base.SliderValue) { a.pl.Seek(time.Duration(v.End * float64(time.Second))) },
-		ValueText:   func(v float64) string { return clock(time.Duration(v * float64(time.Second))) },
-		Style:       core.Style{Height: core.Pt(36), FlexShrink: 0}, TrackStyle: core.Style{Height: core.Pt(36)},
+		OnChange: func(v base.SliderValue) {
+			dur := max(1, a.pl.Duration().Seconds())
+			dragPct.Set(min(1, max(0, v.End/dur)))
+		},
+		OnChangeEnd: func(v base.SliderValue) {
+			dragPct.Set(-1)
+			a.pl.Seek(time.Duration(v.End * float64(time.Second)))
+		},
+		ValueText:      func(v float64) string { return clock(time.Duration(v * float64(time.Second))) },
+		Style:          core.Style{Height: core.Pt(36), FlexShrink: 0}, TrackStyle: core.Style{Height: core.Pt(36)},
 		IndicatorStyle: core.Style{Height: core.Pt(3), Margin: core.Edges{Top: 16}, CornerRadius: 2, Background: p.faint},
 		RangeStyle:     core.Style{Height: core.Pt(3), CornerRadius: 2, Background: p.text},
-		ThumbStyle:     core.Style{Width: core.Pt(9), Height: core.Pt(9), CornerRadius: 5, Background: p.text},
+		ThumbStyle:     thumbStyle,
+	}
+	if thumbSVG == nil {
+		return slider
+	}
+	thumb := core.View{
+		TestID: "phone-progress-theme-thumb",
+		StyleFunc: func() core.Style {
+			pct := dragPct.Get()
+			if pct < 0 {
+				a.tick.Get()
+				if dur := a.pl.Duration().Seconds(); dur > 0 {
+					pct = min(1, max(0, a.pl.Position().Seconds()/dur))
+				} else {
+					pct = 0
+				}
+			}
+			return core.Style{
+				Position:       core.Absolute,
+				Top:            core.Pt(8),
+				Left:           core.Pct(float32(pct * 100)),
+				Width:          core.Pt(20),
+				Height:         core.Pt(20),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Transform:      core.Transform{TranslateXPercent: -50},
+				PointerEvents:  core.PointerEventsNone,
+			}
+		},
+		Children: []core.Node{icon(thumbSVG, 18, p.text)},
+	}
+	return core.View{
+		Style:    core.Style{Height: core.Pt(36), FlexShrink: 0, Width: core.Pct(100)},
+		Children: []core.Node{slider, thumb},
 	}
 }

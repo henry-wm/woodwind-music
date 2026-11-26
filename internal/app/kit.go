@@ -13,21 +13,42 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
-// palette holds the app's colors, for the light and the dark appearance.
+// palette holds the app's colors and active theme presentation tokens.
 type palette struct {
-	dark      bool
-	bg        core.Color
-	sidebar   core.Color
-	text      core.Color
-	muted     core.Color
-	faint     core.Color
-	hairline  core.Color
-	hover     core.Color
-	press     core.Color
-	accent    core.Color
-	onAccent  core.Color
-	cardShade core.Color
-	white     core.Color
+	dark            bool
+	bg              core.Color
+	sidebar         core.Color
+	surface         core.Color
+	playerBar       core.Color
+	popupBg         core.Color
+	popupBorder     core.Color
+	navActive       core.Color
+	navActiveBorder core.Color
+	text            core.Color
+	muted           core.Color
+	faint           core.Color
+	hairline        core.Color
+	hover           core.Color
+	press           core.Color
+	accent          core.Color
+	accentEnd       core.Color
+	accentSoft      core.Color
+	onAccent        core.Color
+	cardShade       core.Color
+	white           core.Color
+	trayBg          core.Color
+	trayBorder      core.Color
+	textShadow      core.Color
+
+	themeID        themeID
+	season         themeSeason
+	presentation   themePresentation
+	useFrost       bool
+	thumbSVG       *core.SVG
+	crestSVG       *core.SVG
+	backdropBytes  []byte
+	backdropURL    string
+	scrimGradients []core.Gradient
 }
 
 var (
@@ -80,37 +101,13 @@ var (
 )
 
 func (a *app) palette(cx *core.Scope) palette {
-	if cx.Dark() {
-		return palette{
-			dark:      true,
-			bg:        core.RGB(0x141416),
-			sidebar:   core.RGB(0x1c1c1f),
-			text:      core.RGB(0xf5f5f7),
-			muted:     core.RGBA(0xebebf5, 0.56),
-			faint:     core.RGBA(0xebebf5, 0.30),
-			hairline:  core.RGBA(0xffffff, 0.07),
-			hover:     core.RGBA(0xffffff, 0.06),
-			press:     core.RGBA(0xffffff, 0.10),
-			accent:    core.RGB(0xf45058),
-			onAccent:  core.RGB(0xffffff),
-			cardShade: core.RGBA(0x000000, 0.45),
-			white:     core.RGB(0xffffff),
-		}
+	if a.themeRev != nil {
+		a.themeRev.Get()
 	}
-	return palette{
-		bg:        core.RGB(0xffffff),
-		sidebar:   core.RGB(0xf4f4f6),
-		text:      core.RGB(0x1d1d1f),
-		muted:     core.RGBA(0x3c3c43, 0.62),
-		faint:     core.RGBA(0x3c3c43, 0.32),
-		hairline:  core.RGBA(0x000000, 0.07),
-		hover:     core.RGBA(0x000000, 0.04),
-		press:     core.RGBA(0x000000, 0.08),
-		accent:    core.RGB(0xe2333c),
-		onAccent:  core.RGB(0xffffff),
-		cardShade: core.RGBA(0x000000, 0.16),
-		white:     core.RGB(0xffffff),
-	}
+	win := cx.Env().Window()
+	portrait := a.phoneLayout(cx) || (win.Width > 0 && win.Height > win.Width)
+	customURL, customAccent := a.customThemeInfo()
+	return resolveThemePalette(normalizeThemeID(a.set.Theme), cx.Dark(), portrait, customURL, customAccent)
 }
 
 // text is a run of the app's type.

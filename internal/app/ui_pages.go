@@ -78,11 +78,18 @@ func (a *app) pageScroll(p palette, children ...core.Node) core.Node {
 func (a *app) titleBlock(p palette, title, sub string) core.Node {
 	var children []core.Node
 	if sub != "" {
-		children = append(children, core.Text{Content: sub, Style: core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold,
-			LetterSpacing: 0.4, Color: p.muted}})
+		subStyle := core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, LetterSpacing: 0.4, Color: p.muted}
+		if p.textShadow != 0 {
+			subStyle.TextShadowColor, subStyle.TextShadowRadius = p.textShadow, 6
+		}
+		children = append(children, core.Text{Content: sub, Style: subStyle})
 	}
-	children = append(children, core.Text{Content: title, Style: core.Style{FontSize: a.headingSize(30, phoneFontDisplay), FontWeight: a.headingWeight(),
-		LetterSpacing: a.headingSize(-0.6, 0), Color: p.text}})
+	titleStyle := core.Style{FontSize: a.headingSize(30, phoneFontDisplay), FontWeight: a.headingWeight(),
+		LetterSpacing: a.headingSize(-0.6, 0), Color: p.text}
+	if p.textShadow != 0 {
+		titleStyle.TextShadowColor, titleStyle.TextShadowRadius = p.textShadow, 8
+	}
+	children = append(children, core.Text{Content: title, Style: titleStyle})
 	padding := core.Points(12)
 	if a.phoneLayout(a.cx) {
 		padding = 0
@@ -276,6 +283,31 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 	if len(sec.Tracks)+len(sec.Albums)+len(sec.Artists)+len(sec.Playlists)+len(sec.Shows)+len(sec.Stations)+len(sec.Links) == 0 && sec.Empty != "" {
 		out = append(out, core.View{Style: core.Style{Padding: core.Edges{Top: 4, Right: 12, Bottom: 8, Left: 12}},
 			Children: []core.Node{text(sec.Empty, 13.5, core.FontWeightNormal, p.muted)}})
+	}
+	if p.isFullBackdrop() && len(out) > 0 {
+		// Keep the featured hero card outside the glass tray, while wrapping
+		// album grids and track lists in an airy translucent crystal tray so
+		// covers and typography remain razor-sharp over full-screen artwork.
+		start := 0
+		if feature {
+			start = 1
+		}
+		if start < len(out) {
+			tray := core.View{
+				Style: core.Style{
+					Direction:       core.Column,
+					Background:      p.trayBg,
+					BorderWidth:     0.75,
+					BorderColor:     p.trayBorder,
+					CornerRadius:    16,
+					Padding:         core.Edges{Top: 14, Right: 8, Bottom: 16, Left: 8},
+					Margin:          core.Edges{Top: 4, Right: 12, Bottom: 14, Left: 12},
+					BackdropFilters: p.frostFilters(15),
+				},
+				Children: out[start:],
+			}
+			out = append(out[:start], tray)
+		}
 	}
 	return out
 }

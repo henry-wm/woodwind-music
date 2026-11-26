@@ -96,6 +96,7 @@ type settings struct {
 	Source        string  `json:"source,omitempty"`
 	Language      string  `json:"language"`
 	Appearance    string  `json:"appearance"`
+	Theme         string  `json:"theme,omitempty"`
 	Volume        float64 `json:"volume"`
 	Normalize     bool    `json:"normalize"`
 	Quality       string  `json:"quality"`
@@ -127,7 +128,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, Appearance: "system", Volume: 0.8, Normalize: true, Quality: "high",
+	return settings{Language: i18n.System, Appearance: "system", Theme: string(themeDefault), Volume: 0.8, Normalize: true, Quality: "high",
 		CacheMB: 2048, AppIcon: "dock-and-menubar", DesktopLyrics: defaultDesktopLyricsSettings()}
 }
 
@@ -140,6 +141,7 @@ func loadSettings(dir string) settings {
 	if b, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(b, &s)
 	}
+	s.Theme = string(normalizeThemeID(s.Theme))
 	if s.CacheMB <= 0 {
 		s.CacheDisabled = true
 		s.CacheMB = 2048
@@ -252,6 +254,7 @@ type app struct {
 	// Signals: rev changes when any data the pages show does; route is
 	// the page shown; tick moves as what plays does, for the clock.
 	rev          *core.Signal[int]
+	themeRev     *core.Signal[int]
 	playRev      *core.Signal[int]
 	modeRev      *core.Signal[int]
 	speedRev     *core.Signal[int]
@@ -306,6 +309,7 @@ type app struct {
 	playlists      map[string]*playlistData
 	playlistsUI    playlistsUI
 	playlistCovers *playlistCoverStore
+	customTheme    *customThemeStore
 	albums         map[string]*albumData
 	artists        map[string]*artistData
 	browses        map[string]*browseData
@@ -369,6 +373,7 @@ func newApp(cx *core.Scope) *app {
 		dataDir:          dir,
 		set:              loadSettings(dir),
 		rev:              core.NewSignal(cx, 0),
+		themeRev:         core.NewSignal(cx, 0),
 		playRev:          core.NewSignal(cx, 0),
 		mv:               core.NewSignal[*mvPlayback](cx, nil),
 		mvRev:            core.NewSignal(cx, 0),
@@ -406,6 +411,7 @@ func newApp(cx *core.Scope) *app {
 		likedSet:         map[string]bool{},
 		playlists:        map[string]*playlistData{},
 		playlistCovers:   loadPlaylistCovers(dir),
+		customTheme:      loadCustomTheme(dir),
 		albums:           map[string]*albumData{},
 		artists:          map[string]*artistData{},
 		browses:          map[string]*browseData{},
@@ -1406,9 +1412,10 @@ func (a *app) view(cx *core.Scope) core.Node {
 			root.Style.PaddingEnv = core.EnvAll(core.EnvSafeArea)
 		}
 		root.Children = []core.Node{
+			a.themeBackdropLayer(p),
 			navigation,
 			core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0),
-				Direction: core.Column, Background: p.bg}, Children: []core.Node{
+				Direction: core.Column, Background: p.contentSurfaceBg(), ZIndex: 1}, Children: []core.Node{
 				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						a.rev.Get()
@@ -1448,6 +1455,9 @@ func (a *app) setup(cx *core.Scope) {
 	if a.video != nil {
 		cx.Effect(func() {
 			a.rev.Get()
+			if a.themeRev != nil {
+				a.themeRev.Get()
+			}
 			playingPage := a.np.Get()
 			foreground := core.StatusBarDark
 			if cx.Dark() || playingPage && !a.settingsInMain {
@@ -1484,11 +1494,7 @@ func (a *app) setup(cx *core.Scope) {
 			return true
 		})
 	}
-	t := core.DefaultTheme()
-	p := a.palette(cx)
-	t.Light.Accent, t.Dark.Accent = p.accent, p.accent
-	t.Light.AccentText, t.Dark.AccentText = core.RGB(0xffffff), core.RGB(0xffffff)
-	cx.SetTheme(t)
+	a.applyTheme(cx)
 	switch a.set.Appearance {
 	case "light":
 		cx.SetAppearance(core.AppearanceLight)
