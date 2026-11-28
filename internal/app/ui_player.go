@@ -189,7 +189,7 @@ func (a *app) transport(p palette, fg core.Color, size core.Points) []core.Node 
 		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 		Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}}
 	playIconColor := p.text
-	if p.useFrost {
+	if p.themed {
 		playStyle.Background = p.accent
 		playStyle.Gradients = p.accentGradient(135)
 		playStyle.ShadowColor = p.accent.Faded(0.42)
@@ -236,14 +236,14 @@ func (tp themedProgress) Render(cx *core.Scope) core.Node {
 	pl := a.pl
 	dragPct := core.NewSignal(cx, -1.0)
 	rangeStyle := core.Style{Height: core.Pt(4), CornerRadius: 2, Background: track}
-	if !tp.nowPlaying && p.useFrost {
+	if !tp.nowPlaying && p.themed {
 		rangeStyle.Height = core.Pt(5)
 		rangeStyle.CornerRadius = 2.5
 		rangeStyle.Gradients = p.accentGradient(90)
 	}
 	indStyle := core.Style{Height: core.Pt(4), CornerRadius: 2,
 		Margin: core.Edges{Top: 7, Left: 0, Right: 0}, Background: rest}
-	if !tp.nowPlaying && p.useFrost {
+	if !tp.nowPlaying && p.themed {
 		indStyle.Height = core.Pt(5)
 		indStyle.CornerRadius = 2.5
 		indStyle.Margin = core.Edges{Top: 6.5, Left: 0, Right: 0}
@@ -317,7 +317,7 @@ func (a *app) volumeSlider(p palette, width core.Points) core.Node {
 	pl := a.pl
 	rangeStyle := core.Style{Height: core.Pt(4), CornerRadius: 2, Background: p.muted}
 	thumbStyle := core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, Background: p.text}
-	if p.useFrost {
+	if p.themed {
 		rangeStyle.Background = p.accent
 		rangeStyle.Gradients = p.accentGradient(90)
 		thumbStyle = core.Style{Width: core.Pt(10), Height: core.Pt(10), CornerRadius: 5, Background: p.white, BorderWidth: 1.5, BorderColor: p.accent}

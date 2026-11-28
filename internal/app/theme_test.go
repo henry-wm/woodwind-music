@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -56,10 +58,12 @@ func TestThemePresetsEmbeddedAndGradientsValid(t *testing.T) {
 		}
 	}
 
-	all := append(append([]themePreset{}, fullSeasonPresets...), softSeasonPresets...)
-	for _, pr := range all {
+	if len(seasonPresets) != 4 {
+		t.Fatalf("expected 4 seasonal presets (5 total with classic), got %d", len(seasonPresets))
+	}
+	for _, pr := range seasonPresets {
 		for _, dark := range []bool{false, true} {
-			p := resolveThemePalette(pr.id, dark, false, "", 0)
+			p := resolveThemePalette(pr.id, dark, false, false, "", 0, defaultThemeFrost)
 			if !p.hasBackdrop() {
 				t.Fatalf("theme %s (dark=%v) should have a backdrop", pr.id, dark)
 			}
@@ -69,13 +73,70 @@ func TestThemePresetsEmbeddedAndGradientsValid(t *testing.T) {
 			if p.thumbSVG == nil {
 				t.Fatalf("theme %s (dark=%v) missing themed seek thumb SVG", pr.id, dark)
 			}
-			if pr.presentation == presentFull && p.trayBg == 0 {
-				t.Fatalf("full theme %s (dark=%v) missing translucent tray background", pr.id, dark)
+			if p.trayBg == 0 {
+				t.Fatalf("theme %s (dark=%v) missing translucent tray background", pr.id, dark)
 			}
-			if pr.presentation == presentSoft && p.trayBg != 0 {
-				t.Fatalf("soft theme %s (dark=%v) should not wrap sections in a tray", pr.id, dark)
+			if len(p.frostFilters(20)) == 0 {
+				t.Fatalf("theme %s (dark=%v) should produce frost filters at default frost level", pr.id, dark)
 			}
 		}
+	}
+}
+
+func TestThemeLegacyMigrationAndFrostScaling(t *testing.T) {
+	cases := map[string]themeID{
+		"":            themeDefault,
+		"default":     themeDefault,
+		"spring":      themeSpring,
+		"spring-full": themeSpring,
+		"spring-soft": themeSpring,
+		"summer-full": themeSummer,
+		"summer-soft": themeSummer,
+		"autumn-full": themeAutumn,
+		"autumn-soft": themeAutumn,
+		"winter-full": themeWinter,
+		"winter-soft": themeWinter,
+		"custom-full": themeDefault,
+		"custom-soft": themeDefault,
+	}
+	for raw, want := range cases {
+		if got := normalizeThemeID(raw); got != want {
+			t.Fatalf("normalizeThemeID(%q) = %q, want %q", raw, got, want)
+		}
+	}
+
+	// Legacy custom-soft setting migrates to UseCustomBackdrop=true and themeDefault.
+	dir := t.TempDir()
+	rawJSON := `{"theme":"custom-soft","themeFrost":0}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(rawJSON), 0o600); err != nil {
+		t.Fatalf("write settings: %v", err)
+	}
+	loaded := loadSettings(dir)
+	if loaded.Theme != string(themeDefault) || !loaded.UseCustomBackdrop {
+		t.Fatalf("expected legacy custom-soft migration to UseCustomBackdrop=true, got theme=%q custom=%v", loaded.Theme, loaded.UseCustomBackdrop)
+	}
+	if loaded.frostLevel() != 0 {
+		t.Fatalf("expected persisted themeFrost=0 to stay 0, got %d", loaded.frostLevel())
+	}
+
+	// Frost level 0 disables BackdropFilters while keeping themed progress ornaments active.
+	p0 := resolveThemePalette(themeSpring, false, false, false, "", 0, 0)
+	p50 := resolveThemePalette(themeSpring, false, false, false, "", 0, 50)
+	p100 := resolveThemePalette(themeSpring, false, false, false, "", 0, 100)
+	if len(p0.frostFilters(20)) != 0 {
+		t.Fatal("frost level 0 should disable backdrop blur filters")
+	}
+	if !p0.themed || p0.thumbSVG == nil {
+		t.Fatal("frost level 0 should keep themed accents and seek thumb intact")
+	}
+	if len(p50.frostFilters(20)) == 0 || len(p100.frostFilters(20)) == 0 {
+		t.Fatal("positive frost levels should produce blur filters")
+	}
+	_, _, _, a0 := p0.trayBg.Components()
+	_, _, _, a50 := p50.trayBg.Components()
+	_, _, _, a100 := p100.trayBg.Components()
+	if !(a0 < a50 && a50 < a100) {
+		t.Fatalf("expected trayBg alpha to increase with frost level, got %.3f, %.3f, %.3f", a0, a50, a100)
 	}
 }
 
@@ -108,18 +169,18 @@ func TestCustomThemeStoreSaveReloadClear(t *testing.T) {
 		t.Fatalf("reloaded store mismatch: got (%q, %v), want (%q, %v)", gotURL, gotAccent, url, accent)
 	}
 
-	// Verify both custom-full and custom-soft resolve cleanly in light & dark modes.
-	for _, id := range []themeID{themeCustomFull, themeCustomSoft} {
-		for _, dark := range []bool{false, true} {
-			p := resolveThemePalette(id, dark, false, gotURL, gotAccent)
-			if p.backdropURL != gotURL || !p.hasBackdrop() || len(p.scrimGradients) == 0 || p.thumbSVG == nil {
-				t.Fatalf("custom theme %s (dark=%v) did not resolve completely: %+v", id, dark, p)
-			}
+	for _, dark := range []bool{false, true} {
+		p := resolveThemePalette(themeDefault, dark, false, true, gotURL, gotAccent, 80)
+		if p.backdropURL != gotURL || !p.hasBackdrop() || len(p.scrimGradients) == 0 || p.thumbSVG == nil {
+			t.Fatalf("custom backdrop (dark=%v) did not resolve completely: %+v", dark, p)
+		}
+		if p.season != seasonCustom {
+			t.Fatalf("expected seasonCustom when custom backdrop active, got %s", p.season)
 		}
 	}
 
-	// Without a custom image, custom IDs fall back gracefully to default.
-	fallback := resolveThemePalette(themeCustomFull, false, false, "", 0)
+	// Without a custom image, UseCustomBackdrop falls back cleanly to the selected built-in skin.
+	fallback := resolveThemePalette(themeDefault, false, false, true, "", 0, defaultThemeFrost)
 	if fallback.themeID != themeDefault || fallback.hasBackdrop() {
 		t.Fatalf("expected fallback to default when custom image missing, got %s", fallback.themeID)
 	}
@@ -143,7 +204,6 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 		return a.view(cx)
 	}, nsgotest.Size(1180, 780))
 
-	// Default has no backdrop and no seasonal seek thumb.
 	if len(ui.Query("id:theme-backdrop")) != 0 {
 		t.Fatal("default theme should not mount theme-backdrop")
 	}
@@ -151,33 +211,40 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 		t.Fatal("default theme should not mount seasonal progress thumb")
 	}
 
-	// Switch to full-screen spring theme on desktop.
-	a.post(func() { a.selectTheme(themeSpringFull) })
+	// Switch to Spring theme on desktop.
+	a.post(func() { a.selectTheme(themeSpring) })
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:theme-backdrop")) > 0 })
 	if len(ui.Query("id:progress-theme-thumb")) == 0 {
 		t.Fatal("seasonal theme should render progress-theme-thumb on desktop player bar")
 	}
 
-	// Orthogonal dark mode switch keeps spring-full active and flips dark state.
+	// Adjust frosted glass to 0% and verify persistence.
+	a.post(func() { a.setThemeFrost(0) })
+	ui.WaitUntil(2*time.Second, func() bool { return a.palette(a.cx).frostLevel == 0 })
+	if len(a.palette(a.cx).frostFilters(20)) != 0 {
+		t.Fatal("frost level 0 should disable blur filters on desktop")
+	}
+
+	// Orthogonal dark mode switch keeps spring active and flips dark state.
 	a.post(func() {
 		a.set.Appearance = "dark"
 		a.cx.SetAppearance(core.AppearanceDark)
-		a.applyTheme(a.cx)
-		a.themeRev.Update(func(n int) int { return n + 1 })
-		a.bump()
+		a.notifyThemeChanged()
 	})
 	ui.WaitUntil(2*time.Second, func() bool { return a.cx.Dark() && a.palette(a.cx).dark })
-	if got := a.palette(a.cx).themeID; got != themeSpringFull {
-		t.Fatalf("expected theme to stay spring-full in dark mode, got %s", got)
+	if got := a.palette(a.cx).themeID; got != themeSpring {
+		t.Fatalf("expected theme to stay spring in dark mode, got %s", got)
 	}
 
-	// Verify persistence in settings.json.
 	persisted := loadSettings(dir)
-	if persisted.Theme != string(themeSpringFull) {
-		t.Fatalf("expected persisted theme %q, got %q", themeSpringFull, persisted.Theme)
+	if persisted.Theme != string(themeSpring) {
+		t.Fatalf("expected persisted theme %q, got %q", themeSpring, persisted.Theme)
+	}
+	if persisted.frostLevel() != 0 {
+		t.Fatalf("expected persisted frost level 0, got %d", persisted.frostLevel())
 	}
 
-	// Resize to mobile layout and verify portrait backdrop + mini-progress-thumb render.
+	// Resize to mobile layout and verify portrait backdrop + mini-progress-thumb + frost sync.
 	ui.Resize(390, 844)
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:phone-navigation")) > 0 })
 	if len(ui.Query("id:theme-backdrop")) == 0 {
@@ -186,10 +253,14 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 	if len(ui.Query("id:mini-progress-thumb")) == 0 {
 		t.Fatal("mobile mini player should render mini-progress-thumb under seasonal theme")
 	}
+	a.post(func() { a.setThemeFrost(85) })
+	ui.WaitUntil(2*time.Second, func() bool { return a.palette(a.cx).frostLevel == 85 })
+	if len(a.palette(a.cx).frostFilters(22)) == 0 {
+		t.Fatal("mobile frost level 85 should enable backdrop blur filters")
+	}
 
-	// Switch to soft atmosphere theme and then back to default.
-	a.post(func() { a.selectTheme(themeWinterSoft) })
-	ui.WaitUntil(2*time.Second, func() bool { return a.palette(a.cx).themeID == themeWinterSoft })
+	a.post(func() { a.selectTheme(themeWinter) })
+	ui.WaitUntil(2*time.Second, func() bool { return a.palette(a.cx).themeID == themeWinter })
 	a.post(func() { a.selectTheme(themeDefault) })
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:theme-backdrop")) == 0 })
 }
@@ -205,36 +276,66 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 		return a.view(cx)
 	}, nsgotest.Size(1180, 780))
 
-	// Settings General page contains the theme picker and all preset cards.
+	// Settings General page contains ONLY the 5 skins + frost slider + custom background upload.
 	ui.Find("id:settings-theme-picker")
 	for _, id := range []string{
 		"settings-theme-default",
-		"settings-theme-spring-full", "settings-theme-summer-full", "settings-theme-autumn-full", "settings-theme-winter-full",
-		"settings-theme-spring-soft", "settings-theme-summer-soft", "settings-theme-autumn-soft", "settings-theme-winter-soft",
-		"settings-theme-custom-full", "settings-theme-custom-soft",
+		"settings-theme-spring", "settings-theme-summer", "settings-theme-autumn", "settings-theme-winter",
+		"settings-theme-frost",
 		"settings-theme-custom-upload",
 	} {
 		ui.Find("id:" + id)
 	}
+	// Soft atmosphere and dual custom skin cards must be gone.
+	for _, removed := range []string{
+		"settings-theme-spring-soft", "settings-theme-summer-soft",
+		"settings-theme-autumn-soft", "settings-theme-winter-soft",
+		"settings-theme-custom-full", "settings-theme-custom-soft",
+	} {
+		if len(ui.Query("id:"+removed)) != 0 {
+			t.Fatalf("removed preset %q should not be rendered", removed)
+		}
+	}
 
 	// Press a seasonal preset card directly in settings.
-	ui.Press("id:settings-theme-autumn-full")
-	ui.WaitUntil(2*time.Second, func() bool { return a.set.Theme == string(themeAutumnFull) })
+	ui.Press("id:settings-theme-autumn")
+	ui.WaitUntil(2*time.Second, func() bool { return a.set.Theme == string(themeAutumn) })
 
-	// Save a custom image into the store and activate custom-full + clear it.
+	// Save a custom background image and activate it; verify switching skins deactivates and re-applying works.
 	pngBytes := makeTestPNG(t, 48, 48, color.RGBA{R: 190, G: 72, B: 145, A: 255})
 	if _, _, err := a.customTheme.SetBytes(pngBytes); err != nil {
 		t.Fatalf("customTheme.SetBytes: %v", err)
 	}
-	a.post(func() { a.selectTheme(themeCustomFull) })
+	a.post(func() { a.activateCustomThemeBackground() })
 	ui.WaitUntil(2*time.Second, func() bool {
-		return a.set.Theme == string(themeCustomFull) && len(ui.Query("id:settings-theme-custom-clear")) > 0
+		return a.set.UseCustomBackdrop && len(ui.Query("id:settings-theme-custom-clear")) > 0 && len(ui.Query("id:settings-theme-custom-apply")) > 0
 	})
 
+	// Selecting a seasonal skin deactivates custom backdrop while keeping the saved custom image.
+	ui.Press("id:settings-theme-summer")
+	ui.WaitUntil(2*time.Second, func() bool { return a.set.Theme == string(themeSummer) && !a.set.UseCustomBackdrop })
+	if !a.hasCustomThemeImage() {
+		t.Fatal("switching to a seasonal skin should keep the uploaded custom background available")
+	}
+
+	// Clicking the custom background preview re-activates it.
+	ui.Press("id:settings-theme-custom-apply")
+	ui.WaitUntil(2*time.Second, func() bool { return a.set.UseCustomBackdrop })
+
+	// Removing custom background clears it and falls back cleanly to the selected built-in skin.
 	ui.Press("id:settings-theme-custom-clear")
 	ui.WaitUntil(2*time.Second, func() bool {
-		return a.set.Theme == string(themeDefault) && !a.hasCustomThemeImage()
+		return !a.set.UseCustomBackdrop && !a.hasCustomThemeImage() && a.set.Theme == string(themeSummer)
 	})
+
+	// Mobile settings view renders the same 5 skins + frost slider + custom upload.
+	ui.Resize(390, 844)
+	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:phone-settings")) > 0 })
+	a.post(func() { a.settingsPage = "general"; a.bump() })
+	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:settings-theme-frost")) > 0 })
+	ui.Find("id:settings-theme-default")
+	ui.Find("id:settings-theme-spring")
+	ui.Find("id:settings-theme-custom-upload")
 }
 
 func TestThemeSwitchFromSettingsWindow(t *testing.T) {
@@ -246,9 +347,6 @@ func TestThemeSwitchFromSettingsWindow(t *testing.T) {
 		cx.SetMainView(a.view)
 	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS}), nsgotest.Size(1180, 780))
 
-	// Populate Home with both a featured track+album section (start == 1) and
-	// a regular album section (start == 0) so browseSection wraps content in
-	// translucent trays under full-screen themes without slice aliasing cycles.
 	a.post(func() {
 		a.homeBusy = false
 		a.home = &music.Browse{
@@ -282,24 +380,22 @@ func TestThemeSwitchFromSettingsWindow(t *testing.T) {
 	settingsUI := ui.Surface("index:1")
 	settingsUI.Find("id:settings-theme-picker")
 
-	// Switch to full-screen seasonal theme from the separate Settings window.
-	settingsUI.Press("id:settings-theme-spring-full")
+	settingsUI.Press("id:settings-theme-spring")
 	ui.Settle()
-	if a.set.Theme != string(themeSpringFull) {
-		t.Fatalf("expected theme %q, got %q", themeSpringFull, a.set.Theme)
+	if a.set.Theme != string(themeSpring) {
+		t.Fatalf("expected theme %q, got %q", themeSpring, a.set.Theme)
 	}
 	if len(ui.Query("id:theme-backdrop")) == 0 {
-		t.Fatal("main window missing theme-backdrop after selecting spring-full")
+		t.Fatal("main window missing theme-backdrop after selecting spring")
 	}
 	if trays := ui.Query("id:theme-section-tray"); len(trays) != 2 {
-		t.Fatalf("expected 2 full-screen section trays, got %d", len(trays))
+		t.Fatalf("expected 2 section trays, got %d", len(trays))
 	}
 
-	// Verify both windows remain interactive after switching skins.
-	settingsUI.Press("id:settings-theme-winter-soft")
+	settingsUI.Press("id:settings-theme-winter")
 	ui.Settle()
-	if a.set.Theme != string(themeWinterSoft) {
-		t.Fatalf("expected theme %q, got %q", themeWinterSoft, a.set.Theme)
+	if a.set.Theme != string(themeWinter) {
+		t.Fatalf("expected theme %q, got %q", themeWinter, a.set.Theme)
 	}
 
 	ui.Press("id:nav-liked")

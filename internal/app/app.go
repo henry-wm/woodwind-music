@@ -94,10 +94,12 @@ type route struct {
 // settings are the app's own, kept in settings.json in its data directory.
 type settings struct {
 	Source        string  `json:"source,omitempty"`
-	Language      string  `json:"language"`
-	Appearance    string  `json:"appearance"`
-	Theme         string  `json:"theme,omitempty"`
-	Volume        float64 `json:"volume"`
+	Language          string  `json:"language"`
+	Appearance        string  `json:"appearance"`
+	Theme             string  `json:"theme,omitempty"`
+	ThemeFrost        *int    `json:"themeFrost,omitempty"`
+	UseCustomBackdrop bool    `json:"useCustomBackdrop,omitempty"`
+	Volume            float64 `json:"volume"`
 	Normalize     bool    `json:"normalize"`
 	Quality       string  `json:"quality"`
 	CacheMB       int     `json:"cacheMB"`
@@ -141,7 +143,14 @@ func loadSettings(dir string) settings {
 	if b, err := os.ReadFile(s.path); err == nil {
 		_ = json.Unmarshal(b, &s)
 	}
+	if isLegacyCustomThemeID(s.Theme) {
+		s.UseCustomBackdrop = true
+	}
 	s.Theme = string(normalizeThemeID(s.Theme))
+	if s.ThemeFrost != nil {
+		clamped := clampThemeFrost(*s.ThemeFrost)
+		s.ThemeFrost = &clamped
+	}
 	if s.CacheMB <= 0 {
 		s.CacheDisabled = true
 		s.CacheMB = 2048

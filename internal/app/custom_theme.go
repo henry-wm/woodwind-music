@@ -173,7 +173,7 @@ func (a *app) hasCustomThemeImage() bool {
 	return a.customTheme != nil && a.customTheme.Has()
 }
 
-func (a *app) pickCustomThemeBackground(activate themeID) {
+func (a *app) pickCustomThemeBackground() {
 	if a.customTheme == nil || a.dataDir == "" {
 		return
 	}
@@ -215,15 +215,7 @@ func (a *app) pickCustomThemeBackground(activate themeID) {
 					}
 					return
 				}
-				target := activate
-				if !target.isCustom() {
-					if normalizeThemeID(a.set.Theme) == themeCustomSoft {
-						target = themeCustomSoft
-					} else {
-						target = themeCustomFull
-					}
-				}
-				a.set.Theme = string(target)
+				a.set.UseCustomBackdrop = true
 				a.set.save()
 				a.say(i18n.T("Theme background updated"))
 				a.notifyThemeChanged()
@@ -237,8 +229,8 @@ func (a *app) clearCustomThemeBackground() {
 		return
 	}
 	_ = a.customTheme.Clear()
-	if normalizeThemeID(a.set.Theme).isCustom() {
-		a.set.Theme = string(themeDefault)
+	if a.set.UseCustomBackdrop {
+		a.set.UseCustomBackdrop = false
 		a.set.save()
 	}
 	a.say(i18n.T("Custom background removed"))

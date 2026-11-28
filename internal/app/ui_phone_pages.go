@@ -47,7 +47,7 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 	}
 	if shortcuts := a.phoneDiscoveryShortcuts(p); len(shortcuts) > 0 {
 		shortcutStyle := core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 14, Bottom: 8}}
-		if p.isFullBackdrop() {
+		if p.hasBackdrop() {
 			shortcutStyle.Background = p.trayBg
 			shortcutStyle.BorderWidth = 0.75
 			shortcutStyle.BorderColor = p.trayBorder
@@ -151,7 +151,7 @@ func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) [
 	if sec.Empty != "" && len(sec.Tracks) == 0 && len(cards) == 0 {
 		body = append(body, text(sec.Empty, phoneFontBody, core.FontWeightNormal, p.muted))
 	}
-	if p.isFullBackdrop() && len(body) > 0 {
+	if p.hasBackdrop() && len(body) > 0 {
 		return []core.Node{
 			core.View{
 				Style: core.Style{
@@ -265,7 +265,7 @@ func (a *app) phoneDiscoveryShortcuts(p palette) []core.Node {
 }
 func (a *app) phoneShortcut(p palette, id, label string, svg *core.SVG, action func()) core.Node {
 	tileStyle := core.Style{Width: core.Pt(34), Height: core.Pt(30), CornerRadius: 10, Background: p.accent.Faded(.07), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
-	if p.useFrost {
+	if p.themed {
 		tileStyle.Width = core.Pt(38)
 		tileStyle.Height = core.Pt(34)
 		tileStyle.CornerRadius = 12

@@ -228,7 +228,7 @@ func (a *app) phoneNavigation(cx *core.Scope, p palette) core.Node {
 				color = p.accent
 			}
 			var tabChildren []core.Node
-			if i == a.phoneTab && p.useFrost {
+			if i == a.phoneTab && p.themed {
 				tabChildren = append(tabChildren, core.View{
 					Style: core.Style{
 						Position:      core.Absolute,
@@ -313,12 +313,12 @@ func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
 					percent = float32(a.pl.Position()) / float32(d) * 100
 				}
 				s := core.Style{Position: core.Absolute, Left: core.Pt(0), Bottom: core.Pt(0), Width: core.Pct(min(100, max(0, percent))), Height: core.Pt(2.5), Background: p.accent.Faded(.85)}
-				if p.useFrost {
+				if p.themed {
 					s.Gradients = p.accentGradient(90)
 				}
 				return s
 			}},
-			core.Show{When: func() bool { return p.useFrost && p.thumbSVG != nil }, Then: func(*core.Scope) core.Node {
+			core.Show{When: func() bool { return p.themed && p.thumbSVG != nil }, Then: func(*core.Scope) core.Node {
 				return core.View{
 					TestID:        "mini-progress-thumb",
 					PointerEvents: core.PointerEventsNone,

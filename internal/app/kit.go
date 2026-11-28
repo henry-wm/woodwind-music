@@ -42,8 +42,8 @@ type palette struct {
 
 	themeID        themeID
 	season         themeSeason
-	presentation   themePresentation
-	useFrost       bool
+	themed         bool
+	frostLevel     int
 	thumbSVG       *core.SVG
 	crestSVG       *core.SVG
 	backdropBytes  []byte
@@ -107,7 +107,15 @@ func (a *app) palette(cx *core.Scope) palette {
 	win := cx.Env().Window()
 	portrait := a.phoneLayout(cx) || (win.Width > 0 && win.Height > win.Width)
 	customURL, customAccent := a.customThemeInfo()
-	return resolveThemePalette(normalizeThemeID(a.set.Theme), cx.Dark(), portrait, customURL, customAccent)
+	return resolveThemePalette(
+		normalizeThemeID(a.set.Theme),
+		cx.Dark(),
+		portrait,
+		a.set.UseCustomBackdrop,
+		customURL,
+		customAccent,
+		a.set.frostLevel(),
+	)
 }
 
 // text is a run of the app's type.

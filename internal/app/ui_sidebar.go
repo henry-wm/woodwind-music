@@ -26,7 +26,7 @@ func (a *app) sidebar(cx *core.Scope, top core.Points) core.Node {
 	sideStyle := core.Style{Width: core.Pt(sidebarWidth), Height: core.Pct(100), Background: p.sidebar,
 		BackdropFilters: p.frostFilters(20), ZIndex: 1,
 		Direction: core.Column, Padding: core.Edges{Top: paddingTop, Right: 14, Bottom: 14, Left: 14}, Gap: 4}
-	if p.useFrost {
+	if p.themed {
 		sideStyle.Borders = core.Edges{Right: 1}
 		sideStyle.BorderColor = p.hairline
 	}
@@ -126,7 +126,7 @@ func (a *app) navItem(p palette, id string, svg *core.SVG, label string, selecte
 		fg = p.accent
 	}
 	var children []core.Node
-	if selected && p.useFrost {
+	if selected && p.themed {
 		children = append(children, core.View{
 			Style: core.Style{
 				Position:      core.Absolute,
@@ -165,7 +165,7 @@ func (a *app) navItem(p palette, id string, svg *core.SVG, label string, selecte
 				AlignItems: core.AlignCenter, CornerRadius: 10, Color: p.text, Overflow: core.Hidden,
 				Hover: &core.Style{Background: p.hover}}
 			if selected {
-				if p.useFrost {
+				if p.themed {
 					s.Background = p.navActive
 					s.BorderWidth = 0.75
 					s.BorderColor = p.navActiveBorder

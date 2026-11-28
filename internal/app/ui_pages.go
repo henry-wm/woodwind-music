@@ -284,7 +284,7 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 		out = append(out, core.View{Style: core.Style{Padding: core.Edges{Top: 4, Right: 12, Bottom: 8, Left: 12}},
 			Children: []core.Node{text(sec.Empty, 13.5, core.FontWeightNormal, p.muted)}})
 	}
-	if p.isFullBackdrop() && len(out) > 0 {
+	if p.hasBackdrop() && len(out) > 0 {
 		// Keep the featured hero card outside the glass tray, while wrapping
 		// album grids and track lists in an airy translucent crystal tray so
 		// covers and typography remain razor-sharp over full-screen artwork.
