@@ -293,7 +293,9 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 			start = 1
 		}
 		if start < len(out) {
+			children := append([]core.Node(nil), out[start:]...)
 			tray := core.View{
+				TestID: "theme-section-tray",
 				Style: core.Style{
 					Direction:       core.Column,
 					Background:      p.trayBg,
@@ -304,9 +306,9 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 					Margin:          core.Edges{Top: 4, Right: 12, Bottom: 14, Left: 12},
 					BackdropFilters: p.frostFilters(15),
 				},
-				Children: out[start:],
+				Children: children,
 			}
-			out = append(out[:start], tray)
+			out = append(out[:start:start], tray)
 		}
 	}
 	return out

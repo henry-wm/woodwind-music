@@ -320,7 +320,8 @@ func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
 			}},
 			core.Show{When: func() bool { return p.useFrost && p.thumbSVG != nil }, Then: func(*core.Scope) core.Node {
 				return core.View{
-					TestID: "mini-progress-thumb",
+					TestID:        "mini-progress-thumb",
+					PointerEvents: core.PointerEventsNone,
 					StyleFunc: func() core.Style {
 						a.tick.Get()
 						percent := float32(0)

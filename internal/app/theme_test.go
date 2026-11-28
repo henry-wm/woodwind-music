@@ -10,6 +10,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/HengWh/woodwind-music/internal/music"
 )
 
 func makeTestPNG(t *testing.T, w, h int, fill color.RGBA) []byte {
@@ -35,6 +37,10 @@ func TestThemePresetsEmbeddedAndGradientsValid(t *testing.T) {
 				raw := themeBackdropBytes(season, dark, portrait)
 				if len(raw) == 0 {
 					t.Fatalf("missing embedded backdrop for season=%s dark=%v portrait=%v", season, dark, portrait)
+				}
+				again := themeBackdropBytes(season, dark, portrait)
+				if len(again) != len(raw) || &raw[0] != &again[0] {
+					t.Fatalf("expected cached backdrop slice pointer for season=%s dark=%v portrait=%v", season, dark, portrait)
 				}
 				cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 				if err != nil || format != "jpeg" {
@@ -229,4 +235,85 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool {
 		return a.set.Theme == string(themeDefault) && !a.hasCustomThemeImage()
 	})
+}
+
+func TestThemeSwitchFromSettingsWindow(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+	var a *app
+	ui := nsgotest.StartApp(t, func(cx *core.Scope) {
+		a = newApp(cx)
+		cx.SetMainView(a.view)
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS}), nsgotest.Size(1180, 780))
+
+	// Populate Home with both a featured track+album section (start == 1) and
+	// a regular album section (start == 0) so browseSection wraps content in
+	// translucent trays under full-screen themes without slice aliasing cycles.
+	a.post(func() {
+		a.homeBusy = false
+		a.home = &music.Browse{
+			Title: "Home",
+			Sections: []music.Section{
+				{
+					Title: "Daily",
+					Tracks: []music.Track{
+						{ID: "tr-1", Name: "Spring Wind", Artists: []music.Artist{{ID: "ar-1", Name: "Woodwind"}}},
+					},
+					Albums: []music.Album{
+						{ID: "al-1", Name: "Morning Dew", Artists: []music.Artist{{ID: "ar-1", Name: "Woodwind"}}},
+					},
+				},
+				{
+					Title: "Recommended Albums",
+					Albums: []music.Album{
+						{ID: "al-2", Name: "Blue Sky", Artists: []music.Artist{{ID: "ar-2", Name: "Horizon"}}},
+					},
+				},
+			},
+		}
+		a.bump()
+	})
+	ui.Settle()
+
+	ui.Press("id:open-settings")
+	if a.settingsWin == nil || a.settingsWin.Closed() {
+		t.Fatal("settings window did not open")
+	}
+	settingsUI := ui.Surface("index:1")
+	settingsUI.Find("id:settings-theme-picker")
+
+	// Switch to full-screen seasonal theme from the separate Settings window.
+	settingsUI.Press("id:settings-theme-spring-full")
+	ui.Settle()
+	if a.set.Theme != string(themeSpringFull) {
+		t.Fatalf("expected theme %q, got %q", themeSpringFull, a.set.Theme)
+	}
+	if len(ui.Query("id:theme-backdrop")) == 0 {
+		t.Fatal("main window missing theme-backdrop after selecting spring-full")
+	}
+	if trays := ui.Query("id:theme-section-tray"); len(trays) != 2 {
+		t.Fatalf("expected 2 full-screen section trays, got %d", len(trays))
+	}
+
+	// Verify both windows remain interactive after switching skins.
+	settingsUI.Press("id:settings-theme-winter-soft")
+	ui.Settle()
+	if a.set.Theme != string(themeWinterSoft) {
+		t.Fatalf("expected theme %q, got %q", themeWinterSoft, a.set.Theme)
+	}
+
+	ui.Press("id:nav-liked")
+	ui.Settle()
+	if got := a.route.GetUntracked().page; got != pageLiked {
+		t.Fatalf("main window click did not navigate to liked page after theme switch, got %v", got)
+	}
+
+	settingsUI.Press("id:settings-theme-default")
+	ui.Settle()
+	if a.set.Theme != string(themeDefault) {
+		t.Fatalf("expected theme %q, got %q", themeDefault, a.set.Theme)
+	}
+	if len(ui.Query("id:theme-backdrop")) != 0 {
+		t.Fatal("main window kept theme-backdrop after switching back to default")
+	}
 }

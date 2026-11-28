@@ -225,12 +225,8 @@ func (a *app) pickCustomThemeBackground(activate themeID) {
 				}
 				a.set.Theme = string(target)
 				a.set.save()
-				a.applyTheme(a.cx)
-				if a.themeRev != nil {
-					a.themeRev.Update(func(n int) int { return n + 1 })
-				}
 				a.say(i18n.T("Theme background updated"))
-				a.bump()
+				a.notifyThemeChanged()
 			})
 		}()
 	})
@@ -244,11 +240,7 @@ func (a *app) clearCustomThemeBackground() {
 	if normalizeThemeID(a.set.Theme).isCustom() {
 		a.set.Theme = string(themeDefault)
 		a.set.save()
-		a.applyTheme(a.cx)
-	}
-	if a.themeRev != nil {
-		a.themeRev.Update(func(n int) int { return n + 1 })
 	}
 	a.say(i18n.T("Custom background removed"))
-	a.bump()
+	a.notifyThemeChanged()
 }

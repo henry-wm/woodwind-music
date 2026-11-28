@@ -279,7 +279,8 @@ func (tp themedProgress) Render(cx *core.Scope) core.Node {
 		return slider
 	}
 	thumb := core.View{
-		TestID: "progress-theme-thumb",
+		TestID:        "progress-theme-thumb",
+		PointerEvents: core.PointerEventsNone,
 		StyleFunc: func() core.Style {
 			pct := dragPct.Get()
 			if pct < 0 {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -13,6 +14,11 @@ import (
 
 //go:embed themes/*.jpg
 var embeddedThemeBackdrops embed.FS
+
+var (
+	themeBackdropOnce  sync.Once
+	themeBackdropCache map[string][]byte
+)
 
 type themeID string
 
@@ -135,6 +141,19 @@ func themeBackdropBytes(season themeSeason, dark, portrait bool) []byte {
 	if season == seasonNone || season == seasonCustom {
 		return nil
 	}
+	themeBackdropOnce.Do(func() {
+		themeBackdropCache = make(map[string][]byte, 16)
+		for _, s := range []themeSeason{seasonSpring, seasonSummer, seasonAutumn, seasonWinter} {
+			for _, m := range []string{"light", "dark"} {
+				for _, o := range []string{"wide", "tall"} {
+					key := fmt.Sprintf("themes/%s_%s_%s.jpg", s, m, o)
+					if data, err := embeddedThemeBackdrops.ReadFile(key); err == nil {
+						themeBackdropCache[key] = data
+					}
+				}
+			}
+		}
+	})
 	mode := "light"
 	if dark {
 		mode = "dark"
@@ -143,11 +162,7 @@ func themeBackdropBytes(season themeSeason, dark, portrait bool) []byte {
 	if portrait {
 		orient = "tall"
 	}
-	data, err := embeddedThemeBackdrops.ReadFile(fmt.Sprintf("themes/%s_%s_%s.jpg", season, mode, orient))
-	if err != nil {
-		return nil
-	}
-	return data
+	return themeBackdropCache[fmt.Sprintf("themes/%s_%s_%s.jpg", season, mode, orient)]
 }
 
 func seasonThumbSVG(season themeSeason) *core.SVG {
@@ -608,7 +623,8 @@ func (a *app) themeBackdropLayer(p palette) core.Node {
 		blur = 3
 	}
 	return core.View{
-		TestID: "theme-backdrop",
+		TestID:        "theme-backdrop",
+		PointerEvents: core.PointerEventsNone,
 		Style: core.Style{
 			Position:      core.Absolute,
 			Top:           core.Pt(0),
@@ -658,6 +674,21 @@ func (a *app) applyTheme(cx *core.Scope) {
 	cx.SetTheme(t)
 }
 
+func (a *app) notifyThemeChanged() {
+	update := func() {
+		a.applyTheme(a.cx)
+		if a.themeRev != nil {
+			a.themeRev.Update(func(n int) int { return n + 1 })
+		}
+		a.bump()
+	}
+	if a.cx != nil {
+		a.cx.Batch(update)
+		return
+	}
+	update()
+}
+
 func (a *app) selectTheme(id themeID) {
 	id = normalizeThemeID(string(id))
 	if id.isCustom() && !a.hasCustomThemeImage() {
@@ -666,9 +697,5 @@ func (a *app) selectTheme(id themeID) {
 	}
 	a.set.Theme = string(id)
 	a.set.save()
-	a.applyTheme(a.cx)
-	if a.themeRev != nil {
-		a.themeRev.Update(func(n int) int { return n + 1 })
-	}
-	a.bump()
+	a.notifyThemeChanged()
 }

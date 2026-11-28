@@ -558,11 +558,7 @@ func (a *app) appearanceControl(p palette) core.Node {
 				default:
 					a.cx.SetAppearance(core.AppearanceSystem)
 				}
-				a.applyTheme(a.cx)
-				if a.themeRev != nil {
-					a.themeRev.Update(func(n int) int { return n + 1 })
-				}
-				a.bump()
+				a.notifyThemeChanged()
 			}}
 	}
 	var buttons []core.Node
@@ -604,11 +600,7 @@ func (a *app) appearanceControl(p palette) core.Node {
 			default:
 				a.cx.SetAppearance(core.AppearanceSystem)
 			}
-			a.applyTheme(a.cx)
-			if a.themeRev != nil {
-				a.themeRev.Update(func(n int) int { return n + 1 })
-			}
-			a.bump()
+			a.notifyThemeChanged()
 		}, Style: style, Children: []core.Node{text(o.label, 13, core.FontWeightNormal, fg)}})
 	}
 	height := core.Points(24)
