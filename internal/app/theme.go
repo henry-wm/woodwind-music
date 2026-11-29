@@ -611,17 +611,17 @@ func (a *app) themeBackdropLayer(p palette) core.Node {
 			Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100)},
 		},
 	}
-	if p.backdropBranch != nil {
-		width, height := p.backdropBranch.Size()
-		layers = append(layers, core.SVGView{
-			TestID: "theme-autumn-branch",
-			SVG:    p.backdropBranch,
+	if len(p.backdropBranch) != 0 {
+		layers = append(layers, core.Image{
+			TestID:     "theme-autumn-branch",
+			Source:     core.ImageSource{Data: p.backdropBranch},
+			ResizeMode: core.Contain,
 			Style: core.Style{
 				Position:      core.Absolute,
-				Top:           core.Pt(24),
+				Top:           core.Pt(8),
 				Right:         core.Pt(0),
-				Width:         core.Pt(width),
-				Height:        core.Pt(height),
+				Width:         core.Pt(176),
+				Height:        core.Pt(132),
 				PointerEvents: core.PointerEventsNone,
 			},
 		})

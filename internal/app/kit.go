@@ -47,7 +47,7 @@ type palette struct {
 	thumbSVG       *core.SVG
 	crestSVG       *core.SVG
 	backdropBytes  []byte
-	backdropBranch *core.SVG
+	backdropBranch []byte
 	backdropURL    string
 	scrimGradients []core.Gradient
 }

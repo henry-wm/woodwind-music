@@ -1,10 +1,6 @@
 package app
 
-import (
-	_ "embed"
-
-	"github.com/nsgo-dev/nsgo/core"
-)
+import _ "embed"
 
 //go:embed themes/autumn/light_wide.jpg
 var autumnLightWide []byte
@@ -18,18 +14,13 @@ var autumnDarkWide []byte
 //go:embed themes/autumn/dark_tall.jpg
 var autumnDarkTall []byte
 
-//go:embed themes/autumn/branch_light.svg
-var autumnLightBranchSource []byte
+//go:embed themes/autumn/branch_light.png
+var autumnLightBranch []byte
 
-//go:embed themes/autumn/branch_dark.svg
-var autumnDarkBranchSource []byte
+//go:embed themes/autumn/branch_dark.png
+var autumnDarkBranch []byte
 
-var (
-	autumnLightBranch = core.MustParseSVG(autumnLightBranchSource)
-	autumnDarkBranch  = core.MustParseSVG(autumnDarkBranchSource)
-)
-
-func desktopAutumnBackdrop(dark, portrait bool) ([]byte, *core.SVG) {
+func desktopAutumnBackdrop(dark, portrait bool) ([]byte, []byte) {
 	wide, tall, branch := autumnLightWide, autumnLightTall, autumnLightBranch
 	if dark {
 		wide, tall, branch = autumnDarkWide, autumnDarkTall, autumnDarkBranch
