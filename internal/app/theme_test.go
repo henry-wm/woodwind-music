@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -265,6 +266,20 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:theme-backdrop")) == 0 })
 }
 
+func assertSeasonalForegroundFilters(t *testing.T, v *nsgotest.View, whitenSnow bool) {
+	t.Helper()
+	var got, want []core.Filter
+	if v.Style.Effects != nil {
+		got = v.Style.Effects.Filters
+	}
+	if whitenSnow {
+		want = []core.Filter{core.Saturate(0.38), core.Brightness(1.29)}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("foreground %q filters = %+v, want %+v", v.Props.TestID, got, want)
+	}
+}
+
 func TestThemeDesktopSeasonalBackdrops(t *testing.T) {
 	for _, os := range []core.OS{core.OSMacOS, core.OSWindows} {
 		t.Run(string(os), func(t *testing.T) {
@@ -333,6 +348,7 @@ func TestThemeDesktopSeasonalBackdrops(t *testing.T) {
 						}
 
 						foreground := ui.Find("id:theme-foreground")
+						assertSeasonalForegroundFilters(t, foreground, id == themeWinter && !dark)
 						b, frame := foreground.Bounds(), backdrop.Bounds()
 						if b.Size != (core.Size{Width: 176, Height: 132}) ||
 							b.Origin.Y != frame.Origin.Y+8 ||
@@ -374,6 +390,7 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 		a = newApp(cx)
 		a.setup(cx)
 		a.settingsInMain = true
+		cx.SetAppearance(core.AppearanceLight)
 		return a.view(cx)
 	}, nsgotest.Size(1180, 780))
 
@@ -408,7 +425,33 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 			}
 		}
 	}
+	assertArtwork := func(dark bool) {
+		t.Helper()
+		for _, season := range []themeSeason{seasonSpring, seasonSummer, seasonAutumn, seasonWinter} {
+			foreground := ui.FindMounted("id:settings-theme-foreground-" + string(season))
+			if !bytes.Equal(foreground.Image.Source.Data, seasonalForegroundBytes(season, dark)) {
+				t.Fatalf("skin card for %s shows the wrong foreground", season)
+			}
+			b, preview := foreground.Frame, foreground.Parent.Frame
+			if b.Origin.X < 0 || b.Origin.Y != 3 || b.Origin.X+b.Size.Width != preview.Size.Width ||
+				b.Origin.Y+b.Size.Height > preview.Size.Height {
+				t.Fatalf("skin card for %s clips its foreground: foreground=%v preview=%v", season, b, preview)
+			}
+			backdrop := foreground.Parent.Children[0].Image.Source.Data
+			cfg, _, err := image.DecodeConfig(bytes.NewReader(backdrop))
+			if err != nil || cfg.Width != 540 || cfg.Height != 360 {
+				t.Fatalf("skin card for %s should use its thumbnail, got %dx%d (%v)", season, cfg.Width, cfg.Height, err)
+			}
+			assertSeasonalForegroundFilters(t, foreground, season == seasonWinter && !dark)
+		}
+	}
 	assertOptions(t, 3)
+	assertArtwork(false)
+	ui.Post(func() { a.cx.SetAppearance(core.AppearanceDark) })
+	ui.Settle()
+	assertArtwork(true)
+	ui.Post(func() { a.cx.SetAppearance(core.AppearanceLight) })
+	ui.Settle()
 	if !ui.Find("id:settings-theme-default").Props.Selected || !ui.Find("id:settings-theme-frost").Props.Disabled {
 		t.Fatal("classic should be selected with the frost slider disabled")
 	}
@@ -481,6 +524,7 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	assertOptions(t, 2)
 	ui.Resize(320, 568)
 	assertOptions(t, 2)
+	assertArtwork(false)
 }
 
 func TestThemeFrostSliderDragCommitsOnRelease(t *testing.T) {

@@ -6,20 +6,13 @@ func applyDesktopSeasonBackdrop(p *palette, portrait bool) {
 	directory := "themes/" + string(p.season) + "/"
 	switch p.season {
 	case seasonSpring, seasonAutumn:
-		foreground := cachedThemeArtwork(directory + "branch.png")
+		foreground := seasonalForegroundBytes(p.season, p.dark)
 		sky := cachedThemeArtwork(directory + themeBackdropVariant(p.dark, portrait) + ".jpg")
 		if len(foreground) != 0 && len(sky) != 0 {
 			p.backdropForeground, p.backdropBytes = foreground, sky
 		}
 	case seasonSummer, seasonWinter:
-		foreground := "snowflakes.png"
-		if p.season == seasonSummer {
-			foreground = "sun_light.png"
-			if p.dark {
-				foreground = "sun_dark.png"
-			}
-		}
-		p.backdropForeground = cachedThemeArtwork(directory + foreground)
+		p.backdropForeground = seasonalForegroundBytes(p.season, p.dark)
 		// Keep the shoreline and snowy slope visible when the window gets wider.
 		p.backdropPosition.X = core.PositionEnd
 		if !portrait {
@@ -28,5 +21,18 @@ func applyDesktopSeasonBackdrop(p *palette, portrait bool) {
 				p.backdropBytes = wide
 			}
 		}
+	}
+}
+
+func seasonalForegroundBytes(season themeSeason, dark bool) []byte {
+	switch season {
+	case seasonSpring, seasonAutumn:
+		return cachedThemeArtwork("themes/" + string(season) + "/branch.png")
+	case seasonSummer:
+		return cachedThemeArtwork("themes/summer/sun_" + themeBackdropMode(dark) + ".png")
+	case seasonWinter:
+		return cachedThemeArtwork("themes/winter/snowflakes.png")
+	default:
+		return nil
 	}
 }

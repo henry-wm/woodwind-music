@@ -61,9 +61,9 @@ func (a *app) themeSettingsBlock(p palette) core.Node {
 			classicPreview, !customActive && current == themeDefault, func() { a.selectTheme(themeDefault) }),
 	}
 	for _, preset := range seasonPresets {
-		source := core.ImageSource{Data: themeBackdropBytes(preset.season, p.dark, phone)}
+		preview := seasonalThemeOptionPreview(preset.season, p.dark)
 		options = append(options, themeOptionCard(p, "settings-theme-"+string(preset.id), i18n.T(preset.name), i18n.T(preset.desc),
-			themeOptionImage(source), !customActive && current == preset.id, func() { a.selectTheme(preset.id) }))
+			preview, !customActive && current == preset.id, func() { a.selectTheme(preset.id) }))
 	}
 
 	customLabel := i18n.T("Custom Background")
@@ -72,7 +72,7 @@ func (a *app) themeSettingsBlock(p palette) core.Node {
 			icon(lucidePlus, 24, p.muted), false, a.pickCustomThemeBackground))
 	} else {
 		options = append(options, themeOptionCard(p, "settings-theme-custom-apply", customLabel, "",
-			themeOptionImage(imageSource(customURL)), customActive, a.activateCustomThemeBackground))
+			themeOptionImage(imageSource(customURL), core.ObjectPosition{}), customActive, a.activateCustomThemeBackground))
 	}
 
 	picker := []core.Node{
@@ -108,8 +108,29 @@ func (a *app) themeSettingsBlock(p palette) core.Node {
 	}
 }
 
-func themeOptionImage(source core.ImageSource) core.Node {
-	return core.Image{Source: source, ResizeMode: core.Cover, Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
+func seasonalThemeOptionPreview(season themeSeason, dark bool) core.Node {
+	preview := palette{season: season, dark: dark, backdropForeground: seasonalForegroundBytes(season, dark)}
+	backdrop := cachedThemeArtwork("themes/" + string(season) + "/preview_" + themeBackdropMode(dark) + ".jpg")
+	position := core.ObjectPosition{}
+	if season == seasonSummer || season == seasonWinter {
+		position = core.ObjectPosition{X: core.PositionEnd, Y: core.PositionEnd}
+	}
+	layers := []core.Node{themeOptionImage(core.ImageSource{Data: backdrop}, position)}
+	if len(preview.backdropForeground) != 0 {
+		layers = append(layers, preview.seasonalForegroundImage("settings-theme-foreground-"+string(season), 88, 3))
+	}
+	return core.View{
+		Style:    core.Style{Width: core.Pct(100), Height: core.Pct(100), Overflow: core.Hidden},
+		Children: layers,
+	}
+}
+
+func themeOptionImage(source core.ImageSource, position core.ObjectPosition) core.Node {
+	return core.Image{
+		Source:     source,
+		ResizeMode: core.Cover,
+		Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100), ObjectPosition: position},
+	}
 }
 
 func themeOptionCard(p palette, testID, title, subtitle string, preview core.Node, selected bool, onPress func()) core.Node {
@@ -122,7 +143,7 @@ func themeOptionCard(p palette, testID, title, subtitle string, preview core.Nod
 		previewChildren = append(previewChildren, core.View{
 			PointerEvents: core.PointerEventsNone,
 			Style: core.Style{
-				Position: core.Absolute, Top: core.Pt(6), Right: core.Pt(6),
+				Position: core.Absolute, Top: core.Pt(6), Left: core.Pt(6),
 				Width: core.Pt(22), Height: core.Pt(22), CornerRadius: 11, Background: p.accent,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 			},

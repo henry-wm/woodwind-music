@@ -138,16 +138,19 @@ func themeBackdropBytes(season themeSeason, dark, portrait bool) []byte {
 	return cachedThemeArtwork("themes/" + string(season) + "_" + themeBackdropVariant(dark, portrait) + ".jpg")
 }
 
-func themeBackdropVariant(dark, portrait bool) string {
-	mode := "light"
+func themeBackdropMode(dark bool) string {
 	if dark {
-		mode = "dark"
+		return "dark"
 	}
+	return "light"
+}
+
+func themeBackdropVariant(dark, portrait bool) string {
 	orientation := "wide"
 	if portrait {
 		orientation = "tall"
 	}
-	return mode + "_" + orientation
+	return themeBackdropMode(dark) + "_" + orientation
 }
 
 func cachedThemeArtwork(path string) []byte {
@@ -612,19 +615,7 @@ func (a *app) themeBackdropLayer(p palette) core.Node {
 		},
 	}
 	if len(p.backdropForeground) != 0 {
-		layers = append(layers, core.Image{
-			TestID:     "theme-foreground",
-			Source:     core.ImageSource{Data: p.backdropForeground},
-			ResizeMode: core.Contain,
-			Style: core.Style{
-				Position:      core.Absolute,
-				Top:           core.Pt(8),
-				Right:         core.Pt(0),
-				Width:         core.Pt(176),
-				Height:        core.Pt(132),
-				PointerEvents: core.PointerEventsNone,
-			},
-		})
+		layers = append(layers, p.seasonalForegroundImage("theme-foreground", 176, 8))
 	}
 	layers = append(layers, core.View{
 		Style: core.Style{
@@ -650,6 +641,26 @@ func (a *app) themeBackdropLayer(p palette) core.Node {
 			PointerEvents: core.PointerEventsNone,
 		},
 		Children: layers,
+	}
+}
+
+func (p palette) seasonalForegroundImage(testID string, width, top core.Points) core.Image {
+	style := core.Style{
+		Position:      core.Absolute,
+		Top:           core.Pt(top),
+		Right:         core.Pt(0),
+		Width:         core.Pt(width),
+		Height:        core.Pt(width * 3 / 4),
+		PointerEvents: core.PointerEventsNone,
+	}
+	if p.season == seasonWinter && !p.dark {
+		style.Filters = []core.Filter{core.Saturate(0.38), core.Brightness(1.29)}
+	}
+	return core.Image{
+		TestID:     testID,
+		Source:     core.ImageSource{Data: p.backdropForeground},
+		ResizeMode: core.Contain,
+		Style:      style,
 	}
 }
 
