@@ -71,8 +71,9 @@ func TestSavedMusicBrowseSearchAndRetentionAcrossPlatforms(t *testing.T) {
 				storedNav := reviewBounds(ui.Find("id:nav-stored"))
 				playlistsNav := reviewBounds(ui.Find("id:nav-playlists"))
 				settingsNav := reviewBounds(ui.Find("id:open-settings"))
-				if storedNav.Origin.Y <= playlistsNav.Origin.Y || storedNav.Origin.Y >= settingsNav.Origin.Y {
-					t.Fatalf("desktop nav-stored should sit in the sidebar footer below nav-playlists and above open-settings: playlists=%+v stored=%+v settings=%+v",
+				gap := storedNav.Origin.Y - (playlistsNav.Origin.Y + playlistsNav.Size.Height)
+				if gap < 0 || gap > 4 || storedNav.Origin.Y >= settingsNav.Origin.Y {
+					t.Fatalf("desktop nav-stored should follow nav-playlists in the local sidebar list: playlists=%+v stored=%+v settings=%+v",
 						playlistsNav, storedNav, settingsNav)
 				}
 				ui.Press("id:nav-stored")

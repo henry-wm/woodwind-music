@@ -72,6 +72,18 @@ func TestDesktopSidebarPlaylistsNavOrder(t *testing.T) {
 		t.Fatalf("plugin nav-playlists Y=%v not between liked Y=%v and recent Y=%v",
 			playlistsPlug.Frame.Origin.Y, likedPlug.Frame.Origin.Y, recentPlug.Frame.Origin.Y)
 	}
+	cloud := reviewBounds(ui.Find(`label:"音乐云盘"`))
+	stored := reviewBounds(ui.Find("id:nav-stored"))
+	more := reviewBounds(ui.Find("id:source-nav-4"))
+	gap := stored.Origin.Y - (cloud.Origin.Y + cloud.Size.Height)
+	if gap < 0 || gap > 4 || stored.Origin.Y >= more.Origin.Y {
+		t.Fatalf("downloaded music should immediately follow cloud music: cloud=%+v stored=%+v more=%+v", cloud, stored, more)
+	}
+	ui.Press("id:nav-stored")
+	ui.Find("id:stored-page")
+	if a.source() != plug {
+		t.Fatal("opening downloaded music switched away from the plugin source")
+	}
 }
 
 type navOrderSource struct{ music.Source }
@@ -84,6 +96,8 @@ func (s *navOrderSource) Info() music.Info {
 			{Builtin: "home"},
 			{Builtin: "liked"},
 			{Title: "Recent", Page: "recent", Icon: "star"},
+			{Title: "音乐云盘", Page: "cloud", Icon: "playlist"},
+			{Title: "More", Page: "more"},
 		},
 	}
 }

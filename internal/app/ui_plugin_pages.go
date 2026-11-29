@@ -235,6 +235,14 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 			rows = append(rows, a.navItem(p, id, svg, title, selected, action))
 		}
 	}
+	storedAdded := false
+	addStored := func() {
+		if phone || storedAdded {
+			return
+		}
+		rows = append(rows, a.navItem(p, "nav-stored", lucide.Download(), i18n.T("Downloaded Music"), r.page == pageStored, a.openStored))
+		storedAdded = true
+	}
 	showPlaylists := !phone && (a.can("playlists") || a.can("createPlaylist"))
 	if a.source() == a.local {
 		add("nav-home", i18n.T("Home"), lucideHome, route{page: pageHome})
@@ -245,6 +253,7 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 		if showPlaylists {
 			add("nav-playlists", i18n.T("Playlists"), lucideList, route{page: pagePlaylists})
 		}
+		addStored()
 		return rows
 	}
 	nav := a.source().Info().Navigation
@@ -306,6 +315,9 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 					playlistsAdded = true
 				}
 				add(id, title, sourceNavIcon(item.Icon, target.page), target)
+				if target.page == pageBrowse && target.id == "cloud" {
+					addStored()
+				}
 				if target.page == pageLiked && showPlaylists && !hasPlaylists && !playlistsAdded {
 					add("nav-playlists", i18n.T("Playlists"), lucideList, route{page: pagePlaylists})
 					playlistsAdded = true
@@ -333,6 +345,7 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 			add("nav-playlists", i18n.T("Playlists"), lucideList, route{page: pagePlaylists})
 		}
 	}
+	addStored()
 	return rows
 }
 
