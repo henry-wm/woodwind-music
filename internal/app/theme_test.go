@@ -290,7 +290,7 @@ func TestThemeAutumnBranchStaysInDesktopCorner(t *testing.T) {
 				if b.Size != (core.Size{Width: 176, Height: 132}) ||
 					b.Origin.Y != frame.Origin.Y+8 ||
 					b.Origin.X+b.Size.Width != frame.Origin.X+frame.Size.Width ||
-					branch.Image.ResizeMode != core.Contain || !bytes.Equal(branch.Image.Source.Data, autumnLightBranch) {
+					branch.Image.ResizeMode != core.Contain || !bytes.Equal(branch.Image.Source.Data, autumnBranch) {
 					t.Fatalf("window %v: misplaced branch or wrong image data: branch=%+v backdrop=%+v", size, b, frame)
 				}
 				want := autumnLightWide
@@ -304,8 +304,8 @@ func TestThemeAutumnBranchStaysInDesktopCorner(t *testing.T) {
 
 			ui.Post(func() { a.cx.SetAppearance(core.AppearanceDark) })
 			ui.Settle()
-			if branch := ui.Find("id:theme-autumn-branch"); !bytes.Equal(branch.Image.Source.Data, autumnDarkBranch) {
-				t.Fatal("dark appearance should use the dark autumn branch")
+			if branch := ui.Find("id:theme-autumn-branch"); !bytes.Equal(branch.Image.Source.Data, autumnBranch) {
+				t.Fatal("dark appearance should keep the same autumn branch")
 			}
 			if img := ui.Find("id:theme-backdrop").Children[0].Image; !bytes.Equal(img.Source.Data, autumnDarkTall) {
 				t.Fatal("dark appearance should use the dark autumn sky")

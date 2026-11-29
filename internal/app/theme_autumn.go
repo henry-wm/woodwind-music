@@ -14,19 +14,16 @@ var autumnDarkWide []byte
 //go:embed themes/autumn/dark_tall.jpg
 var autumnDarkTall []byte
 
-//go:embed themes/autumn/branch_light.png
-var autumnLightBranch []byte
-
-//go:embed themes/autumn/branch_dark.png
-var autumnDarkBranch []byte
+//go:embed themes/autumn/branch.png
+var autumnBranch []byte
 
 func desktopAutumnBackdrop(dark, portrait bool) ([]byte, []byte) {
-	wide, tall, branch := autumnLightWide, autumnLightTall, autumnLightBranch
+	wide, tall := autumnLightWide, autumnLightTall
 	if dark {
-		wide, tall, branch = autumnDarkWide, autumnDarkTall, autumnDarkBranch
+		wide, tall = autumnDarkWide, autumnDarkTall
 	}
 	if portrait {
-		return tall, branch
+		return tall, autumnBranch
 	}
-	return wide, branch
+	return wide, autumnBranch
 }
