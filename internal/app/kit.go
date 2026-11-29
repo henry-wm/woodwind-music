@@ -40,16 +40,17 @@ type palette struct {
 	trayBorder      core.Color
 	textShadow      core.Color
 
-	themeID        themeID
-	season         themeSeason
-	themed         bool
-	frostLevel     int
-	thumbSVG       *core.SVG
-	crestSVG       *core.SVG
-	backdropBytes  []byte
-	backdropBranch []byte
-	backdropURL    string
-	scrimGradients []core.Gradient
+	themeID            themeID
+	season             themeSeason
+	themed             bool
+	frostLevel         int
+	thumbSVG           *core.SVG
+	crestSVG           *core.SVG
+	backdropBytes      []byte
+	backdropForeground []byte
+	backdropPosition   core.ObjectPosition
+	backdropURL        string
+	scrimGradients     []core.Gradient
 }
 
 var (
@@ -118,8 +119,8 @@ func (a *app) palette(cx *core.Scope) palette {
 		a.set.frostLevel(),
 	)
 	os := cx.Env().OS()
-	if p.season == seasonAutumn && (os == core.OSMacOS || os == core.OSWindows) {
-		p.backdropBytes, p.backdropBranch = desktopAutumnBackdrop(p.dark, portrait)
+	if os == core.OSMacOS || os == core.OSWindows {
+		applyDesktopSeasonBackdrop(&p, portrait)
 	}
 	return p
 }

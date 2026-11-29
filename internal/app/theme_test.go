@@ -265,72 +265,98 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:theme-backdrop")) == 0 })
 }
 
-func TestThemeAutumnBranchStaysInDesktopCorner(t *testing.T) {
+func TestThemeDesktopSeasonalBackdrops(t *testing.T) {
 	for _, os := range []core.OS{core.OSMacOS, core.OSWindows} {
 		t.Run(string(os), func(t *testing.T) {
 			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
 			var a *app
 			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				a = newApp(cx)
-				a.set.Theme = string(themeAutumn)
-				cx.SetAppearance(core.AppearanceLight)
 				return a.view(cx)
 			}, nsgotest.Size(1200, 750), nsgotest.Environment(core.Environment{OS: os, Idiom: core.IdiomDesktop}))
 
-			for _, size := range []core.Size{
-				{Width: 1200, Height: 750},
-				{Width: 1600, Height: 700},
-				{Width: 680, Height: 820},
-			} {
-				ui.Resize(size.Width, size.Height)
-				backdrop := ui.Find("id:theme-backdrop")
-				branch := ui.Find("id:theme-autumn-branch")
-				b := branch.Bounds()
-				frame := backdrop.Bounds()
-				if b.Size != (core.Size{Width: 176, Height: 132}) ||
-					b.Origin.Y != frame.Origin.Y+8 ||
-					b.Origin.X+b.Size.Width != frame.Origin.X+frame.Size.Width ||
-					branch.Image.ResizeMode != core.Contain || !bytes.Equal(branch.Image.Source.Data, autumnBranch) {
-					t.Fatalf("window %v: misplaced branch or wrong image data: branch=%+v backdrop=%+v", size, b, frame)
+			for _, id := range []themeID{themeSpring, themeSummer, themeAutumn, themeWinter} {
+				ui.Post(func() { a.selectTheme(id) })
+				branch := cachedThemeArtwork("themes/" + string(id) + "/branch.png")
+				shouldHaveBranch := id == themeSpring || id == themeAutumn
+				if shouldHaveBranch && len(branch) == 0 {
+					t.Fatal("missing desktop branch artwork")
 				}
-				want := autumnLightWide
-				if size.Height > size.Width {
-					want = autumnLightTall
-				}
-				if got := backdrop.Children[0].Image; got.ResizeMode != core.Cover || !bytes.Equal(got.Source.Data, want) {
-					t.Fatal("autumn sky should use the matching image orientation and cover the backdrop")
-				}
-			}
 
-			ui.Post(func() { a.cx.SetAppearance(core.AppearanceDark) })
-			ui.Settle()
-			if branch := ui.Find("id:theme-autumn-branch"); !bytes.Equal(branch.Image.Source.Data, autumnBranch) {
-				t.Fatal("dark appearance should keep the same autumn branch")
-			}
-			if img := ui.Find("id:theme-backdrop").Children[0].Image; !bytes.Equal(img.Source.Data, autumnDarkTall) {
-				t.Fatal("dark appearance should use the dark autumn sky")
-			}
+				for _, dark := range []bool{false, true} {
+					appearance := core.AppearanceLight
+					if dark {
+						appearance = core.AppearanceDark
+					}
+					ui.Post(func() { a.cx.SetAppearance(appearance) })
+					ui.Settle()
+					for _, size := range []core.Size{
+						{Width: 1200, Height: 750},
+						{Width: 1600, Height: 700},
+						{Width: 680, Height: 820},
+					} {
+						ui.Resize(size.Width, size.Height)
+						portrait := size.Height > size.Width
+						backdrop := ui.Find("id:theme-backdrop")
+						img := backdrop.Children[0].Image
+						path := "themes/" + string(id) + "/" + themeBackdropVariant(dark, portrait) + ".jpg"
+						wantPosition := core.ObjectPosition{}
+						if !shouldHaveBranch {
+							wantPosition.X = core.PositionEnd
+							if portrait {
+								path = "themes/" + string(id) + "_" + themeBackdropVariant(dark, true) + ".jpg"
+							} else {
+								wantPosition.Y = core.PositionEnd
+							}
+						}
+						want := cachedThemeArtwork(path)
+						if len(want) == 0 || img.ResizeMode != core.Cover || img.Position != wantPosition || !bytes.Equal(img.Source.Data, want) {
+							t.Fatalf("window %v, dark=%v: wrong seasonal background or alignment for %s", size, dark, path)
+						}
+						if !portrait && id != themeAutumn {
+							cfg, _, err := image.DecodeConfig(bytes.NewReader(img.Source.Data))
+							if err != nil || cfg.Width != 3840 || cfg.Height != 2560 {
+								t.Fatalf("expected 3840×2560 desktop background for %s, got %dx%d (%v)", path, cfg.Width, cfg.Height, err)
+							}
+						}
 
-			ui.Post(func() { a.selectTheme(themeSpring) })
-			ui.Settle()
-			if ui.Exists("id:theme-autumn-branch") {
-				t.Fatal("the branch stayed visible after switching to spring")
+						if !shouldHaveBranch {
+							if ui.Exists("id:theme-foreground") {
+								t.Fatal("foreground remained visible after switching seasons")
+							}
+							continue
+						}
+						foreground := ui.Find("id:theme-foreground")
+						b, frame := foreground.Bounds(), backdrop.Bounds()
+						if b.Size != (core.Size{Width: 176, Height: 132}) ||
+							b.Origin.Y != frame.Origin.Y+8 ||
+							b.Origin.X+b.Size.Width != frame.Origin.X+frame.Size.Width ||
+							foreground.Image.ResizeMode != core.Contain || !bytes.Equal(foreground.Image.Source.Data, branch) {
+							t.Fatalf("window %v, dark=%v: misplaced or wrong branch: foreground=%+v backdrop=%+v", size, dark, b, frame)
+						}
+					}
+				}
 			}
 		})
 	}
 }
 
-func TestThemeAutumnAndroidUsesExistingArtwork(t *testing.T) {
+func TestThemeAndroidUsesCompleteSeasonalBackdrops(t *testing.T) {
 	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+	var a *app
 	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a := newApp(cx)
-		a.set.Theme = string(themeAutumn)
+		a = newApp(cx)
 		cx.SetAppearance(core.AppearanceLight)
 		return a.view(cx)
 	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
-	backdrop := ui.Find("id:theme-backdrop")
-	if ui.Exists("id:theme-autumn-branch") || !bytes.Equal(backdrop.Children[0].Image.Source.Data, themeBackdropBytes(seasonAutumn, false, true)) {
-		t.Fatal("Android should use the complete portrait illustration")
+	for _, id := range []themeID{themeSpring, themeSummer, themeAutumn, themeWinter} {
+		ui.Post(func() { a.selectTheme(id) })
+		ui.Settle()
+		img := ui.Find("id:theme-backdrop").Children[0].Image
+		if ui.Exists("id:theme-foreground") || img.Position != (core.ObjectPosition{}) ||
+			!bytes.Equal(img.Source.Data, themeBackdropBytes(seasonForTheme(id), false, true)) {
+			t.Fatalf("Android should use the complete portrait illustration for %s", id)
+		}
 	}
 }
 

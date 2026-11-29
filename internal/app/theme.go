@@ -12,13 +12,10 @@ import (
 	"github.com/HengWh/woodwind-music/internal/i18n"
 )
 
-//go:embed themes/*.jpg
+//go:embed themes/*.jpg themes/*/*.jpg themes/*/*.png
 var embeddedThemeBackdrops embed.FS
 
-var (
-	themeBackdropOnce  sync.Once
-	themeBackdropCache map[string][]byte
-)
+var themeArtworkCache sync.Map // embedded path to stable []byte
 
 type themeID string
 
@@ -138,28 +135,31 @@ func themeBackdropBytes(season themeSeason, dark, portrait bool) []byte {
 	if season == seasonNone || season == seasonCustom {
 		return nil
 	}
-	themeBackdropOnce.Do(func() {
-		themeBackdropCache = make(map[string][]byte, 16)
-		for _, s := range []themeSeason{seasonSpring, seasonSummer, seasonAutumn, seasonWinter} {
-			for _, m := range []string{"light", "dark"} {
-				for _, o := range []string{"wide", "tall"} {
-					key := fmt.Sprintf("themes/%s_%s_%s.jpg", s, m, o)
-					if data, err := embeddedThemeBackdrops.ReadFile(key); err == nil {
-						themeBackdropCache[key] = data
-					}
-				}
-			}
-		}
-	})
+	return cachedThemeArtwork("themes/" + string(season) + "_" + themeBackdropVariant(dark, portrait) + ".jpg")
+}
+
+func themeBackdropVariant(dark, portrait bool) string {
 	mode := "light"
 	if dark {
 		mode = "dark"
 	}
-	orient := "wide"
+	orientation := "wide"
 	if portrait {
-		orient = "tall"
+		orientation = "tall"
 	}
-	return themeBackdropCache[fmt.Sprintf("themes/%s_%s_%s.jpg", season, mode, orient)]
+	return mode + "_" + orientation
+}
+
+func cachedThemeArtwork(path string) []byte {
+	if data, ok := themeArtworkCache.Load(path); ok {
+		return data.([]byte)
+	}
+	data, err := embeddedThemeBackdrops.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	cached, _ := themeArtworkCache.LoadOrStore(path, data)
+	return cached.([]byte)
 }
 
 func seasonThumbSVG(season themeSeason) *core.SVG {
@@ -608,13 +608,13 @@ func (a *app) themeBackdropLayer(p palette) core.Node {
 		core.Image{
 			Source:     src,
 			ResizeMode: core.Cover,
-			Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+			Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100), ObjectPosition: p.backdropPosition},
 		},
 	}
-	if len(p.backdropBranch) != 0 {
+	if len(p.backdropForeground) != 0 {
 		layers = append(layers, core.Image{
-			TestID:     "theme-autumn-branch",
-			Source:     core.ImageSource{Data: p.backdropBranch},
+			TestID:     "theme-foreground",
+			Source:     core.ImageSource{Data: p.backdropForeground},
 			ResizeMode: core.Contain,
 			Style: core.Style{
 				Position:      core.Absolute,
