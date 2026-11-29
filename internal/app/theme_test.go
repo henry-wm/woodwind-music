@@ -265,6 +265,73 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:theme-backdrop")) == 0 })
 }
 
+func TestThemeAutumnBranchStaysInDesktopCorner(t *testing.T) {
+	for _, os := range []core.OS{core.OSMacOS, core.OSWindows} {
+		t.Run(string(os), func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+			var a *app
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				a.set.Theme = string(themeAutumn)
+				cx.SetAppearance(core.AppearanceLight)
+				return a.view(cx)
+			}, nsgotest.Size(1200, 750), nsgotest.Environment(core.Environment{OS: os, Idiom: core.IdiomDesktop}))
+
+			for _, size := range []core.Size{
+				{Width: 1200, Height: 750},
+				{Width: 1600, Height: 700},
+				{Width: 680, Height: 820},
+			} {
+				ui.Resize(size.Width, size.Height)
+				backdrop := ui.Find("id:theme-backdrop")
+				branch := ui.Find("id:theme-autumn-branch")
+				b := branch.Bounds()
+				frame := backdrop.Bounds()
+				if b.Size != (core.Size{Width: 176, Height: 132}) ||
+					b.Origin.Y != frame.Origin.Y+24 ||
+					b.Origin.X+b.Size.Width != frame.Origin.X+frame.Size.Width ||
+					branch.Drawing == nil || len(branch.Ops) == 0 {
+					t.Fatalf("window %v: misplaced or empty vector branch: branch=%+v backdrop=%+v", size, b, frame)
+				}
+				want := autumnLightWide
+				if size.Height > size.Width {
+					want = autumnLightTall
+				}
+				if got := backdrop.Children[0].Image; got.ResizeMode != core.Cover || !bytes.Equal(got.Source.Data, want) {
+					t.Fatal("autumn sky should use the matching image orientation and cover the backdrop")
+				}
+			}
+
+			ui.Post(func() { a.cx.SetAppearance(core.AppearanceDark) })
+			ui.Settle()
+			ui.Find("id:theme-autumn-branch")
+			if img := ui.Find("id:theme-backdrop").Children[0].Image; !bytes.Equal(img.Source.Data, autumnDarkTall) {
+				t.Fatal("dark appearance should use the dark autumn sky")
+			}
+
+			ui.Post(func() { a.selectTheme(themeSpring) })
+			ui.Settle()
+			if ui.Exists("id:theme-autumn-branch") {
+				t.Fatal("the branch stayed visible after switching to spring")
+			}
+		})
+	}
+}
+
+func TestThemeAutumnAndroidUsesExistingArtwork(t *testing.T) {
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a := newApp(cx)
+		a.set.Theme = string(themeAutumn)
+		cx.SetAppearance(core.AppearanceLight)
+		return a.view(cx)
+	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
+	backdrop := ui.Find("id:theme-backdrop")
+	if ui.Exists("id:theme-autumn-branch") || !bytes.Equal(backdrop.Children[0].Image.Source.Data, themeBackdropBytes(seasonAutumn, false, true)) {
+		t.Fatal("Android should use the complete portrait illustration")
+	}
+}
+
 func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)

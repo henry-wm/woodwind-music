@@ -17,3 +17,7 @@
 高清 PNG 源图存放在仓库 `assets/woodwind-season-backgrounds/`（按 `desktop-light/`、`desktop-dark/`、`mobile-light/`、`mobile-dark/` 分类）。本目录中的 `.jpg` 为对应的压缩嵌入版本。秋季浅色横图使用 Real-ESRGAN 的 `realesr-animevideov3-x3` 模型从原始 PNG 超分，再以 Lanczos 缩至 `3840×2560` 并压缩为 Q92 JPEG。其余图片为 Q88 JPEG。
 
 如需替换背景图，直接替换对应文件名的 `.jpg` 并重新构建即可。
+
+## 桌面秋季图层
+
+`autumn/` 中的 JPG 只保留天空和远山。macOS 和 Windows 按窗口方向选择横图或竖图并等比铺满，再以固定界面尺寸将同一明暗模式的 SVG 枝叶绘制在右上角。Android 使用本目录中带枝叶的完整背景。

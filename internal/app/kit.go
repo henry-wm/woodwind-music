@@ -47,6 +47,7 @@ type palette struct {
 	thumbSVG       *core.SVG
 	crestSVG       *core.SVG
 	backdropBytes  []byte
+	backdropBranch *core.SVG
 	backdropURL    string
 	scrimGradients []core.Gradient
 }
@@ -107,7 +108,7 @@ func (a *app) palette(cx *core.Scope) palette {
 	win := cx.Env().Window()
 	portrait := a.phoneLayout(cx) || (win.Width > 0 && win.Height > win.Width)
 	customURL, customAccent := a.customThemeInfo()
-	return resolveThemePalette(
+	p := resolveThemePalette(
 		normalizeThemeID(a.set.Theme),
 		cx.Dark(),
 		portrait,
@@ -116,6 +117,11 @@ func (a *app) palette(cx *core.Scope) palette {
 		customAccent,
 		a.set.frostLevel(),
 	)
+	os := cx.Env().OS()
+	if p.season == seasonAutumn && (os == core.OSMacOS || os == core.OSWindows) {
+		p.backdropBytes, p.backdropBranch = desktopAutumnBackdrop(p.dark, portrait)
+	}
+	return p
 }
 
 // text is a run of the app's type.

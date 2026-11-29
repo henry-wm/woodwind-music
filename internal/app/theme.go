@@ -594,18 +594,48 @@ func (p palette) contentSurfaceBg() core.Color {
 	return p.bg
 }
 
-// themeBackdropLayer renders the window-wide seasonal or custom backdrop image
-// beneath the UI shell, plus its subtle readability scrim.
+// themeBackdropLayer renders the window-wide seasonal or custom backdrop and
+// its readability scrim beneath the UI shell.
 func (a *app) themeBackdropLayer(p palette) core.Node {
 	if !p.hasBackdrop() {
 		return core.Group{}
 	}
-	var src core.ImageSource
+	src := core.ImageSource{Data: p.backdropBytes}
 	if p.backdropURL != "" {
 		src = imageSource(p.backdropURL)
-	} else {
-		src = core.ImageSource{Data: p.backdropBytes}
 	}
+	layers := []core.Node{
+		core.Image{
+			Source:     src,
+			ResizeMode: core.Cover,
+			Style:      core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+		},
+	}
+	if p.backdropBranch != nil {
+		width, height := p.backdropBranch.Size()
+		layers = append(layers, core.SVGView{
+			TestID: "theme-autumn-branch",
+			SVG:    p.backdropBranch,
+			Style: core.Style{
+				Position:      core.Absolute,
+				Top:           core.Pt(24),
+				Right:         core.Pt(0),
+				Width:         core.Pt(width),
+				Height:        core.Pt(height),
+				PointerEvents: core.PointerEventsNone,
+			},
+		})
+	}
+	layers = append(layers, core.View{
+		Style: core.Style{
+			Position:  core.Absolute,
+			Top:       core.Pt(0),
+			Right:     core.Pt(0),
+			Bottom:    core.Pt(0),
+			Left:      core.Pt(0),
+			Gradients: p.scrimGradients,
+		},
+	})
 	return core.View{
 		TestID:        "theme-backdrop",
 		PointerEvents: core.PointerEventsNone,
@@ -619,26 +649,7 @@ func (a *app) themeBackdropLayer(p palette) core.Node {
 			Overflow:      core.Hidden,
 			PointerEvents: core.PointerEventsNone,
 		},
-		Children: []core.Node{
-			core.Image{
-				Source:     src,
-				ResizeMode: core.Cover,
-				Style: core.Style{
-					Width:  core.Pct(100),
-					Height: core.Pct(100),
-				},
-			},
-			core.View{
-				Style: core.Style{
-					Position:  core.Absolute,
-					Top:       core.Pt(0),
-					Right:     core.Pt(0),
-					Bottom:    core.Pt(0),
-					Left:      core.Pt(0),
-					Gradients: p.scrimGradients,
-				},
-			},
-		},
+		Children: layers,
 	}
 }
 
