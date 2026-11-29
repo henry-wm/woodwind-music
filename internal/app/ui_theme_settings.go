@@ -41,8 +41,10 @@ func (a *app) themeSettingsBlock(p palette) core.Node {
 
 	phone := a.settingsInMain && a.phoneLayout(a.cx)
 	pad := core.Symmetric(14, 16)
+	columns := core.GridTracks("repeat(3, minmax(0, 1fr))")
 	if phone {
 		pad = core.All(12)
+		columns = "repeat(2, minmax(0, 1fr))"
 	}
 
 	classic := defaultPalette(p.dark)
@@ -55,32 +57,40 @@ func (a *app) themeSettingsBlock(p palette) core.Node {
 		},
 	}
 	options := []core.Node{
-		themeOptionRow(p, "settings-theme-default", i18n.T(classicThemePreset.name), i18n.T(classicThemePreset.desc),
+		themeOptionCard(p, "settings-theme-default", i18n.T(classicThemePreset.name), i18n.T(classicThemePreset.desc),
 			classicPreview, !customActive && current == themeDefault, func() { a.selectTheme(themeDefault) }),
 	}
 	for _, preset := range seasonPresets {
 		source := core.ImageSource{Data: themeBackdropBytes(preset.season, p.dark, phone)}
-		options = append(options, themeOptionRow(p, "settings-theme-"+string(preset.id), i18n.T(preset.name), i18n.T(preset.desc),
+		options = append(options, themeOptionCard(p, "settings-theme-"+string(preset.id), i18n.T(preset.name), i18n.T(preset.desc),
 			themeOptionImage(source), !customActive && current == preset.id, func() { a.selectTheme(preset.id) }))
 	}
 
 	customLabel := i18n.T("Custom Background")
 	if customURL == "" {
-		options = append(options, themeOptionRow(p, "settings-theme-custom-upload", customLabel, i18n.T("Upload Background…"),
-			icon(lucidePlus, 20, p.muted), false, a.pickCustomThemeBackground))
+		options = append(options, themeOptionCard(p, "settings-theme-custom-upload", customLabel, i18n.T("Upload Background…"),
+			icon(lucidePlus, 24, p.muted), false, a.pickCustomThemeBackground))
 	} else {
-		options = append(options, core.View{
-			Style: core.Style{Direction: core.Column, Gap: 6},
+		options = append(options, themeOptionCard(p, "settings-theme-custom-apply", customLabel, "",
+			themeOptionImage(imageSource(customURL)), customActive, a.activateCustomThemeBackground))
+	}
+
+	picker := []core.Node{
+		core.View{
+			TestID: "settings-theme-options",
+			Style: core.Style{
+				Display: core.DisplayGrid, GridTemplateColumns: columns, GridAutoRows: "1fr",
+				Width: core.Pct(100), Gap: 10,
+			},
+			Children: options,
+		},
+	}
+	if customURL != "" {
+		picker = append(picker, core.View{
+			Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: 8, Wrap: core.Wrap},
 			Children: []core.Node{
-				themeOptionRow(p, "settings-theme-custom-apply", customLabel, "",
-					themeOptionImage(imageSource(customURL)), customActive, a.activateCustomThemeBackground),
-				core.View{
-					Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: 8, Wrap: core.Wrap},
-					Children: []core.Node{
-						a.settingsAction(p, i18n.T("Replace Background…"), "settings-theme-custom-upload", false, a.pickCustomThemeBackground),
-						a.settingsAction(p, i18n.T("Remove"), "settings-theme-custom-clear", false, a.clearCustomThemeBackground),
-					},
-				},
+				a.settingsAction(p, i18n.T("Replace Background…"), "settings-theme-custom-upload", false, a.pickCustomThemeBackground),
+				a.settingsAction(p, i18n.T("Remove"), "settings-theme-custom-clear", false, a.clearCustomThemeBackground),
 			},
 		})
 	}
@@ -89,11 +99,7 @@ func (a *app) themeSettingsBlock(p palette) core.Node {
 		TestID: "settings-theme-picker",
 		Style:  core.Style{Direction: core.Column, Gap: 14, Padding: pad},
 		Children: []core.Node{
-			core.View{
-				TestID:   "settings-theme-options",
-				Style:    core.Style{Direction: core.Column, Gap: 6},
-				Children: options,
-			},
+			core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: picker},
 			core.View{Style: core.Style{Height: core.Pt(1), Background: p.hairline}},
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				return a.themeFrostControl(cx, p, backdropActive, phone)
@@ -106,28 +112,26 @@ func themeOptionImage(source core.ImageSource) core.Node {
 	return core.Image{Source: source, ResizeMode: core.Cover, Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
 }
 
-func themeOptionRow(p palette, testID, title, subtitle string, preview core.Node, selected bool, onPress func()) core.Node {
+func themeOptionCard(p palette, testID, title, subtitle string, preview core.Node, selected bool, onPress func()) core.Node {
 	background, border := p.bg, p.hairline
 	if selected {
 		background, border = p.hover, p.accent
 	}
-	labels := []core.Node{core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p.text}}}
-	if subtitle != "" {
-		labels = append(labels, core.Text{Content: subtitle, MaxLines: 1, Style: core.Style{FontSize: 11, Color: p.muted}})
-	}
-	children := []core.Node{
-		core.View{
+	previewChildren := []core.Node{preview}
+	if selected {
+		previewChildren = append(previewChildren, core.View{
+			PointerEvents: core.PointerEventsNone,
 			Style: core.Style{
-				Width: core.Pt(72), Height: core.Pt(42), FlexShrink: 0, CornerRadius: 6, Overflow: core.Hidden,
-				Background: p.hover, BorderWidth: 0.5, BorderColor: p.hairline,
+				Position: core.Absolute, Top: core.Pt(6), Right: core.Pt(6),
+				Width: core.Pt(22), Height: core.Pt(22), CornerRadius: 11, Background: p.accent,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 			},
-			Children: []core.Node{preview},
-		},
-		core.View{Style: core.Style{Direction: core.Column, Gap: 2, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: labels},
+			Children: []core.Node{icon(lucideCheck, 14, p.onAccent)},
+		})
 	}
-	if selected {
-		children = append(children, icon(lucideCheck, 16, p.accent))
+	labels := []core.Node{core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p.text}}}
+	if subtitle != "" {
+		labels = append(labels, core.Text{Content: subtitle, MaxLines: 2, Style: core.Style{FontSize: 11, Color: p.muted}})
 	}
 	return base.Button{
 		TestID:   testID,
@@ -135,11 +139,23 @@ func themeOptionRow(p palette, testID, title, subtitle string, preview core.Node
 		Selected: func() bool { return selected },
 		OnPress:  func(core.PressEvent) { onPress() },
 		Style: core.Style{
-			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Symmetric(5, 8),
-			CornerRadius: 9, Background: background, BorderWidth: 1, BorderColor: border,
+			Direction: core.Column, MinWidth: core.Pt(0), Overflow: core.Hidden,
+			CornerRadius: 10, Background: background, BorderWidth: 1, BorderColor: border,
 			Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press},
 		},
-		Children: children,
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					Height: core.Pt(72), FlexShrink: 0, Background: p.hover,
+					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+				},
+				Children: previewChildren,
+			},
+			core.View{
+				Style:    core.Style{Direction: core.Column, Gap: 2, Padding: core.Symmetric(7, 9)},
+				Children: labels,
+			},
+		},
 	}
 }
 

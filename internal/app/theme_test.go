@@ -280,19 +280,34 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 		"settings-theme-default", "settings-theme-spring", "settings-theme-summer",
 		"settings-theme-autumn", "settings-theme-winter", "settings-theme-custom-upload",
 	}
-	assertOptions := func(t *testing.T) {
+	assertOptions := func(t *testing.T, columns int) {
 		t.Helper()
 		options := ui.Find("id:settings-theme-options")
 		if len(options.Children) != len(optionIDs) {
 			t.Fatalf("got %d skin options, want %d", len(options.Children), len(optionIDs))
 		}
+		cardSize := options.Children[0].Frame.Size
 		for i, id := range optionIDs {
-			if option := options.Children[i]; option.Props.TestID != id {
+			option := options.Children[i]
+			if option.Props.TestID != id {
 				t.Errorf("skin option %d = %q, want %q", i, option.Props.TestID, id)
+			}
+			frame := option.Frame
+			rowStart := options.Children[i-i%columns].Frame
+			columnStart := options.Children[i%columns].Frame
+			if frame.Origin.X != columnStart.Origin.X || frame.Origin.Y != rowStart.Origin.Y ||
+				i%columns > 0 && frame.Origin.X <= options.Children[i-1].Frame.Origin.X ||
+				i >= columns && frame.Origin.Y <= options.Children[i-columns].Frame.Origin.Y {
+				t.Errorf("card %s at %v, want row %d column %d", id, frame.Origin, i/columns, i%columns)
+			}
+			widthDifference := frame.Size.Width - cardSize.Width
+			if widthDifference < -1 || widthDifference > 1 || frame.Size.Height != cardSize.Height ||
+				frame.Origin.X+frame.Size.Width > options.Frame.Size.Width {
+				t.Errorf("card %s doesn't fit the uniform grid: %v, grid width %v", id, frame, options.Frame.Size.Width)
 			}
 		}
 	}
-	assertOptions(t)
+	assertOptions(t, 3)
 	if !ui.Find("id:settings-theme-default").Props.Selected || !ui.Find("id:settings-theme-frost").Props.Disabled {
 		t.Fatal("classic should be selected with the frost slider disabled")
 	}
@@ -324,8 +339,8 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	})
 
 	if custom := ui.Find("id:settings-theme-custom-apply"); !custom.Props.Selected ||
-		custom.Parent.Parent.ID != ui.Find("id:settings-theme-options").ID {
-		t.Fatal("the uploaded background should be selected in the same list")
+		custom.Parent.ID != ui.Find("id:settings-theme-options").ID {
+		t.Fatal("the uploaded background should be selected in the same grid")
 	}
 
 	// Selecting a seasonal skin deactivates custom backdrop while keeping the saved custom image.
@@ -362,7 +377,9 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:phone-settings")) > 0 })
 	a.post(func() { a.settingsPage = "general"; a.bump() })
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:settings-theme-frost")) > 0 })
-	assertOptions(t)
+	assertOptions(t, 2)
+	ui.Resize(320, 568)
+	assertOptions(t, 2)
 }
 
 func TestThemeFrostSliderDragCommitsOnRelease(t *testing.T) {
