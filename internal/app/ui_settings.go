@@ -8,7 +8,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
@@ -60,24 +59,41 @@ var qualityLevels = []struct{ level, label string }{
 // cacheSizes are the sizes the song cache may take, in megabytes.
 var cacheSizes = []int{0, 1024, 2048, 5120, 10240}
 
-// settingsView is the settings window: a sidebar of pages, a search through
-// every row, and the rows of the page shown.
+func (a *app) settingsDialog(*core.Scope) core.Node {
+	return base.Dialog{
+		TestID: "settings-dialog", LabelFunc: func() string { return i18n.T("Settings") },
+		DefaultOpen: true,
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				a.closeSettings()
+			}
+		},
+		NoCloseOnBackdropPress: true,
+		BackdropStyle:          core.Style{Background: core.RGB(0x000000).Faded(0.48)},
+		LayerStyle:             core.Style{Padding: core.Edges{Top: 40, Right: 24, Bottom: 24, Left: 24}},
+		PopupStyle: core.Style{
+			Width: core.Pct(100), Height: core.Pct(100), MaxWidth: core.Pt(880), MaxHeight: core.Pt(680),
+			CornerRadius: 16, Overflow: core.Hidden,
+		},
+		Children: []core.Node{core.Func(a.settingsView), a.pluginDialogs()},
+	}
+}
+
+func (a *app) fullscreenSettings() core.Node {
+	return core.Show{When: func() bool { a.rev.Get(); return a.settingsInMain }, Then: func(cx *core.Scope) core.Node {
+		return core.View{TestID: "settings-in-main", Style: core.Style{Position: core.Absolute,
+			Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0), ZIndex: 20},
+			Children: []core.Node{a.settingsView(cx)},
+		}
+	}}
+}
+
+// settingsView renders the shared settings content inside its presentation.
 func (a *app) settingsView(cx *core.Scope) core.Node {
-	desktop.SetTitleBar(cx, desktop.TitleBarHidden, 40)
-	desktop.SetWindowControls(cx, core.WindowControls{TrafficLights: core.Point{X: 20, Y: 18}})
 	if a.cacheUsed < 0 {
 		a.measureCache()
 	}
-	win := desktop.CurrentWindow(cx)
-	cx.OnKey("mod+w", func() {
-		if a.settingsInMain {
-			a.closeSettings()
-			return
-		}
-		if win != nil && !win.Closed() {
-			win.Close()
-		}
-	})
+	cx.OnKey("mod+w", a.closeSettings)
 	cx.OnKey("mod+f", func() { a.settingsRef.Focus() })
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		a.rev.Get()
@@ -85,7 +101,7 @@ func (a *app) settingsView(cx *core.Scope) core.Node {
 			a.themeRev.Get()
 		}
 		p := a.palette(cx)
-		return core.Group{a.settingsLayout(cx, p, a.settingsCategories(p)), a.pluginDialogs(cx, true)}
+		return a.settingsLayout(cx, p, a.settingsCategories(p))
 	})
 }
 
@@ -93,10 +109,7 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 	if a.settingsInMain && a.phoneLayout(cx) {
 		return a.phoneSettings(cx, p, cats)
 	}
-	top := desktop.TitleBar(cx).Top
-	if top <= 0 {
-		top = 40
-	}
+	const headerHeight = 48
 	if a.settingsPage == "" {
 		a.settingsPage = cats[0].id
 	}
@@ -107,8 +120,8 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 		}
 	}
 	side := core.View{Style: core.Style{Width: core.Pt(200), FlexShrink: 0, Background: p.sidebar, Direction: core.Column,
-		Padding: core.Edges{Top: top + 4, Right: 12, Bottom: 14, Left: 12}, Gap: 2},
-		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn}, Children: []core.Node{
+		Padding: core.Edges{Top: headerHeight + 4, Right: 12, Bottom: 14, Left: 12}, Gap: 2},
+		Children: []core.Node{
 			a.settingsSearchField(p),
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				a.settingsQueryRev.Get()
@@ -147,32 +160,34 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 				title = i18n.T("Search Results")
 			}
 			headerChildren := []core.Node{
-				core.Show{When: func() bool { return a.settingsInMain }, Then: func(cx *core.Scope) core.Node {
-					return base.Button{Label: i18n.T("Back"), TestID: "settings-back", OnPress: func(core.PressEvent) { a.closeSettings() },
-						Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), Margin: core.Edges{Right: 8},
-							AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideChevronLeft, 16, p.text)}}
-				}},
 				core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 15, FontWeight: core.FontWeightBold, Color: p.text}},
 			}
 			if query == "" && current.headerAction != nil {
 				headerChildren = append(headerChildren, current.headerAction(p))
 			}
+			headerChildren = append(headerChildren, base.Button{
+				Label: i18n.T("Close"), TestID: "settings-close", OnPress: func(core.PressEvent) { a.closeSettings() },
+				Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), FlexShrink: 0, CornerRadius: 8,
+					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
+				Children: []core.Node{icon(lucideX, 17, p.muted)},
+			})
 			under := core.NewSignal(cx, false)
 			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
 				core.Scroll{TestID: "settings-content", Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
 					OnScroll: func(e core.ScrollEvent) { under.Set(e.Offset.Y > 6) }, Children: []core.Node{
-						core.View{Style: core.Style{Direction: core.Column, Padding: core.Edges{Top: max(24, top+6), Right: 28, Bottom: 32, Left: 28}, Gap: 8},
+						core.View{Style: core.Style{Direction: core.Column, Padding: core.Edges{Top: headerHeight + 6, Right: 28, Bottom: 32, Left: 28}, Gap: 8},
 							Children: page},
 					}},
 				core.View{StyleFunc: func() core.Style {
-					s := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Height: core.Pt(top),
+					s := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Height: core.Pt(headerHeight),
 						Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
-						Padding: core.Edges{Left: 32, Right: max(32, desktop.TitleBar(cx).Right+12)}, Background: p.bg}
+						Padding: core.Edges{Left: 28, Right: 12}, Background: p.bg}
 					if under.Get() {
 						s.Borders, s.BorderColor = core.Edges{Bottom: 1}, p.hairline
 					}
 					return s
-				}, Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn}, Children: headerChildren},
+				}, Children: headerChildren},
 			}}
 		})}}
 	divider := core.View{Style: core.Style{Width: core.Pt(1), FlexShrink: 0, Background: p.hairline}}
@@ -454,11 +469,7 @@ func (a *app) cacheRows() []settingsRowDef {
 		{label: i18n.T("Automatic Cache Limit"), control: a.cacheControl},
 		{label: i18n.T("Downloaded Music"), sub: a.storedUsage(), control: func(p palette) core.Node {
 			return a.settingsAction(p, i18n.T("Manage"), "settings-stored", false, func() {
-				a.settingsInMain = false
-				if a.settingsWin != nil {
-					a.settingsWin.Hide()
-				}
-				a.showMain()
+				a.closeSettings()
 				a.openStored()
 			})
 		}},
@@ -547,7 +558,7 @@ func (a *app) appearanceControl(p palette) core.Node {
 	if a.settingsInMain && a.phoneLayout(a.cx) {
 		return settingsChoice[string]{palette: p, Touch: true, Label: i18n.T("Appearance"), TestID: "settings-appearance",
 			Options: []ui.Option[string]{{Value: "system", Label: i18n.T("System")}, {Value: "light", Label: i18n.T("Light")}, {Value: "dark", Label: i18n.T("Dark")}},
-			Value: func() string { return a.set.Appearance }, OnChange: func(v string) {
+			Value:   func() string { return a.set.Appearance }, OnChange: func(v string) {
 				a.set.Appearance = v
 				a.set.save()
 				switch v {

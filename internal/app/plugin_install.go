@@ -1046,12 +1046,9 @@ func (a *app) pluginFeedsGroup() settingsGroupDef {
 	return settingsGroupDef{title: i18n.T("Plugin Feeds"), blocks: blocks, rows: rows}
 }
 
-func (a *app) pluginDialogs(cx *core.Scope, settings bool) core.Node {
+func (a *app) pluginDialogs() core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		a.rev.Get()
-		if settings && a.settingsInMain || !settings && a.settingsWin != nil && a.settingsWin.Visible() {
-			return core.Group{}
-		}
 		p := a.palette(cx)
 		in := &a.installer
 		dialog := ui.Dialog{TestID: "plugin-dialog", Open: func() bool { return in.open }, OnOpenChange: func(open bool, _ base.Reason) {

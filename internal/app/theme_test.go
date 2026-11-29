@@ -338,7 +338,7 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	ui.Find("id:settings-theme-custom-upload")
 }
 
-func TestThemeSwitchFromSettingsWindow(t *testing.T) {
+func TestThemeSwitchFromSettingsDialog(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
 	var a *app
@@ -374,13 +374,10 @@ func TestThemeSwitchFromSettingsWindow(t *testing.T) {
 	ui.Settle()
 
 	ui.Press("id:open-settings")
-	if a.settingsWin == nil || a.settingsWin.Closed() {
-		t.Fatal("settings window did not open")
-	}
-	settingsUI := ui.Surface("index:1")
-	settingsUI.Find("id:settings-theme-picker")
+	ui.Find("id:settings-dialog")
+	ui.Find("id:settings-theme-picker")
 
-	settingsUI.Press("id:settings-theme-spring")
+	ui.Press("id:settings-theme-spring")
 	ui.Settle()
 	if a.set.Theme != string(themeSpring) {
 		t.Fatalf("expected theme %q, got %q", themeSpring, a.set.Theme)
@@ -392,24 +389,24 @@ func TestThemeSwitchFromSettingsWindow(t *testing.T) {
 		t.Fatalf("expected 2 section trays, got %d", len(trays))
 	}
 
-	settingsUI.Press("id:settings-theme-winter")
+	ui.Press("id:settings-theme-winter")
 	ui.Settle()
 	if a.set.Theme != string(themeWinter) {
 		t.Fatalf("expected theme %q, got %q", themeWinter, a.set.Theme)
 	}
 
-	ui.Press("id:nav-liked")
-	ui.Settle()
-	if got := a.route.GetUntracked().page; got != pageLiked {
-		t.Fatalf("main window click did not navigate to liked page after theme switch, got %v", got)
-	}
-
-	settingsUI.Press("id:settings-theme-default")
+	ui.Press("id:settings-theme-default")
 	ui.Settle()
 	if a.set.Theme != string(themeDefault) {
 		t.Fatalf("expected theme %q, got %q", themeDefault, a.set.Theme)
 	}
 	if len(ui.Query("id:theme-backdrop")) != 0 {
 		t.Fatal("main window kept theme-backdrop after switching back to default")
+	}
+
+	ui.Press("id:settings-close")
+	ui.Press("id:nav-liked")
+	if got := a.route.GetUntracked().page; got != pageLiked {
+		t.Fatalf("main window did not navigate after settings closed: %v", got)
 	}
 }

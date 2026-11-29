@@ -2,52 +2,92 @@ package app
 
 import (
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
-// Unlike a settings view mounted in a single test surface, this exercises
-// the desktop window lifetime through the real sidebar button and redraws.
-func TestSettingsWindowSurvivesSidebarUpdates(t *testing.T) {
-	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
-	var a *app
-	ui := nsgotest.StartApp(t, func(cx *core.Scope) {
-		desktop.SetShutdownMode(cx, desktop.ShutdownOnExplicit)
-		a = newApp(cx)
-		cx.SetMainView(a.view)
-	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS}), nsgotest.Size(1180, 780))
-	pressSettings := func() {
-		t.Helper()
-		ui.Press("id:open-settings")
-		if a.settingsWin == nil || a.settingsWin.Closed() || !a.settingsWin.Visible() {
-			t.Fatal("clicking Settings did not leave a visible settings window")
-		}
-	}
-	pressSettings()
-	first := a.settingsWin
-	a.post(a.bump)
-	ui.Settle()
-	if first.Closed() {
-		t.Fatal("a sidebar update closed the settings window")
-	}
-	ui.Post(first.Hide)
-	ui.Settle()
-	pressSettings()
-	if a.settingsWin != first || len(ui.Surfaces()) != 2 {
-		t.Fatal("opening Settings again did not reuse its window")
-	}
-	// Closing with the settings window's shortcut must allow opening a fresh
-	// window from the button, without retaining old surfaces.
-	ui.Surface("index:1").Key("mod+w")
-	ui.Settle()
-	if !first.Closed() {
-		t.Fatal("the settings window did not close")
-	}
-	pressSettings()
-	if a.settingsWin == first || len(ui.Surfaces()) != 2 {
-		t.Fatal("Settings did not reopen as a new window")
+func TestDesktopSettingsDialog(t *testing.T) {
+	for _, platform := range []struct {
+		name string
+		os   core.OS
+	}{
+		{"macOS", core.OSMacOS},
+		{"Windows", core.OSWindows},
+	} {
+		t.Run(platform.name, func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+			var a *app
+			ui := nsgotest.StartApp(t, func(cx *core.Scope) {
+				a = newApp(cx)
+				a.setup(cx)
+				reviewTrack(a)
+				a.closeNowPlaying()
+				a.open(route{page: pageLiked})
+				cx.SetMainView(a.view)
+			}, nsgotest.Environment(core.Environment{OS: platform.os, Idiom: core.IdiomDesktop}), nsgotest.Size(880, 580))
+
+			ui.Press("id:open-settings")
+			dialog := ui.Find("id:settings-dialog")
+			if dialog.Props.Role != core.RoleDialog || len(ui.Surfaces()) != 1 {
+				t.Fatal("settings did not open as a dialog in the main surface")
+			}
+			small := dialog.Bounds()
+			close := ui.Find("id:settings-close").Bounds()
+			if small.Origin.X <= 0 || small.Origin.Y < 40 ||
+				small.Origin.X+small.Size.Width >= 880 || small.Origin.Y+small.Size.Height >= 580 ||
+				close.Origin.X < small.Origin.X+small.Size.Width-64 ||
+				close.Origin.Y < small.Origin.Y || close.Origin.Y+close.Size.Height > small.Origin.Y+48 {
+				t.Fatalf("dialog or close button is misplaced: dialog=%+v close=%+v", small, close)
+			}
+			ui.Resize(1180, 780)
+			large := ui.Find("id:settings-dialog").Bounds()
+			if large.Size.Width <= small.Size.Width || large.Size.Height <= small.Size.Height {
+				t.Fatalf("dialog did not grow with the main window: small=%+v large=%+v", small, large)
+			}
+
+			ui.Post(a.bump)
+			ui.Settle()
+			if ui.Find("id:settings-dialog").ID != dialog.ID {
+				t.Fatal("a library update remounted the settings dialog")
+			}
+			home := ui.Find("id:nav-home").Bounds()
+			ui.PressAt("id:app-root", core.Point{X: home.Origin.X + 16, Y: home.Origin.Y + home.Size.Height/2})
+			ui.Find("id:settings-dialog")
+			ui.Key("mod+[")
+			if a.route.GetUntracked().page != pageLiked {
+				t.Fatal("a shortcut changed the library route behind settings")
+			}
+
+			ui.Key("mod+f")
+			if !ui.Find("id:settings-search").Focused {
+				t.Fatal("Find did not focus settings search")
+			}
+			ui.Press("id:settings-nav-playback")
+			ui.Press("id:settings-normalize")
+			ui.Press("id:settings-nav-plugins")
+			ui.Press("id:plugin-install")
+			ui.Press("id:plugin-install-github")
+			ui.Find("id:plugin-dialog")
+			ui.Key("escape")
+			ui.WaitForGone("id:plugin-dialog", time.Second)
+			ui.Find("id:settings-dialog")
+			ui.Key("escape")
+			ui.WaitForGone("id:settings-dialog", time.Second)
+
+			ui.Key("mod+,")
+			ui.Find("id:settings-dialog")
+			ui.Key("mod+w")
+			ui.WaitForGone("id:settings-dialog", time.Second)
+			ui.Press("id:open-settings")
+			ui.Press("id:settings-close")
+			ui.WaitForGone("id:settings-dialog", time.Second)
+			if track := a.pl.Current(); a.route.GetUntracked().page != pageLiked || track == nil || track.ID != "review" {
+				t.Fatal("closing settings lost the library route or playback queue")
+			}
+		})
 	}
 }
 

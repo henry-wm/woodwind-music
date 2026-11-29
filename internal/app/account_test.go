@@ -154,7 +154,7 @@ func TestPluginAccountSignInFromSettingsAndSignOut(t *testing.T) {
 	ui.WaitUntil(time.Second, func() bool { return a.account != nil && !a.homeBusy })
 	ui.Press("id:account-menu")
 	ui.Press("id:account-settings")
-	ui.WaitUntil(time.Second, func() bool { return a.settingsWin != nil || a.settingsInMain })
+	ui.WaitUntil(time.Second, func() bool { return a.settingsInMain })
 }
 
 type delayedAccountSource struct {

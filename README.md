@@ -128,7 +128,7 @@ Windows 便携版表示无需安装，它与安装版仍共用当前用户的应
 - 侧栏导航、返回/前进、搜索、曲库卡片与常驻播放条。
 - macOS 支持隐藏标题栏、自绘顶部区域、菜单栏图标、媒体键与系统“正在播放”。
 - Windows 支持通知区域托盘、主窗口隐藏与恢复、系统媒体信息和播放控制。
-- macOS 的桌面布局使用独立设置窗口。Windows 和窄窗口布局在主窗口内打开设置。
+- 桌面布局在主窗口内打开设置面板，可点右上角关闭按钮或按 Esc 返回原页面。窄窗口布局使用全屏设置页。
 
 ### 手机体验
 
@@ -314,8 +314,8 @@ go run scripts/test-quiet.go -run 'TestPause|TestSeek' ./internal/player
 <summary>专项回归与需明确要求的界面截图验收</summary>
 
 ```sh
-# 设置窗口生命周期回归
-go run scripts/test-quiet.go -run TestSettingsWindowSurvivesSidebarUpdates
+# 桌面设置模态面板回归
+go run scripts/test-quiet.go -run TestDesktopSettingsDialog
 
 # 桌面页面截图
 WOOD_WIND_SHOTS=1 go tool nsgo test -target macos -run TestShots

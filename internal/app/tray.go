@@ -46,13 +46,10 @@ func (a *app) applyAppIcon() {
 	}
 }
 
-// windowOpen tells whether the main window or the settings window is
-// open.
+// windowOpen reports whether the main window is visible.
 func (a *app) windowOpen() bool {
-	if w := desktop.MainWindow(a.cx); w != nil && w.Visible() {
-		return true
-	}
-	return a.settingsWin != nil && !a.settingsWin.Closed() && a.settingsWin.Visible()
+	w := desktop.MainWindow(a.cx)
+	return w != nil && w.Visible()
 }
 
 // makeTray adds the app's icon to the menu bar or the notification area,

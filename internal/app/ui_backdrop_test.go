@@ -140,14 +140,14 @@ func TestFogClockSurvivesPlayRevAndPausesCleanly(t *testing.T) {
 	})
 	ui.Settle()
 
-	// Open Settings in a separate macOS window and toggle Fog Backdrop on.
+	// Open the settings panel over Now Playing and toggle Fog Backdrop on.
 	a.post(func() {
 		a.settingsPage = "experiments"
 		a.openSettings()
 	})
 	ui.Settle()
-	ui.Surface("index:1").Press("id:settings-fog")
-	ui.Settle()
+	ui.Press("id:settings-fog")
+	ui.Press("id:settings-close")
 
 	if !a.set.Fog {
 		t.Fatal("clicking settings-fog did not enable Fog")

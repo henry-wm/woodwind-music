@@ -324,10 +324,6 @@ func (a *app) pluginMoreMenu(pal palette, p *plugin.Plugin, enabled bool) core.N
 		items = append(items, a.pluginMenuItem(pal, "plugin-open-"+info.ID, i18n.T("Open"), lucide.ExternalLink(), false, func() {
 			a.switchSource(info.ID)
 			a.closeSettings()
-			if a.settingsWin != nil {
-				a.settingsWin.Hide()
-			}
-			a.showMain()
 		}))
 	}
 	if a.cx.Env().OS() != core.OSAndroid {

@@ -548,7 +548,8 @@ func TestPluginFeedSubscriptionAndInlineNoPopupUpdates(t *testing.T) {
 	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a = newApp(cx)
 		a.settingsPage = "plugins"
-		return a.settingsView(cx)
+		a.settingsInMain = true
+		return a.view(cx)
 	}, nsgotest.Size(960, 720), nsgotest.Environment(core.Environment{OS: core.OSMacOS}))
 	t.Cleanup(a.closePlugins)
 	ui.Settle()

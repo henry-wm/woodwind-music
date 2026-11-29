@@ -337,7 +337,6 @@ type app struct {
 	queueAt           int
 	scroll            map[string]core.Points
 	phoneTab          int
-	compact           bool
 	phoneTabs         [3]phoneTabState
 	phoneSheet        *core.Signal[string]
 	phoneLyrics       *core.Signal[bool]
@@ -356,7 +355,6 @@ type app struct {
 	deleting         bool
 	deletingID       string
 	deletingName     string
-	settingsWin      *desktop.Window
 	settingsInMain   bool
 	settingsRef      *core.Ref
 	settingsPage     string
@@ -942,6 +940,9 @@ func (a *app) show(r route) {
 }
 
 func (a *app) back() {
+	if a.settingsInMain {
+		return
+	}
 	if a.nowPlaying {
 		a.closeNowPlaying()
 		return
@@ -956,7 +957,7 @@ func (a *app) back() {
 }
 
 func (a *app) goForward() {
-	if len(a.forward) == 0 {
+	if a.settingsInMain || len(a.forward) == 0 {
 		return
 	}
 	a.history = append(a.history, a.route.GetUntracked())
@@ -1360,53 +1361,28 @@ func (a *app) restoreSession() {
 	}
 }
 
-// openSettings shows the settings window, opening it the first time.
+// openSettings presents settings over the current main window.
 func (a *app) openSettings() {
-	// OpenWindow belongs to the current reactive owner. A button's owner
-	// goes away as the sidebar redraws, so open under the app's stable scope.
-	a.post(a.showSettings)
-}
-
-func (a *app) showSettings() {
-	// NSGo's current Windows backend has one native surface. Keep settings
-	// within it until additional native windows are supported there.
-	if a.cx.Env().OS() == core.OSWindows || a.cx.Env().OS() == core.OSAndroid || a.compact {
+	a.post(func() {
 		a.phoneSheet.Set("")
 		a.settingsInMain = true
 		a.measureCache()
 		a.showMain()
+		if a.cx.Env().OS() == core.OSMacOS {
+			a.applyAppIcon()
+		}
 		a.bump()
-		return
-	}
-	if a.settingsWin != nil && !a.settingsWin.Closed() {
-		a.settingsWin.Show()
-		a.settingsWin.Focus()
-		a.measureCache()
-		a.applyAppIcon()
-		return
-	}
-	a.measureCache()
-	w := desktop.OpenWindow(a.cx, desktop.WindowOptions{Title: i18n.T("Settings"), Width: 780, Height: 640, Key: "settings",
-		Constraints: core.WindowConstraints{MinWidth: 640, MinHeight: 420}}, a.settingsView)
-	if w == nil {
-		return
-	}
-	a.settingsWin = w
-	w.OnClosing(a.cx, func(*desktop.WindowClosing) {
-		a.settingsWin = nil
-		a.post(a.applyAppIcon)
 	})
-	a.applyAppIcon()
-	a.bump()
 }
 
 // view is the window.
 func (a *app) view(cx *core.Scope) core.Node {
 	a.setupWindow(cx)
 	var content core.Node = core.Dynamic(func(cx *core.Scope) core.Node {
+		// Bind page shortcuts to the page so they rest under a modal.
+		a.shortcuts(cx)
 		p := a.palette(cx)
-		a.compact = a.phoneLayout(cx)
-		if a.compact {
+		if a.phoneLayout(cx) {
 			return a.phoneView(cx, p)
 		}
 		titlebar := desktop.TitleBar(cx)
@@ -1441,15 +1417,20 @@ func (a *app) view(cx *core.Scope) core.Node {
 			a.storedDeleteDialog(cx, p),
 			a.sleepDialog(cx, p),
 			core.Show{When: func() bool { return a.toast.Get() != "" }, Then: a.toastView},
-			core.Show{When: func() bool { a.rev.Get(); return a.settingsInMain }, Then: func(cx *core.Scope) core.Node {
-				return core.View{TestID: "settings-in-main", Style: core.Style{Position: core.Absolute,
-					Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0), ZIndex: 20},
-					Children: []core.Node{a.settingsView(cx)}}
-			}},
+		}
+		if cx.Env().OS() == core.OSAndroid {
+			root.Children = append(root.Children, a.fullscreenSettings())
 		}
 		return root
 	})
-	content = core.Group{content, a.pluginDialogs(a.cx, false), a.mvView()}
+	content = core.Group{content, core.Show{
+		When: func() bool {
+			a.rev.Get()
+			return a.settingsInMain && cx.Env().OS() != core.OSAndroid && !a.phoneLayout(cx)
+		},
+		Then: a.settingsDialog,
+		Else: func(*core.Scope) core.Node { return a.pluginDialogs() },
+	}, a.mvView()}
 	if a.video != nil {
 		// Keep the media node and the UI under one stable attached root,
 		// independently of the content's redraw scopes.
@@ -1513,24 +1494,16 @@ func (a *app) setup(cx *core.Scope) {
 	a.menu(cx)
 }
 
-// setupWindow makes the window the app draws its own top strip in, and
-// binds its keys.
+// setupWindow configures the main window's custom title bar.
 func (a *app) setupWindow(cx *core.Scope) {
 	desktop.SetTitleBar(cx, desktop.TitleBarHidden, 40)
 	desktop.SetWindowControls(cx, core.WindowControls{TrafficLights: core.Point{X: 20, Y: 18}})
-	a.shortcuts(cx)
 }
 
 // shortcuts binds the keys of Music.
 func (a *app) shortcuts(cx *core.Scope) {
 	cx.OnKeyWith("space", core.KeyOptions{When: core.KeyNotEditing}, a.toggle)
-	cx.OnKey("mod+f", func() {
-		if a.settingsInMain {
-			a.settingsRef.Focus()
-			return
-		}
-		a.searchFieldFocus(cx)
-	})
+	cx.OnKey("mod+f", func() { a.searchFieldFocus(cx) })
 	cx.OnKey("mod+q", a.quit)
 	cx.OnKey("mod+[", a.back)
 	cx.OnKey("mod+]", a.goForward)
@@ -1600,8 +1573,12 @@ func (a *app) backSettings() {
 	a.closeSettings()
 }
 
-// searchFieldFocus focuses the sidebar's search field.
+// searchFieldFocus focuses search in the current view.
 func (a *app) searchFieldFocus(cx *core.Scope) {
+	if a.settingsInMain {
+		a.settingsRef.Focus()
+		return
+	}
 	if a.phoneLayout(cx) {
 		a.selectPhoneTab(2)
 		a.searchRef.Focus()
