@@ -12,6 +12,14 @@ func applyDesktopSeasonBackdrop(p *palette, portrait bool) {
 			p.backdropForeground, p.backdropBytes = foreground, sky
 		}
 	case seasonSummer, seasonWinter:
+		foreground := "snowflakes.png"
+		if p.season == seasonSummer {
+			foreground = "sun_light.png"
+			if p.dark {
+				foreground = "sun_dark.png"
+			}
+		}
+		p.backdropForeground = cachedThemeArtwork(directory + foreground)
 		// Keep the shoreline and snowy slope visible when the window gets wider.
 		p.backdropPosition.X = core.PositionEnd
 		if !portrait {

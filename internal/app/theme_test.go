@@ -277,17 +277,29 @@ func TestThemeDesktopSeasonalBackdrops(t *testing.T) {
 
 			for _, id := range []themeID{themeSpring, themeSummer, themeAutumn, themeWinter} {
 				ui.Post(func() { a.selectTheme(id) })
-				branch := cachedThemeArtwork("themes/" + string(id) + "/branch.png")
-				shouldHaveBranch := id == themeSpring || id == themeAutumn
-				if shouldHaveBranch && len(branch) == 0 {
-					t.Fatal("missing desktop branch artwork")
-				}
+				hasHorizon := id == themeSummer || id == themeWinter
 
 				for _, dark := range []bool{false, true} {
 					appearance := core.AppearanceLight
 					if dark {
 						appearance = core.AppearanceDark
 					}
+					foregroundName := "branch.png"
+					switch id {
+					case themeSummer:
+						foregroundName = "sun_light.png"
+						if dark {
+							foregroundName = "sun_dark.png"
+						}
+					case themeWinter:
+						foregroundName = "snowflakes.png"
+					}
+					foregroundData := cachedThemeArtwork("themes/" + string(id) + "/" + foregroundName)
+					cfg, err := png.DecodeConfig(bytes.NewReader(foregroundData))
+					if err != nil || cfg.Width != 704 {
+						t.Fatalf("expected 704px wide PNG foreground for %s, got %dx%d (%v)", id, cfg.Width, cfg.Height, err)
+					}
+
 					ui.Post(func() { a.cx.SetAppearance(appearance) })
 					ui.Settle()
 					for _, size := range []core.Size{
@@ -301,7 +313,7 @@ func TestThemeDesktopSeasonalBackdrops(t *testing.T) {
 						img := backdrop.Children[0].Image
 						path := "themes/" + string(id) + "/" + themeBackdropVariant(dark, portrait) + ".jpg"
 						wantPosition := core.ObjectPosition{}
-						if !shouldHaveBranch {
+						if hasHorizon {
 							wantPosition.X = core.PositionEnd
 							if portrait {
 								path = "themes/" + string(id) + "_" + themeBackdropVariant(dark, true) + ".jpg"
@@ -320,19 +332,13 @@ func TestThemeDesktopSeasonalBackdrops(t *testing.T) {
 							}
 						}
 
-						if !shouldHaveBranch {
-							if ui.Exists("id:theme-foreground") {
-								t.Fatal("foreground remained visible after switching seasons")
-							}
-							continue
-						}
 						foreground := ui.Find("id:theme-foreground")
 						b, frame := foreground.Bounds(), backdrop.Bounds()
 						if b.Size != (core.Size{Width: 176, Height: 132}) ||
 							b.Origin.Y != frame.Origin.Y+8 ||
 							b.Origin.X+b.Size.Width != frame.Origin.X+frame.Size.Width ||
-							foreground.Image.ResizeMode != core.Contain || !bytes.Equal(foreground.Image.Source.Data, branch) {
-							t.Fatalf("window %v, dark=%v: misplaced or wrong branch: foreground=%+v backdrop=%+v", size, dark, b, frame)
+							foreground.Image.ResizeMode != core.Contain || !bytes.Equal(foreground.Image.Source.Data, foregroundData) {
+							t.Fatalf("window %v, dark=%v: misplaced or wrong foreground: foreground=%+v backdrop=%+v", size, dark, b, frame)
 						}
 					}
 				}
