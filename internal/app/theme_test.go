@@ -276,15 +276,25 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 		return a.view(cx)
 	}, nsgotest.Size(1180, 780))
 
-	// Settings General page contains ONLY the 5 skins + frost slider + custom background upload.
-	ui.Find("id:settings-theme-picker")
-	for _, id := range []string{
-		"settings-theme-default",
-		"settings-theme-spring", "settings-theme-summer", "settings-theme-autumn", "settings-theme-winter",
-		"settings-theme-frost",
-		"settings-theme-custom-upload",
-	} {
-		ui.Find("id:" + id)
+	optionIDs := []string{
+		"settings-theme-default", "settings-theme-spring", "settings-theme-summer",
+		"settings-theme-autumn", "settings-theme-winter", "settings-theme-custom-upload",
+	}
+	assertOptions := func(t *testing.T) {
+		t.Helper()
+		options := ui.Find("id:settings-theme-options")
+		if len(options.Children) != len(optionIDs) {
+			t.Fatalf("got %d skin options, want %d", len(options.Children), len(optionIDs))
+		}
+		for i, id := range optionIDs {
+			if option := options.Children[i]; option.Props.TestID != id {
+				t.Errorf("skin option %d = %q, want %q", i, option.Props.TestID, id)
+			}
+		}
+	}
+	assertOptions(t)
+	if !ui.Find("id:settings-theme-default").Props.Selected || !ui.Find("id:settings-theme-frost").Props.Disabled {
+		t.Fatal("classic should be selected with the frost slider disabled")
 	}
 	// Soft atmosphere and dual custom skin cards must be gone.
 	for _, removed := range []string{
@@ -301,15 +311,22 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	ui.Press("id:settings-theme-autumn")
 	ui.WaitUntil(2*time.Second, func() bool { return a.set.Theme == string(themeAutumn) })
 
-	// Save a custom background image and activate it; verify switching skins deactivates and re-applying works.
+	// The custom option opens the host file picker and applies the picked image.
 	pngBytes := makeTestPNG(t, 48, 48, color.RGBA{R: 190, G: 72, B: 145, A: 255})
-	if _, _, err := a.customTheme.SetBytes(pngBytes); err != nil {
-		t.Fatalf("customTheme.SetBytes: %v", err)
+	imagePath := filepath.Join(dir, "backdrop.png")
+	if err := os.WriteFile(imagePath, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	a.post(func() { a.activateCustomThemeBackground() })
+	ui.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{{Path: imagePath}} }
+	ui.Press("id:settings-theme-custom-upload")
 	ui.WaitUntil(2*time.Second, func() bool {
 		return a.set.UseCustomBackdrop && len(ui.Query("id:settings-theme-custom-clear")) > 0 && len(ui.Query("id:settings-theme-custom-apply")) > 0
 	})
+
+	if custom := ui.Find("id:settings-theme-custom-apply"); !custom.Props.Selected ||
+		custom.Parent.Parent.ID != ui.Find("id:settings-theme-options").ID {
+		t.Fatal("the uploaded background should be selected in the same list")
+	}
 
 	// Selecting a seasonal skin deactivates custom backdrop while keeping the saved custom image.
 	ui.Press("id:settings-theme-summer")
@@ -322,20 +339,99 @@ func TestThemePickerInSettingsAndCustomActivation(t *testing.T) {
 	ui.Press("id:settings-theme-custom-apply")
 	ui.WaitUntil(2*time.Second, func() bool { return a.set.UseCustomBackdrop })
 
+	originalURL, _ := a.customThemeInfo()
+	originalOption := ui.Find("id:settings-theme-custom-apply").ID
+	replacement := makeTestPNG(t, 48, 48, color.RGBA{R: 72, G: 190, B: 145, A: 255})
+	if err := os.WriteFile(imagePath, replacement, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ui.Press("id:settings-theme-custom-upload")
+	ui.WaitUntil(2*time.Second, func() bool {
+		url, _ := a.customThemeInfo()
+		return url != "" && url != originalURL &&
+			ui.Find("id:settings-theme-custom-apply").ID != originalOption && len(ui.FilePicks) == 2
+	})
+
 	// Removing custom background clears it and falls back cleanly to the selected built-in skin.
 	ui.Press("id:settings-theme-custom-clear")
 	ui.WaitUntil(2*time.Second, func() bool {
 		return !a.set.UseCustomBackdrop && !a.hasCustomThemeImage() && a.set.Theme == string(themeSummer)
 	})
 
-	// Mobile settings view renders the same 5 skins + frost slider + custom upload.
 	ui.Resize(390, 844)
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:phone-settings")) > 0 })
 	a.post(func() { a.settingsPage = "general"; a.bump() })
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:settings-theme-frost")) > 0 })
-	ui.Find("id:settings-theme-default")
-	ui.Find("id:settings-theme-spring")
-	ui.Find("id:settings-theme-custom-upload")
+	assertOptions(t)
+}
+
+func TestThemeFrostSliderDragCommitsOnRelease(t *testing.T) {
+	for _, layout := range []struct {
+		name          string
+		width, height core.Points
+		os            core.OS
+	}{
+		{name: "desktop", width: 1180, height: 560, os: core.OSWindows},
+		{name: "phone", width: 390, height: 780, os: core.OSAndroid},
+	} {
+		t.Run(layout.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a := newApp(cx)
+				a.set.Theme = string(themeSpring)
+				a.settingsInMain = true
+				a.settingsPage = "general"
+				a.setup(cx)
+				return a.view(cx)
+			}, nsgotest.Size(layout.width, layout.height), nsgotest.Environment(core.Environment{OS: layout.os}))
+
+			const sliderID = "id:settings-theme-frost"
+			const valueID = "id:settings-theme-frost-value"
+			const scrollID = "id:settings-content"
+			scroll := ui.Find(scrollID)
+			ui.ScrollTo(scrollID, core.Point{Y: scroll.Content.Height - scroll.Frame.Size.Height})
+			offset := ui.Find(scrollID).Offset.Y
+			if offset <= 0 {
+				t.Fatal("test must scroll to reach the frost slider")
+			}
+			slider := ui.Find(sliderID)
+			width, centerY := slider.Frame.Size.Width, slider.Frame.Size.Height/2
+			finger := ui.Touch(sliderID, core.Point{X: width / 2, Y: centerY})
+			finger.Move(core.Point{X: width / 4, Y: centerY})
+			first := ui.Find(valueID).Text
+			finger.Move(core.Point{X: width + 10, Y: centerY})
+			if got := ui.Find(valueID).Text; got == first || got != "100%" {
+				t.Fatalf("frost preview changed from %q to %q, want an update to 100%% while dragging", first, got)
+			}
+			if got := ui.Find(sliderID).ID; got != slider.ID {
+				t.Fatal("slider remounted while the gesture was active")
+			}
+			if got := loadSettings(dir).frostLevel(); got != defaultThemeFrost {
+				t.Fatalf("frost level was saved during the gesture: got %d, want %d", got, defaultThemeFrost)
+			}
+			finger.Lift()
+
+			if got := loadSettings(dir).frostLevel(); got != 100 {
+				t.Fatalf("saved frost level after release = %d, want 100", got)
+			}
+			if got := ui.Find(valueID).Text; got != "100%" {
+				t.Fatalf("displayed frost level after release = %q, want 100%%", got)
+			}
+			if got := ui.Find(scrollID).Offset.Y; got != offset {
+				t.Fatalf("scroll offset after release = %v, want %v", got, offset)
+			}
+
+			const thumbID = "id:settings-theme-frost-thumb"
+			thumb := ui.Find(thumbID).Frame.Size
+			finger = ui.Touch(thumbID, core.Point{X: thumb.Width / 2, Y: thumb.Height / 2})
+			finger.Move(core.Point{X: -width, Y: thumb.Height / 2})
+			finger.Lift()
+			if got := loadSettings(dir).frostLevel(); got != 0 {
+				t.Fatalf("saved frost level after dragging to the left = %d, want 0", got)
+			}
+		})
+	}
 }
 
 func TestThemeSwitchFromSettingsDialog(t *testing.T) {
@@ -394,6 +490,16 @@ func TestThemeSwitchFromSettingsDialog(t *testing.T) {
 	if a.set.Theme != string(themeWinter) {
 		t.Fatalf("expected theme %q, got %q", themeWinter, a.set.Theme)
 	}
+
+	const scrollID = "id:settings-content"
+	scroll := ui.Find(scrollID)
+	ui.ScrollTo(scrollID, core.Point{Y: max(0, scroll.Content.Height-scroll.Frame.Size.Height)})
+	slider := ui.Find("id:settings-theme-frost")
+	ui.Drag("id:settings-theme-frost-thumb", core.Point{X: -slider.Frame.Size.Width})
+	if got := loadSettings(dir).frostLevel(); got != 0 {
+		t.Fatalf("saved frost level after dragging in the settings panel = %d, want 0", got)
+	}
+	ui.ScrollTo(scrollID, core.Point{})
 
 	ui.Press("id:settings-theme-default")
 	ui.Settle()

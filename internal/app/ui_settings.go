@@ -59,6 +59,8 @@ var qualityLevels = []struct{ level, label string }{
 // cacheSizes are the sizes the song cache may take, in megabytes.
 var cacheSizes = []int{0, 1024, 2048, 5120, 10240}
 
+const desktopSettingsSearchScrollKey = "settings-desktop:search"
+
 func (a *app) settingsDialog(*core.Scope) core.Node {
 	return base.Dialog{
 		TestID: "settings-dialog", LabelFunc: func() string { return i18n.T("Settings") },
@@ -172,10 +174,19 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 					Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
 				Children: []core.Node{icon(lucideX, 17, p.muted)},
 			})
-			under := core.NewSignal(cx, false)
+			scrollKey := "settings-desktop:" + current.id
+			if query != "" {
+				scrollKey = desktopSettingsSearchScrollKey
+			}
+			offset := a.scroll[scrollKey]
+			under := core.NewSignal(cx, offset > 6)
 			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-				core.Scroll{TestID: "settings-content", Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
-					OnScroll: func(e core.ScrollEvent) { under.Set(e.Offset.Y > 6) }, Children: []core.Node{
+				core.Scroll{TestID: "settings-content", ContentOffset: core.Point{Y: offset},
+					Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
+					OnScroll: func(e core.ScrollEvent) {
+						a.scroll[scrollKey] = e.Offset.Y
+						under.Set(e.Offset.Y > 6)
+					}, Children: []core.Node{
 						core.View{Style: core.Style{Direction: core.Column, Padding: core.Edges{Top: headerHeight + 6, Right: 28, Bottom: 32, Left: 28}, Gap: 8},
 							Children: page},
 					}},
@@ -205,6 +216,7 @@ func (a *app) settingsSearchField(p palette) core.Node {
 		core.Input{Ref: a.settingsRef, TestID: "settings-search", Value: func() string { return a.settingsQuery },
 			OnChange: func(v string) {
 				a.settingsQuery = v
+				delete(a.scroll, desktopSettingsSearchScrollKey)
 				// Only the pages follow the query: the field keeps the
 				// focus while it types.
 				a.settingsQueryRev.Update(func(n int) int { return n + 1 })
@@ -235,6 +247,7 @@ func (a *app) settingsNavItem(p palette, c settingsCatDef, selected bool) core.N
 	}
 	return base.Button{Label: c.label, TestID: "settings-nav-" + c.id, OnPress: func(core.PressEvent) {
 		a.settingsPage, a.settingsQuery = c.id, ""
+		delete(a.scroll, "settings-desktop:"+c.id)
 		a.bump()
 	}, Selected: func() bool { return selected }, Style: style, Children: children}
 }
