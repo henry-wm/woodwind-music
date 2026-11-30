@@ -13,6 +13,7 @@ import (
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
 	"github.com/HengWh/woodwind-music/internal/local"
+	"github.com/HengWh/woodwind-music/internal/player"
 )
 
 // settingsRowDef is a row of the settings: what it is, what it means, and
@@ -384,8 +385,9 @@ func (a *app) settingsCategories(p palette) []settingsCatDef {
 	playbackRows := []settingsRowDef{
 		{label: i18n.T("Quality"), sub: i18n.T("What's asked of plugins that have a choice, from the next song on"),
 			control: a.qualityControl},
-		{label: i18n.T("Even Out Loudness"), sub: i18n.T("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other"),
+		{label: i18n.T("Even Out Loudness"), sub: i18n.T("Use track or album loudness tags and limit gain to prevent clipping"),
 			control: a.normalizeControl},
+		{label: i18n.T("Crossfade"), sub: i18n.T("Overlap consecutive songs by up to 12 seconds"), control: a.crossfadeControl},
 	}
 	if !(a.settingsInMain && a.phoneLayout(a.cx)) {
 		playbackRows = append(playbackRows, settingsRowDef{
@@ -395,7 +397,7 @@ func (a *app) settingsCategories(p palette) []settingsCatDef {
 		})
 	}
 	playback := settingsCatDef{id: "playback", label: i18n.T("Playback"), icon: lucide.Volume2(),
-		groups: []settingsGroupDef{{rows: playbackRows}}}
+		groups: []settingsGroupDef{{rows: playbackRows}, a.equalizerSettings()}}
 
 	if a.supportsDesktopLyrics() && !(a.settingsInMain && a.phoneLayout(a.cx)) {
 		playback.groups = append(playback.groups, settingsGroupDef{title: i18n.T("Desktop Lyrics"), rows: a.desktopLyricsRows()})
@@ -660,17 +662,25 @@ func (a *app) qualityControl(p palette) core.Node {
 	}
 	return settingsChoice[string]{palette: p, Touch: a.settingsInMain && a.phoneLayout(a.cx), Options: options, Value: func() string { return a.set.Quality }, OnChange: func(v string) {
 		a.set.Quality = v
+		a.pl.RefreshTransitions()
 		a.set.save()
 		a.bump()
 	}, TestID: "settings-quality", Label: i18n.T("Quality"), Style: core.Style{Width: core.Pt(140)}}
 }
 
 func (a *app) normalizeControl(p palette) core.Node {
-	return settingsSwitch{palette: p, Touch: a.settingsInMain && a.phoneLayout(a.cx), Checked: func() bool { return a.set.Normalize }, OnChange: func(on bool) {
-		a.set.Normalize = on
-		a.set.save()
-		a.bump()
-	}, TestID: "settings-normalize", Label: i18n.T("Even Out Loudness")}
+	options := []ui.Option[string]{
+		{Value: string(player.ReplayGainOff), Label: i18n.T("Off")},
+		{Value: string(player.ReplayGainTrack), Label: i18n.T("Per Track")},
+		{Value: string(player.ReplayGainAlbum), Label: i18n.T("Per Album")},
+	}
+	return settingsChoice[string]{palette: p, Touch: a.settingsInMain && a.phoneLayout(a.cx), Options: options,
+		Value: func() string { return string(a.set.ReplayGain) }, OnChange: func(mode string) {
+			a.set.ReplayGain = player.ReplayGainMode(mode)
+			a.set.save()
+			a.pl.RefreshReplayGain()
+			a.bump()
+		}, TestID: "settings-normalize", Label: i18n.T("Even Out Loudness"), Style: core.Style{Width: core.Pt(140)}}
 }
 
 func (a *app) hotCommentsControl(p palette) core.Node {

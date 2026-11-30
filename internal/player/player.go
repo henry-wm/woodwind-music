@@ -2,7 +2,6 @@ package player
 
 import (
 	"errors"
-	"math"
 	"math/rand/v2"
 	"time"
 
@@ -64,9 +63,9 @@ type Player struct {
 	Failed func(source string, err error)
 	// Quality returns the quality to ask sources for, as the settings say.
 	Quality func() string
-	// Normalize reports whether to even out the loudness of tracks, as
-	// the settings say.
-	Normalize func() bool
+	// ReplayGain gives the loudness normalization mode.
+	ReplayGain func() ReplayGainMode
+	Crossfade  func() time.Duration
 	// Library supplies complete local copies and shared downloads on every platform.
 	Library *offline.Store
 	// CompleteLocal obtains missing local-track companions off the UI thread.
@@ -106,7 +105,6 @@ type Player struct {
 
 	track   *music.Track
 	info    *music.Stream // what the current track streams
-	gain    float64       // the current track's normalizing gain
 	loading bool
 	playing bool // what the listener wants: false while paused
 	err     string
@@ -133,13 +131,14 @@ type Player struct {
 
 	recorded string // the track last told its source it played
 
-	ahead *ahead // the next track's audio, asked for before its turn
+	prepared *preparedNative
+	ahead    *ahead // the next track's audio, asked for before its turn
 
 	closed bool
 }
 
 func New(post func(func())) *Player {
-	p := &Player{post: post, at: -1, volume: 0.8, gain: 1}
+	p := &Player{post: post, at: -1, volume: 0.8}
 	p.after = func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }
 	p.now = time.Now
 	return p
@@ -147,6 +146,7 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	p.prepareNext()
 	if p.Changed != nil {
 		defer p.Changed()
 	}
@@ -279,6 +279,7 @@ func (p *Player) PlayRadio(name string, tracks []music.Track, feed func(got func
 func (p *Player) AttachRadio(name string, feed func(got func([]music.Track))) {
 	p.endRadio()
 	p.radio, p.feed = name, feed
+	p.prepareNext()
 	p.refill()
 }
 
@@ -300,6 +301,7 @@ func (p *Player) EndRadio() {
 			p.order[i] = i
 		}
 	}
+	p.prepareNext()
 	if awaiting {
 		// At its end, waiting for more: nothing plays on.
 		p.playing = false
@@ -328,6 +330,7 @@ func (p *Player) refill() {
 		}
 		p.feeding = false
 		p.appendTracks(more)
+		p.prepareNext()
 		switch {
 		case !p.awaiting:
 		case p.at+1 < len(p.order):
@@ -390,9 +393,13 @@ func (p *Player) ToggleShuffle() {
 		}
 		p.at = cur
 	}
+	p.prepareNext()
 }
 
-func (p *Player) CycleRepeat() { p.repeat = (p.repeat + 1) % 3 }
+func (p *Player) CycleRepeat() {
+	p.repeat = (p.repeat + 1) % 3
+	p.prepareNext()
+}
 
 // PlaybackMode maps legacy independent settings to one playback mode.
 func (p *Player) PlaybackMode() PlaybackMode {
@@ -417,6 +424,7 @@ func (p *Player) SetPlaybackMode(mode PlaybackMode) {
 	if p.shuffle != (mode == ModeShuffle) {
 		p.ToggleShuffle()
 	}
+	p.prepareNext()
 }
 
 // CyclePlaybackMode cycles list loop, single-track loop, then shuffle.
@@ -520,6 +528,7 @@ func (p *Player) Seek(t time.Duration) {
 	case p.remote != nil && p.remote.started:
 		p.remoteSeek(t)
 	case p.native != nil:
+		p.cancelPrepared()
 		p.nativeSeek(t)
 	default:
 		p.pending = t
@@ -540,30 +549,17 @@ func (p *Player) SetVolume(v float64) {
 // applyGain sets the volume of what plays: the listener's, which the ear
 // hears in powers, and the track's gain, if normalizing.
 func (p *Player) applyGain() {
-	g := p.volume * p.volume
-	if p.Normalize != nil && p.Normalize() {
-		g *= p.gain
+	volume := p.volume * p.volume
+	gain := p.normalization(p.info)
+	if output, ok := p.Native.(SequenceOutput); ok {
+		nextGain := 1.0
+		if p.prepared != nil {
+			nextGain = p.normalization(p.prepared.info)
+		}
+		output.SetLevels(volume, gain, nextGain)
+	} else if p.Native != nil {
+		p.Native.SetVolume(min(1, max(0, volume*gain)))
 	}
-	if p.Native != nil {
-		p.Native.SetVolume(min(1, max(0, g)))
-	}
-}
-
-// normPreamp lifts normalized tracks, which their gains bring to the quiet
-// loudness of ReplayGain, nearer to how loud music plays elsewhere.
-const normPreamp = 4
-
-// normGain is the gain that brings a track as loud as others, as its source
-// measured it, but never so loud that its peaks would clip.
-func normGain(st *music.Stream) float64 {
-	if st == nil || st.Gain == 0 && st.Peak == 0 {
-		return 1
-	}
-	g := math.Pow(10, (st.Gain+normPreamp)/20)
-	if st.Peak > 0 {
-		g = min(g, 1/st.Peak)
-	}
-	return g
 }
 
 func (p *Player) Position() time.Duration {
@@ -591,6 +587,7 @@ func (p *Player) Duration() time.Duration {
 }
 
 func (p *Player) stop() {
+	p.cancelPrepared()
 	if p.Native != nil {
 		p.Native.Close()
 	}
@@ -677,34 +674,34 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 		p.command(was.src, was.src.RemotePause)
 	}
 	p.stop()
-	p.gen++
-	gen := p.gen
-	p.at = at
-	p.track = &t
-	p.loading, p.playing, p.err = true, play, ""
-	p.awaiting = false
-	p.lyrics, p.lyricsLoaded = nil, false
-	p.pending = from
-	p.recorded = ""
-	p.announce(&t, nil)
+	p.beginTrack(t, src, at, play, from)
 	p.sync()
-	p.refill()
-
-	p.loadCover(gen, &t)
-	p.loadLyrics(gen, src, t)
-	if !t.LocalOnly && src != nil && src.Info().Playback == music.PlaybackRemote && (p.Library == nil || !p.Library.Has(t)) {
-		p.loadRemote(gen, src, at, skipped, dir, play, from)
+	if p.isRemote(t, src) {
+		p.loadRemote(p.gen, src, at, skipped, dir, play, from)
 		return
-	}
-	quality := music.Qualities[len(music.Qualities)/2]
-	if p.Quality != nil {
-		quality = p.Quality()
 	}
 	if p.Native == nil {
 		p.loadFailed(t.Source, music.ErrUnsupported, at, skipped, dir)
 		return
 	}
-	p.loadNative(gen, src, t, quality, at, skipped, dir)
+	p.loadNative(p.gen, src, t, p.quality(), at, skipped, dir)
+}
+
+func (p *Player) isRemote(t music.Track, src music.Source) bool {
+	return !t.LocalOnly && src != nil && src.Info().Playback == music.PlaybackRemote && (p.Library == nil || !p.Library.Has(t))
+}
+
+func (p *Player) beginTrack(t music.Track, src music.Source, at int, play bool, from time.Duration) {
+	p.gen++
+	p.at, p.track = at, &t
+	p.loading, p.playing, p.err = true, play, ""
+	p.awaiting = false
+	p.lyrics, p.lyricsLoaded = nil, false
+	p.pending, p.recorded = from, ""
+	p.announce(&t, nil)
+	p.loadCover(p.gen, &t)
+	p.loadLyrics(p.gen, src, t)
+	p.refill()
 }
 
 // loadCover shows the system the cover of t, once it has it.

@@ -243,8 +243,9 @@ func TestSettingsControls(t *testing.T) {
 	}
 	ui.Press("id:settings-nav-playback")
 	ui.Press("id:settings-normalize")
-	if a.set.Normalize {
-		t.Fatal("loudness switch did not turn off")
+	ui.Press("id:settings-normalize-0")
+	if a.set.ReplayGain != "off" {
+		t.Fatal("loudness normalization did not turn off")
 	}
 	ui.Press("id:settings-quality")
 	ui.Press("id:settings-quality-2")

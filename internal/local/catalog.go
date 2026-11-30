@@ -42,8 +42,11 @@ type entry struct {
 
 	SupplementCover string `json:"-"`
 
-	Gain float64 `json:"gain,omitempty"`
-	Peak float64 `json:"peak,omitempty"`
+	Gain      float64  `json:"gain,omitempty"`
+	Peak      float64  `json:"peak,omitempty"`
+	GainValid bool     `json:"gainValid,omitempty"`
+	AlbumGain *float64 `json:"albumGain,omitempty"`
+	AlbumPeak float64  `json:"albumPeak,omitempty"`
 }
 
 func (e *entry) image() string { return cmp.Or(e.Cover, e.Sidecar, e.SupplementCover) }
@@ -277,7 +280,8 @@ func (al *album) public() music.Album {
 // public is the track as it's answered. Its picture is the album's if it has
 // none of its own, and it has one without an album too.
 func (it *item) public() music.Track {
-	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration}
+	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration,
+		TrackNumber: it.Track, DiscNumber: it.Disc}
 	if it.album != nil {
 		t.Album = it.album.public()
 	}

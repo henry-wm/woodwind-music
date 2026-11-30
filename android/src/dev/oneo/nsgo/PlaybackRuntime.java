@@ -3,6 +3,7 @@ package dev.oneo.nsgo;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.MutableContextWrapper;
+import android.media.AudioDeviceInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -11,7 +12,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TimeZone;
 
-/** One Go engine and one core.Video, retained by the playback service. */
+/** The playback service retains the Go engine and its audio outputs. */
 final class PlaybackRuntime {
     static NsgoView view;
     static Map<String, Object> state = new HashMap<>();
@@ -25,6 +26,12 @@ final class PlaybackRuntime {
             context = new MutableContextWrapper(host);
             view = new NsgoView(context) {
                 @Override protected boolean keepsVideosPlayingInBackground() { return true; }
+                @Override protected boolean managesAudioOutputFocus() { return false; }
+                @Override protected void onAudioOutputRouteChanged(AudioDeviceInfo route) {
+                    String address = route.getAddress();
+                    String name = route.getProductName().toString();
+                    send("playback.audioRoute", route.getType() + ":" + (address.isEmpty() ? name : address));
+                }
             };
             view.setParams(Map.of("music.android", true, "music.saf", true, "music.timeZone", TimeZone.getDefault().getID()));
             view.handle("playback.update", (data, reply) -> {

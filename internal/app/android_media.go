@@ -8,8 +8,8 @@ import (
 	"github.com/HengWh/woodwind-music/internal/player"
 )
 
-// androidMedia talks to the application's Android service through NSGo's
-// public host channel. core.Video remains the only audio player.
+// androidMedia talks to the Android service through NSGo's public host
+// channel. The service owns the media session, wake lock and audio focus.
 type androidMedia struct {
 	info        player.NowPlaying
 	resumeTrack string

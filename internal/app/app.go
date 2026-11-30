@@ -93,18 +93,20 @@ type route struct {
 
 // settings are the app's own, kept in settings.json in its data directory.
 type settings struct {
-	Source        string  `json:"source,omitempty"`
-	Language          string  `json:"language"`
-	Appearance        string  `json:"appearance"`
-	Theme             string  `json:"theme,omitempty"`
-	ThemeFrost        *int    `json:"themeFrost,omitempty"`
-	UseCustomBackdrop bool    `json:"useCustomBackdrop,omitempty"`
-	Volume            float64 `json:"volume"`
-	Normalize     bool    `json:"normalize"`
-	Quality       string  `json:"quality"`
-	CacheMB       int     `json:"cacheMB"`
-	CacheDisabled bool    `json:"cacheDisabled,omitempty"`
-	OfflineMobile bool    `json:"offlineMobile,omitempty"`
+	Source            string                      `json:"source,omitempty"`
+	Language          string                      `json:"language"`
+	Appearance        string                      `json:"appearance"`
+	Theme             string                      `json:"theme,omitempty"`
+	ThemeFrost        *int                        `json:"themeFrost,omitempty"`
+	UseCustomBackdrop bool                        `json:"useCustomBackdrop,omitempty"`
+	Volume            float64                     `json:"volume"`
+	ReplayGain        player.ReplayGainMode       `json:"replayGain"`
+	Crossfade         int                         `json:"crossfadeSeconds,omitempty"`
+	Equalizer         map[string]equalizerProfile `json:"equalizer,omitempty"`
+	Quality           string                      `json:"quality"`
+	CacheMB           int                         `json:"cacheMB"`
+	CacheDisabled     bool                        `json:"cacheDisabled,omitempty"`
+	OfflineMobile     bool                        `json:"offlineMobile,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
 	// LyricsStage shows lyrics on the stage rather than scrolling.
@@ -130,7 +132,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, Appearance: "system", Theme: string(themeDefault), Volume: 0.8, Normalize: true, Quality: "high",
+	return settings{Language: i18n.System, Appearance: "system", Theme: string(themeDefault), Volume: 0.8, ReplayGain: player.ReplayGainTrack, Quality: "high",
 		CacheMB: 2048, AppIcon: "dock-and-menubar", DesktopLyrics: defaultDesktopLyricsSettings()}
 }
 
@@ -141,7 +143,20 @@ func loadSettings(dir string) settings {
 	}
 	s.path = filepath.Join(dir, "settings.json")
 	if b, err := os.ReadFile(s.path); err == nil {
-		_ = json.Unmarshal(b, &s)
+		saved := struct {
+			*settings
+			LegacyNormalize *bool                 `json:"normalize"`
+			ReplayGain      player.ReplayGainMode `json:"replayGain"`
+		}{settings: &s}
+		_ = json.Unmarshal(b, &saved)
+		switch saved.ReplayGain {
+		case player.ReplayGainOff, player.ReplayGainTrack, player.ReplayGainAlbum:
+			s.ReplayGain = saved.ReplayGain
+		default:
+			if saved.LegacyNormalize != nil && !*saved.LegacyNormalize {
+				s.ReplayGain = player.ReplayGainOff
+			}
+		}
 	}
 	if isLegacyCustomThemeID(s.Theme) {
 		s.UseCustomBackdrop = true
@@ -155,6 +170,7 @@ func loadSettings(dir string) settings {
 		s.CacheDisabled = true
 		s.CacheMB = 2048
 	}
+	s.Crossfade = min(12, max(0, s.Crossfade))
 	s.DesktopLyrics.normalize()
 	return s
 }
@@ -255,6 +271,8 @@ type app struct {
 	pickingSAF   bool
 	pl           *player.Player
 	video        *videoOutput
+	sequence     *sequenceOutput
+	audioRoute   string
 	mv           *core.Signal[*mvPlayback]
 	mvRev        *core.Signal[int]
 	mvLookups    map[string]*mvLookup
@@ -452,10 +470,14 @@ func newApp(cx *core.Scope) *app {
 	cx.Cleanup(a.close)
 	if cx.Env().OS() == core.OSAndroid {
 		a.video = newVideoOutput(cx)
-		a.pl.Native = a.video
+		a.pl.Native = newAndroidAudioOutput(cx, a.video)
 	} else {
 		a.pl.Native = newDesktopOutput(cx)
 		a.pl.Prefetch = true
+	}
+	a.sequence, _ = a.pl.Native.(*sequenceOutput)
+	if a.sequence != nil {
+		a.setupAudioRoute()
 	}
 	a.pl.Source = a.sourceByID
 	a.pl.CompleteLocal = a.completeLocalTrack
@@ -467,7 +489,8 @@ func newApp(cx *core.Scope) *app {
 		}
 	}
 	a.pl.Quality = func() string { return a.set.Quality }
-	a.pl.Normalize = func() bool { return a.set.Normalize }
+	a.pl.ReplayGain = func() player.ReplayGainMode { return a.set.ReplayGain }
+	a.pl.Crossfade = func() time.Duration { return time.Duration(a.set.Crossfade) * time.Second }
 	if dir != "" {
 		if disk, err := offline.Open(dir, int64(a.set.CacheMB)<<20, !a.set.CacheDisabled); err == nil {
 			a.disk = disk

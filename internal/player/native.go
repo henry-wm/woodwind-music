@@ -121,26 +121,95 @@ type headerOutput interface {
 	OpenWithHeaders(string, map[string]string, bool, NativeEvents)
 }
 
+func (n *nativePlayback) resolve(store *offline.Store, src music.Source, t music.Track, quality string, pre *offline.Handle) (*music.Stream, error) {
+	var info *music.Stream
+	var err error
+	switch {
+	case store != nil && storedTrack(t):
+		info, err = n.storeStream(store, t, quality, pre)
+	case src == nil:
+		err = errNoSource
+	default:
+		info, err = src.Stream(t.ID, quality)
+	}
+	if err == nil && (info == nil || info.URL == "") {
+		err = music.ErrUnavailable
+	}
+	return info, err
+}
+
+func (p *Player) nativeEvents(n *nativePlayback, t music.Track, skipped, dir int, quality string) NativeEvents {
+	current := func(fn func()) {
+		p.post(func() {
+			if p.native == n {
+				fn()
+			}
+		})
+	}
+	return NativeEvents{
+		Loaded: func(d time.Duration) {
+			current(func() {
+				n.ready, n.duration = true, max(0, d)
+				p.loading = false
+				if p.pending > 0 {
+					p.nativeSeek(p.pending)
+				}
+				p.pending = 0
+				p.record()
+				p.getAhead(quality)
+				p.sync()
+			})
+		},
+		Progress: func(pos, d time.Duration) {
+			current(func() {
+				n.position = max(0, pos)
+				if d > 0 {
+					n.duration = d
+				}
+			})
+		},
+		Buffer: func(waiting bool) {
+			current(func() {
+				p.loading = !n.ready || waiting
+				p.sync()
+			})
+		},
+		Ended: func() {
+			current(func() {
+				if n.ended {
+					return
+				}
+				p.Native.SetPaused(true)
+				n.ended = true
+				if n.duration > 0 {
+					n.position = n.duration
+				}
+				p.loading = false
+				p.ended()
+			})
+		},
+		Error: func(err error) {
+			current(func() {
+				at := p.at
+				p.stop()
+				p.dropAhead()
+				p.loading = false
+				p.loadFailed(t.Source, err, at, skipped, dir)
+			})
+		},
+	}
+}
+
 func (p *Player) loadNative(gen int, src music.Source, t music.Track, quality string, at, skipped, dir int) {
 	n := &nativePlayback{position: p.pending, handle: p.takeAhead(t, quality)}
 	n.ctx, n.cancel = context.WithCancel(context.Background())
 	p.native = n
 	pre, output, store := n.handle, p.Native, p.Library
 	go func() {
-		var info *music.Stream
-		var err error
-		switch {
-		case store != nil && storedTrack(t):
-			info, err = n.storeStream(store, t, quality, pre)
-		case src == nil:
-			err = errNoSource
-		default:
-			info, err = src.Stream(t.ID, quality)
-		}
-		if err == nil && (info == nil || info.URL == "") {
-			err = music.ErrUnavailable
-		}
-		if _, ok := output.(headerOutput); err == nil && len(info.Headers) > 0 && !ok {
+		info, err := n.resolve(store, src, t, quality, pre)
+		sequence, seq := output.(SequenceOutput)
+		withHeaders, hasHeaders := output.(headerOutput)
+		if err == nil && len(info.Headers) > 0 && !seq && !hasHeaders {
 			err = errors.New("native playback: stream request headers are not supported")
 		}
 		p.post(func() {
@@ -155,72 +224,18 @@ func (p *Player) loadNative(gen int, src music.Source, t music.Track, quality st
 				p.loadFailed(t.Source, err, at, skipped, dir)
 				return
 			}
-			p.info, p.gain = info, normGain(info)
-			// Posting events also prevents queue changes during NSGo's
-			// dispatch of a Video event. Old tracks cannot change new ones.
-			current := func(fn func()) {
-				p.post(func() {
-					if gen == p.gen && p.native == n {
-						fn()
-					}
-				})
-			}
-			events := NativeEvents{
-				Loaded: func(d time.Duration) {
-					current(func() {
-						n.ready, n.duration = true, max(0, d)
-						p.loading = false
-						p.nativeSeek(p.pending)
-						p.pending = 0
-						p.record()
-						p.getAhead(quality)
-						p.sync()
-					})
-				},
-				Progress: func(pos, d time.Duration) {
-					current(func() {
-						n.position = max(0, pos)
-						if d > 0 {
-							n.duration = d
-						}
-					})
-				},
-				Buffer: func(waiting bool) {
-					current(func() {
-						p.loading = !n.ready || waiting
-						p.sync()
-					})
-				},
-				Ended: func() {
-					current(func() {
-						if n.ended {
-							return
-						}
-						p.Native.SetPaused(true)
-						n.ended = true
-						if n.duration > 0 {
-							n.position = n.duration
-						}
-						p.loading = false
-						p.ended()
-					})
-				},
-				Error: func(err error) {
-					current(func() {
-						p.Native.Close()
-						n.release()
-						p.dropAhead()
-						p.native = nil
-						p.loading = false
-						p.loadFailed(t.Source, err, at, skipped, dir)
-					})
-				},
-			}
+			p.info = info
 			p.applyGain()
 			p.applySpeed()
-			if withHeaders, ok := output.(headerOutput); ok {
+			events := p.nativeEvents(n, t, skipped, dir, quality)
+			switch {
+			case seq:
+				at := p.pending
+				p.pending = 0
+				sequence.OpenStream(*info, t.Length(), at, !p.playing, events)
+			case hasHeaders:
 				withHeaders.OpenWithHeaders(info.URL, info.Headers, !p.playing, events)
-			} else {
+			default:
 				output.Open(info.URL, !p.playing, events)
 			}
 			p.sync()

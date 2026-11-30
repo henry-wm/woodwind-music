@@ -8,3 +8,8 @@ Public License, version 3. See LICENSE.
 The user interface and native audio playback use NSGo
 (https://github.com/nsgo-dev/nsgo), Copyright the NSGo contributors,
 licensed under the Apache License, version 2.0.
+
+The shared PCM playback path uses go-mp3 (Apache 2.0), mewkiz/flac
+(Unlicense), Eyevinn/mp4ff (MIT), and tphakala/go-aac (LGPL-2.1-or-later).
+The versions in go.mod identify the corresponding upstream source and
+license text.

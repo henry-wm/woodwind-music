@@ -42,7 +42,9 @@ func (p *Player) SetSpeed(speed float64) {
 		return
 	}
 	p.speed = speed
+	p.cancelPrepared()
 	p.applySpeed()
+	p.prepareNext()
 	// Avoid rebuilding artwork or lyric lists for a tempo-only change.
 	if p.track != nil && p.System.Position != nil {
 		p.System.Position(p.Position(), p.playing)

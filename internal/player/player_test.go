@@ -39,6 +39,7 @@ func TestRadioRefills(t *testing.T) {
 }
 
 func TestNormGain(t *testing.T) {
+	albumGain := -8.0
 	for _, c := range []struct {
 		st   *music.Stream
 		want float64
@@ -50,9 +51,21 @@ func TestNormGain(t *testing.T) {
 		{&music.Stream{Gain: 3, Peak: 0.8}, 1.25},
 		{&music.Stream{Gain: -4, Peak: 0}, 1},
 	} {
-		if g := normGain(c.st); math.Abs(g-c.want) > 1e-9 {
+		if g := replayGain(c.st, ReplayGainTrack); math.Abs(g-c.want) > 1e-9 {
 			t.Errorf("%+v: %v, want %v", c.st, g, c.want)
 		}
+	}
+	st := &music.Stream{Gain: -10, Peak: .9, AlbumGain: &albumGain, AlbumPeak: 1.2}
+	if got := replayGain(st, ReplayGainAlbum); math.Abs(got-math.Pow(10, -4.0/20)) > 1e-9 {
+		t.Errorf("album gain: %v", got)
+	}
+	albumGain = 0
+	if got := replayGain(st, ReplayGainAlbum); math.Abs(got-1/1.2) > 1e-9 {
+		t.Errorf("zero album gain with peak cap: %v", got)
+	}
+	st.AlbumGain = nil
+	if replayGain(st, ReplayGainAlbum) != replayGain(st, ReplayGainTrack) || replayGain(st, ReplayGainOff) != 1 {
+		t.Fatal("album fallback or off mode did not preserve the expected gain")
 	}
 }
 

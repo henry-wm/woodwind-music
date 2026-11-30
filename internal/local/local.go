@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -785,12 +786,15 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 		return nil, music.ErrUnavailable
 	}
 	st := &music.Stream{
-		URL:     music.FileURL(it.Path),
-		Type:    fileType(f, it.Path),
-		Quality: "high",
-		Size:    info.Size(),
-		Gain:    it.Gain,
-		Peak:    it.Peak,
+		URL:       music.FileURL(it.Path),
+		Type:      fileType(f, it.Path),
+		Quality:   "high",
+		Size:      info.Size(),
+		Gain:      it.Gain,
+		Peak:      it.Peak,
+		GainValid: it.GainValid,
+		AlbumGain: it.AlbumGain,
+		AlbumPeak: it.AlbumPeak,
 	}
 	switch st.Type {
 	case "flac", "wav":
@@ -826,12 +830,22 @@ func (s *Source) treeStream(it *item) (*music.Stream, error) {
 		q = "lossless"
 	}
 	return &music.Stream{
-		URL:     it.DocURI,
-		Type:    typ,
-		Quality: q,
-		Size:    size,
-		Gain:    it.Gain,
-		Peak:    it.Peak,
+		URL: it.DocURI,
+		OpenAudio: func(ctx context.Context) (io.ReadSeekCloser, error) {
+			trees := s.treeStore()
+			if trees == nil {
+				return nil, music.ErrUnavailable
+			}
+			return trees.Open(ctx, it.TreeURI, it.DocID, size)
+		},
+		Type:      typ,
+		Quality:   q,
+		Size:      size,
+		Gain:      it.Gain,
+		Peak:      it.Peak,
+		GainValid: it.GainValid,
+		AlbumGain: it.AlbumGain,
+		AlbumPeak: it.AlbumPeak,
 	}, nil
 }
 

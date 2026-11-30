@@ -32,7 +32,7 @@ import (
 const (
 	// indexVersion changes when what's kept of a file does, for all of them to
 	// be read again.
-	indexVersion = 2
+	indexVersion = 3
 	// scanBatch is how many newly read files make a scan show what it has.
 	scanBatch = 300
 	// indexEvery is how often a long scan saves what it has, for quitting not to
@@ -55,8 +55,13 @@ func (s *Source) loadIndex(folders []string) []entry {
 		return nil
 	}
 	var index indexFile
-	if err := json.Unmarshal(b, &index); err != nil || index.Version != indexVersion {
+	if err := json.Unmarshal(b, &index); err != nil || index.Version < 2 || index.Version > indexVersion {
 		return nil
+	}
+	if index.Version < indexVersion {
+		for i := range index.Tracks {
+			index.Tracks[i].Mod = -1
+		}
 	}
 	return slices.DeleteFunc(index.Tracks, func(e entry) bool {
 		return !slices.ContainsFunc(folders, func(f string) bool { return within(e.Path, f) })
@@ -729,7 +734,7 @@ func (s *Source) readFile(ctx context.Context, trees TreeStore, file found, scCa
 		Title: t.title, Artist: t.artist, Album: t.album, AlbumArtist: t.albumArtist,
 		Year: t.year, Track: t.track, Disc: t.disc,
 		Sidecar: file.sidecar,
-		Gain:    t.gain, Peak: t.peak,
+		Gain:    t.gain, Peak: t.peak, GainValid: t.gainValid, AlbumGain: t.albumGain, AlbumPeak: t.albumPeak,
 	}
 	if e.Title == "" {
 		title, artist := nameOfFile(file.path)
@@ -782,7 +787,9 @@ func nameOfFile(p string) (title, artist string) {
 type tags struct {
 	title, artist, album, albumArtist string
 	year, track, disc                 int
-	gain, peak                        float64
+	gain, peak, albumPeak             float64
+	gainValid                         bool
+	albumGain                         *float64
 	lyrics                            string
 	picture                           *tag.Picture
 }
@@ -826,7 +833,7 @@ func readTags(f audioReader, name, typ string, size int64) (t tags) {
 	t.disc, _ = m.Disc()
 	raw := m.Raw()
 	t.year = yearOf(m.Year(), raw)
-	t.gain, t.peak = replayGain(raw)
+	t.readReplayGain(raw)
 	t.lyrics = m.Lyrics()
 	if t.lyrics == "" {
 		t.lyrics, _ = raw["unsyncedlyrics"].(string)
@@ -912,9 +919,8 @@ func yearOf(year int, raw map[string]any) int {
 	return 0
 }
 
-// replayGain finds the track's replay gain, in decibels, and peak: under their
-// own names in Vorbis comments, and in a TXXX frame of ID3.
-func replayGain(raw map[string]any) (gain, peak float64) {
+// readReplayGain finds ReplayGain in Vorbis comments, MP4 freeform tags and ID3 user text.
+func (t *tags) readReplayGain(raw map[string]any) {
 	for key, v := range raw {
 		var text string
 		switch v := v.(type) {
@@ -925,24 +931,31 @@ func replayGain(raw map[string]any) (gain, peak float64) {
 		default:
 			continue
 		}
-		switch strings.ToLower(key) {
+		v, ok := parseGain(text)
+		if !ok {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(key)) {
 		case "replaygain_track_gain":
-			gain = parseGain(text)
+			t.gain, t.gainValid = v, true
 		case "replaygain_track_peak":
-			peak = parseGain(text)
+			t.peak = max(v, 0)
+		case "replaygain_album_gain":
+			t.albumGain = &v
+		case "replaygain_album_peak":
+			t.albumPeak = max(v, 0)
 		}
 	}
-	return gain, peak
 }
 
 // parseGain reads the number of "-6.5 dB".
-func parseGain(text string) float64 {
+func parseGain(text string) (float64, bool) {
 	text = strings.TrimRightFunc(strings.TrimSpace(text), func(r rune) bool { return unicode.IsLetter(r) || unicode.IsSpace(r) })
 	v, err := strconv.ParseFloat(text, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0
+		return 0, false
 	}
-	return v
+	return v, true
 }
 
 // keepCover writes a picture to where covers are, under what's in it, for a

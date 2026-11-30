@@ -10,6 +10,8 @@ import (
 	"github.com/HengWh/woodwind-music/internal/player"
 )
 
+func newAndroidAudioOutput(_ *core.Scope, video *videoOutput) player.NativeOutput { return video }
+
 func newDesktopOutput(*core.Scope) player.NativeOutput { return quietAudioOutput{} }
 
 // The quiet suite exercises the shared player without opening a native device.

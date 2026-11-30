@@ -4,7 +4,9 @@
 package music
 
 import (
+	"context"
 	"errors"
+	"io"
 	"strings"
 	"time"
 )
@@ -37,11 +39,13 @@ type Track struct {
 	LocalOnly bool `json:"localOnly,omitempty"`
 	// Source is the ID of the source the track came from, which it plays
 	// through. The source's own answers leave it out; it's filled in for them.
-	Source   string   `json:"source,omitempty"`
-	Name     string   `json:"name"`
-	Artists  []Artist `json:"artists,omitempty"`
-	Album    Album    `json:"album"`
-	Duration int64    `json:"duration"` // milliseconds
+	Source      string   `json:"source,omitempty"`
+	Name        string   `json:"name"`
+	Artists     []Artist `json:"artists,omitempty"`
+	Album       Album    `json:"album"`
+	Duration    int64    `json:"duration"` // milliseconds
+	TrackNumber int      `json:"trackNumber,omitempty"`
+	DiscNumber  int      `json:"discNumber,omitempty"`
 	// URL is the track's page at its source, for sharing.
 	URL string `json:"url,omitempty"`
 	// Unavailable says the listener can't play it, for a source that knows.
@@ -249,14 +253,19 @@ type NavItem struct {
 // Stream is audio the app plays itself: what a source of PlaybackStream
 // answers for a track.
 type Stream struct {
-	URL     string            `json:"url"`
-	Type    string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
-	Quality string            `json:"quality,omitempty"`
-	BitRate int               `json:"bitRate,omitempty"`
-	Size    int64             `json:"size,omitempty"`
-	Peak    float64           `json:"peak,omitempty"`
-	Gain    float64           `json:"gain,omitempty"`
-	Headers map[string]string `json:"headers,omitempty"`
+	URL       string            `json:"url"`
+	Type      string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
+	Quality   string            `json:"quality,omitempty"`
+	BitRate   int               `json:"bitRate,omitempty"`
+	Size      int64             `json:"size,omitempty"`
+	Peak      float64           `json:"peak,omitempty"`
+	Gain      float64           `json:"gain,omitempty"`
+	GainValid bool              `json:"gainValid,omitempty"`
+	AlbumGain *float64          `json:"albumGain,omitempty"`
+	AlbumPeak float64           `json:"albumPeak,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	// OpenAudio supplies seekable audio for sources outside the OS filesystem.
+	OpenAudio func(context.Context) (io.ReadSeekCloser, error) `json:"-"`
 }
 
 // Lyrics are a track's words: as LRC, the simple way, or as timed Lines, which

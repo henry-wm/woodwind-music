@@ -202,10 +202,12 @@ func TestScanReadsTags(t *testing.T) {
 		[2]string{"TALB", "十一月的萧邦"}, [2]string{"TPE2", "周杰伦"}, [2]string{"TRCK", "3/12"},
 		[2]string{"TPOS", "2/2"}, [2]string{"TYER", "2005"},
 		[2]string{"TXXX:REPLAYGAIN_TRACK_GAIN", "-6.5 dB"}, [2]string{"TXXX:REPLAYGAIN_TRACK_PEAK", "0.9"},
+		[2]string{"TXXX:REPLAYGAIN_ALBUM_GAIN", "0 dB"}, [2]string{"TXXX:REPLAYGAIN_ALBUM_PEAK", "1.03"},
 	))
 	write(t, filepath.Join(dir, "b.flac"), flacWith(t, nil,
 		"TITLE=Lossless", "ARTIST=Earth, Wind & Fire", "ALBUM=Gold", "DATE=1978-11-01", "TRACKNUMBER=2",
 		"REPLAYGAIN_TRACK_GAIN=+1.25 dB", "REPLAYGAIN_TRACK_PEAK=0.5",
+		"REPLAYGAIN_ALBUM_GAIN=-7.2 dB", "REPLAYGAIN_ALBUM_PEAK=0.8",
 	))
 	s := scanned(t, dir)
 
@@ -222,7 +224,7 @@ func TestScanReadsTags(t *testing.T) {
 		}
 	}
 	st, err := s.Stream(mp3.ID, "lossless")
-	if err != nil || st.Type != "mp3" || st.Quality != "high" || st.Gain != -6.5 || st.Peak != 0.9 {
+	if err != nil || st.Type != "mp3" || st.Quality != "high" || st.Gain != -6.5 || st.Peak != 0.9 || !st.GainValid || st.AlbumGain == nil || *st.AlbumGain != 0 || st.AlbumPeak != 1.03 {
 		t.Errorf("mp3 stream: %+v, %v", st, err)
 	}
 
@@ -231,7 +233,7 @@ func TestScanReadsTags(t *testing.T) {
 		t.Errorf("flac track: %+v", flac)
 	}
 	st, err = s.Stream(flac.ID, "standard")
-	if err != nil || st.Type != "flac" || st.Quality != "lossless" || st.Gain != 1.25 || st.Peak != 0.5 {
+	if err != nil || st.Type != "flac" || st.Quality != "lossless" || st.Gain != 1.25 || st.Peak != 0.5 || st.AlbumGain == nil || *st.AlbumGain != -7.2 || st.AlbumPeak != 0.8 {
 		t.Errorf("flac stream: %+v, %v", st, err)
 	}
 	if info, _ := os.Stat(filepath.Join(dir, "b.flac")); st.Size != info.Size() {
