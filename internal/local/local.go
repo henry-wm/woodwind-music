@@ -360,9 +360,10 @@ func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music
 	res := &music.SearchResult{}
 	switch kind {
 	case music.SearchTracks:
+		songQuery := music.NewSongQuery(query)
 		var found []*item
 		for _, it := range cat.items {
-			if matches(it.search, words) {
+			if songQuery.Matches(it.search) {
 				found = append(found, it)
 			}
 		}

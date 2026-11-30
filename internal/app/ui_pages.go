@@ -193,7 +193,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 		if len(tracks) > 0 {
 			pic = a.cover(p, tracks[0].Album.ImageURL, a.headingSize(212, 112), 14)
 		}
-		return a.pageScroll(p, a.hero(p, pic, i18n.T("Songs"), title, i18n.Songs(len(tracks)), tracks), a.trackList(p, tracks, true, false, a.currentID()))
+		return a.pageScroll(p, a.hero(p, pic, i18n.T("Songs"), title, i18n.Songs(len(tracks)), tracks), a.trackList(p, tracks, songListOptions{covers: true}))
 	}
 	now := a.localTime()
 	about := i18n.Songs(len(tracks))
@@ -213,7 +213,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 					a.playButtons(p, tracks)}},
 			}},
 		}}
-	return a.pageScroll(p, header, a.trackList(p, tracks, true, true, a.currentID()))
+	return a.pageScroll(p, header, a.trackList(p, tracks, songListOptions{covers: true, album: true}))
 }
 
 // browseSection is one heading of a source's page, and what it lists.
@@ -237,27 +237,7 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 			a.sectionHeaderAt(p, sec.Title, sec.MorePage, first)}})
 	}
 	if len(sec.Tracks) > 0 && !feature {
-		tracks := sec.Tracks
-		if len(tracks) <= 50 {
-			var rows []core.Node
-			for i := range tracks {
-				cur := a.pl.Current()
-				rows = append(rows, a.trackRow(p, tracks, i, true, false, true, cur != nil && cur.ID == tracks[i].ID))
-			}
-			out = append(out, core.View{Style: core.Style{Direction: core.Column}, Children: rows})
-		} else {
-			out = append(out, core.View{Style: core.Style{}, Children: []core.Node{
-				core.List{Count: func() int { return len(tracks) }, Key: func(i int) any { return tracks[i].ID },
-					EstimatedSize: a.trackRowHeight(), Viewport: core.ListViewportParent,
-					Row: func(cx *core.Scope, row core.ListRow) core.Node {
-						return core.Dynamic(func(cx *core.Scope) core.Node {
-							i := row.Index()
-							cur := a.pl.Current()
-							return a.trackRow(p, tracks, i, true, false, true, cur != nil && cur.ID == tracks[i].ID)
-						})
-					}},
-			}})
-		}
+		out = append(out, a.trackList(p, sec.Tracks, songListOptions{covers: true, section: index + 1}))
 	}
 	if len(sec.Albums) > 0 {
 		out = append(out, a.cardGrid(p, len(sec.Albums), func(i int) core.Node { return a.albumCard(p, sec.Albums[i]) }))
@@ -515,27 +495,6 @@ func artistsOf(list []music.Artist) string {
 	return strings.Join(names, ", ")
 }
 
-// trackList is tracks as rows that play, in a page that scrolls with its
-// heading.
-func (a *app) trackList(p palette, tracks []music.Track, covers, showAlbum bool, current string) core.Node {
-	if a.phoneLayout(a.cx) {
-		showAlbum = false
-	}
-	return core.List{Count: func() int { return len(tracks) }, Key: func(i int) any { return tracks[i].ID },
-		EstimatedSize: a.trackRowHeight(), Viewport: core.ListViewportParent,
-		Row: func(cx *core.Scope, row core.ListRow) core.Node {
-			if a.phoneLayout(cx) {
-				return a.phoneTrackCell(cx, p, func() []music.Track { return tracks }, row, "")
-			}
-			return core.Dynamic(func(cx *core.Scope) core.Node {
-				i := row.Index()
-				tr := tracks[i]
-				r := a.trackRow(p, tracks, i, covers, showAlbum, false, current == tr.ID)
-				return ui.ContextMenu{Trigger: r, Children: a.trackMenu(tr, "", -1)}
-			})
-		}}
-}
-
 // trackMenu is what a track's menu offers.
 func (a *app) trackMenu(tr music.Track, playlist string, index int) []core.Node {
 	items := a.storedMenu(tr)
@@ -725,7 +684,7 @@ func (a *app) likedPage(cx *core.Scope, p palette) core.Node {
 	}
 	return a.pageScroll(p,
 		a.hero(p, pic, i18n.T("Playlist"), title, i18n.Songs(len(tracks)), tracks),
-		a.trackList(p, tracks, true, false, a.currentID()),
+		a.trackList(p, tracks, songListOptions{covers: true}),
 	)
 }
 
@@ -749,19 +708,7 @@ func (a *app) playlistPage(cx *core.Scope, p palette, id string) core.Node {
 	}
 	return a.playlistScroll(p, core.Group{
 		a.playlistHero(p, pl),
-		core.List{Count: func() int { return len(pl.Tracks) }, Key: func(i int) any { return pl.Tracks[i].ID },
-			EstimatedSize: a.trackRowHeight(), Viewport: core.ListViewportParent,
-			Row: func(cx *core.Scope, row core.ListRow) core.Node {
-				if a.phoneLayout(cx) {
-					return a.phoneTrackCell(cx, p, func() []music.Track { return pl.Tracks }, row, pl.ID)
-				}
-				return core.Dynamic(func(cx *core.Scope) core.Node {
-					i := row.Index()
-					tr := pl.Tracks[i]
-					r := a.trackRow(p, pl.Tracks, i, true, true, true, a.currentID() == tr.ID)
-					return ui.ContextMenu{Trigger: r, Children: a.trackMenu(tr, pl.ID, i)}
-				})
-			}},
+		a.trackList(p, pl.Tracks, songListOptions{covers: true, album: true, playlist: pl.ID}),
 	})
 }
 
@@ -813,7 +760,7 @@ func (a *app) albumPage(cx *core.Scope, p palette, id string) core.Node {
 		}
 		nodes = append(nodes, a.settingsAction(p, label, "album-save", false, func() { a.sourceAction(src, func() error { return src.SaveAlbum(id, on) }, nil) }))
 	}
-	nodes = append(nodes, a.trackList(p, tracks, false, false, a.currentID()))
+	nodes = append(nodes, a.trackList(p, tracks, songListOptions{}))
 	return a.pageScroll(p, nodes...)
 }
 
@@ -930,7 +877,7 @@ func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
 			body = append(body, a.emptyNote(p, i18n.T("No albums"), ""))
 		}
 	} else {
-		body = append(body, a.trackList(p, page.Tracks, true, true, a.currentID()))
+		body = append(body, a.trackList(p, page.Tracks, songListOptions{covers: true, album: true}))
 	}
 	return a.pageScroll(p, body...)
 }
@@ -1003,7 +950,7 @@ func (a *app) searchPage(cx *core.Scope, p palette, r route) core.Node {
 		if len(d.res.Tracks) == 0 {
 			body = append(body, a.emptyNote(p, i18n.T("No songs found"), i18n.T("Try another search.")))
 		} else {
-			body = append(body, a.trackList(p, d.res.Tracks, true, true, a.currentID()))
+			body = append(body, a.trackList(p, d.res.Tracks, songListOptions{covers: true, album: true}))
 		}
 	case music.SearchAlbums:
 		if len(d.res.Albums) == 0 {

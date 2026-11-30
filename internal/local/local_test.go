@@ -731,6 +731,28 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+func TestSongPinyinSearch(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "song.mp3"), mp3With(t, [2]string{"TIT2", "晴天"}, [2]string{"TPE1", "周杰倫"}, [2]string{"TALB", "葉惠美"}))
+	s := scanned(t, dir)
+	for _, query := range []string{"晴天", "QINGTIAN", "qíng tiān", "qt", "zhoujielun", "zjl", "yhm", "周杰倫 qt", "qt yhm"} {
+		res, err := s.Search(query, music.SearchTracks, 0)
+		if err != nil || len(res.Tracks) != 1 {
+			t.Errorf("%q: %+v, %v", query, res, err)
+		}
+	}
+	for _, kind := range []music.SearchKind{music.SearchTracks, music.SearchArtists} {
+		query := "qtyhm"
+		if kind == music.SearchArtists {
+			query = "zjl"
+		}
+		res, err := s.Search(query, kind, 0)
+		if err != nil || res.Len() != 0 {
+			t.Errorf("kind %v query %q: %+v, %v", kind, query, res, err)
+		}
+	}
+}
+
 // Results and likes come a page at a time, saying whether more follow.
 func TestSearchPages(t *testing.T) {
 	dir := t.TempDir()

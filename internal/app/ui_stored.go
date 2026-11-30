@@ -28,6 +28,8 @@ type storedUI struct {
 	deleteIDs               []string
 }
 
+func (u *storedUI) songView() bool { return u.view == "" || u.group != "" }
+
 func (a *app) openStored() { a.open(route{page: pageStored}) }
 func (a *app) storedWork(run func() error) {
 	go func() {
@@ -92,18 +94,40 @@ func (a *app) storedFilter(records []offline.Record) []offline.Record {
 	if u.query != nil {
 		q = strings.ToLower(strings.TrimSpace(u.query.Get()))
 	}
+	songs := u.songView()
+	query := music.NewSongQuery(q)
+	sort := u.sort
+	if !songs && sort == "pinyin" {
+		sort = ""
+	}
+	var titles map[string]music.SongTitle
+	if sort == "pinyin" {
+		titles = make(map[string]music.SongTitle, len(records))
+	}
 	var out []offline.Record
 	for _, r := range records {
 		if u.mode == "pinned" && !r.Pinned() || u.mode == "automatic" && r.Pinned() {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(r.Track.Name+" "+r.Track.ArtistNames()+" "+r.Track.Album.Name), q) {
-			continue
+		if q != "" {
+			if songs && !query.Matches(r.Track.SongSearch()) {
+				continue
+			}
+			if !songs && !strings.Contains(strings.ToLower(r.Track.Name+" "+r.Track.ArtistNames()+" "+r.Track.Album.Name), q) {
+				continue
+			}
+		}
+		if titles != nil {
+			titles[r.ID] = music.PinyinTitle(r.Track.Name)
 		}
 		out = append(out, r)
 	}
 	slices.SortFunc(out, func(a, b offline.Record) int {
-		switch u.sort {
+		switch sort {
+		case "pinyin":
+			if order := titles[a.ID].Compare(titles[b.ID]); order != 0 {
+				return order
+			}
 		case "title":
 			return strings.Compare(strings.ToLower(a.Track.Name), strings.ToLower(b.Track.Name))
 		case "artist":
@@ -533,13 +557,7 @@ func (a *app) storedDesktopConditions(p palette) core.Node {
 			{Value: "albums", Label: i18n.T("Albums")},
 			{Value: "artists", Label: i18n.T("Artists")},
 		}),
-		a.storedFilterSelect(p, "stored-sort", i18n.T("Sort"), &u.sort, false, []ui.Option[string]{
-			{Value: "", Label: i18n.T("Recently Saved")},
-			{Value: "played", Label: i18n.T("Recently Played")},
-			{Value: "title", Label: i18n.T("Name")},
-			{Value: "artist", Label: i18n.T("Artist")},
-			{Value: "size", Label: i18n.T("Storage Used")},
-		}),
+		a.storedFilterSelect(p, "stored-sort", i18n.T("Sort"), &u.sort, false, storedSortOptions(u.songView())),
 	}
 	if a.storedHasActiveFilters() {
 		nodes = append(nodes, base.Button{TestID: "stored-filter-reset", Label: i18n.T("Reset"),
@@ -641,13 +659,7 @@ func (a *app) storedPhoneConditions(p palette) core.Node {
 			{Value: "albums", Label: i18n.T("Albums")},
 			{Value: "artists", Label: i18n.T("Artists")},
 		}),
-		a.storedFilterSelect(p, "stored-sort", i18n.T("Sort"), &u.sort, true, []ui.Option[string]{
-			{Value: "", Label: i18n.T("Recently Saved")},
-			{Value: "played", Label: i18n.T("Recently Played")},
-			{Value: "title", Label: i18n.T("Name")},
-			{Value: "artist", Label: i18n.T("Artist")},
-			{Value: "size", Label: i18n.T("Storage Used")},
-		}),
+		a.storedFilterSelect(p, "stored-sort", i18n.T("Sort"), &u.sort, true, storedSortOptions(u.songView())),
 	)
 	if a.storedHasActiveFilters() {
 		chips = append(chips, base.Button{TestID: "stored-filter-reset", Label: i18n.T("Reset"),
@@ -667,21 +679,33 @@ func (a *app) storedPhoneConditions(p palette) core.Node {
 	}}
 }
 
+func storedSortOptions(songs bool) []ui.Option[string] {
+	options := []ui.Option[string]{
+		{Value: "", Label: i18n.T("Recently Saved")},
+		{Value: "played", Label: i18n.T("Recently Played")},
+		{Value: "title", Label: i18n.T("Name")},
+		{Value: "artist", Label: i18n.T("Artist")},
+		{Value: "size", Label: i18n.T("Storage Used")},
+	}
+	if songs {
+		options = append(options, ui.Option[string]{Value: "pinyin", Label: i18n.T("Pinyin (A–Z)")})
+	}
+	return options
+}
+
 // storedFilterSelect is a compact condition dropdown matching the search field
 // and segmented filter bar on desktop and the chip bar on phone.
 func (a *app) storedFilterSelect(p palette, id, label string, value *string, phone bool, options []ui.Option[string]) core.Node {
-	chosen := -1
+	// The first item is the default when switching to a view that has fewer options.
+	chosen := 0
 	for i, o := range options {
 		if o.Value == *value {
 			chosen = i
 			break
 		}
 	}
-	title := label
-	if chosen >= 0 {
-		title = options[chosen].Label
-	}
-	active := *value != ""
+	title := options[chosen].Label
+	active := options[chosen].Value != ""
 	height := core.Points(32)
 	itemHeight := core.Points(30)
 	radius := core.Points(8)
@@ -713,9 +737,6 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 			return items
 		},
 		Value: func() *string {
-			if chosen < 0 {
-				return nil
-			}
 			v := strconv.Itoa(chosen)
 			return &v
 		},
@@ -723,7 +744,9 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 			if v != nil {
 				if i, err := strconv.Atoi(*v); err == nil && i >= 0 && i < len(options) {
 					*value = options[i].Value
-					a.diskUI.group = ""
+					if id == "stored-view" {
+						a.diskUI.group = ""
+					}
 					a.diskUI.resetBrowse()
 					a.bump()
 				}
@@ -764,10 +787,10 @@ func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
 		return a.storedScroll(p, a.storedTasks(p, phone))
 	}
 	all := a.disk.List()
-	filtered := a.storedFilter(all)
 	var body []core.Node
 
 	if u.view != "" && u.group == "" {
+		filtered := a.storedFilter(all)
 		groups := a.storedGroupsWithArt(filtered, u.view)
 		if phone {
 			var size int64
@@ -833,7 +856,7 @@ func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
 		return a.storedScroll(p, body...)
 	}
 
-	body = append(body, core.List{
+	list := core.List{
 		Count:         func() int { return len(records) },
 		Key:           func(i int) any { return records[i].ID },
 		EstimatedSize: a.trackRowHeight(),
@@ -843,7 +866,19 @@ func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
 				return a.storedRow(p, records, tracks, row.Index(), phone)
 			})
 		},
-	})
+	}
+	if u.sort == "pinyin" {
+		list.Ref = new(core.Ref)
+		index := new(core.Ref)
+		jumps := songJumps(len(tracks), func(i int) string { return music.PinyinTitle(tracks[i].Name).Letter })
+		body = append(body, core.View{Children: []core.Node{
+			core.View{Ref: index, Style: core.Style{Position: core.Sticky, Top: core.Pt(0), Background: p.sidebar},
+				Children: []core.Node{songIndex(p, jumps, func(i int) { jumpToSong(list.Ref, index, i) })}},
+			list,
+		}})
+	} else {
+		body = append(body, list)
+	}
 	return a.storedScroll(p, body...)
 }
 

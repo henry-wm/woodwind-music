@@ -6,6 +6,7 @@ require (
 	github.com/MoeForge/moejs v0.1.0
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/jfreymuth/oggvorbis v1.0.5
+	github.com/mozillazg/go-pinyin v0.21.0
 	github.com/nsgo-dev/nsgo v0.3.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.48.0

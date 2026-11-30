@@ -226,6 +226,7 @@ func TestSavedMusicLongListScrollsAcrossPlatforms(t *testing.T) {
 			for i := range tracks {
 				tracks[i] = music.Track{ID: fmt.Sprintf("saved-%03d", i), Source: "removed", Name: fmt.Sprintf("Saved %03d", i)}
 			}
+			tracks[79].Name = "夜曲"
 			seedStoredTracks(t, dir, tracks)
 			var a *app
 			width := 1180
@@ -255,8 +256,8 @@ func TestSavedMusicLongListScrollsAcrossPlatforms(t *testing.T) {
 			}
 			scroll = ui.Find("id:stored-scroll")
 			ui.ScrollTo("id:stored-scroll", core.Point{Y: scroll.Content.Height - scroll.Frame.Size.Height})
-			ui.Find(`label:"Saved 079"`)
 			lastID := offline.Key(tracks[79].Source, tracks[79].ID)
+			ui.Find("id:stored-play-" + lastID)
 			if ui.Exists("id:stored-select-" + lastID) {
 				t.Fatal("checkbox shown before entering multi-select mode")
 			}
@@ -285,6 +286,18 @@ func TestSavedMusicLongListScrollsAcrossPlatforms(t *testing.T) {
 			}
 			if ui.Exists("id:stored-enqueue") || ui.Exists("id:stored-batch-bar") {
 				t.Fatal("batch actions remained visible without a selection")
+			}
+			ui.Press("id:stored-search-clear")
+			ui.Press("id:stored-sort")
+			ui.Press("id:stored-sort-5")
+			ui.Press("id:song-index-Y")
+			ui.Find("id:stored-play-" + lastID)
+			if ui.Find("id:stored-scroll").Offset.Y < 1000 {
+				t.Fatal("Y did not jump past the saved S songs")
+			}
+			ui.Type("id:stored-search", "yq")
+			if records := a.storedFilter(a.disk.List()); len(records) != 1 || records[0].ID != lastID {
+				t.Fatalf("initials matched the wrong saved songs: %v", records)
 			}
 		})
 	}

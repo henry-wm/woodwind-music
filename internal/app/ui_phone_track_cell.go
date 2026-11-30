@@ -10,7 +10,7 @@ import (
 // A ListRow changes its index as its native cell is recycled. Keep the
 // buttons and text views mounted, and bind their contents and actions to that
 // index. Only the artwork subtree changes when the actual cover URL changes.
-func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Track, row core.ListRow, playlist string) core.Node {
+func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Track, row core.ListRow, playlist string, originalIndex func(int) int) core.Node {
 	track := func() music.Track {
 		list, i := tracks(), row.Index()
 		if i < 0 || i >= len(list) {
@@ -50,7 +50,7 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 		base.Button{TestID: "phone-track-more", LabelFunc: func() string { return i18n.Tf("More: %s", track().Name) }, OnPress: func(core.PressEvent) {
 			list, i := tracks(), row.Index()
 			if i >= 0 && i < len(list) {
-				a.openPhoneTrack(list[i], playlist, i)
+				a.openPhoneTrack(list[i], playlist, originalIndex(i))
 			}
 		},
 			Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: p.press}}, Children: []core.Node{icon(lucideMore, 23, p.muted)}},

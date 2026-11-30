@@ -67,7 +67,7 @@ type item struct {
 	album    *album // nil without an album tag
 	imageURL string
 	sortName string
-	search   string // what a search looks through, in lower case
+	search   music.SongSearch
 }
 
 type album struct {
@@ -148,7 +148,7 @@ func buildCatalog(entries []entry) *catalog {
 			it.artists = append(it.artists, a.Artist)
 			names = append(names, a.Name)
 		}
-		it.search = strings.ToLower(it.Title + "\n" + strings.Join(names, "\n") + "\n" + it.Album)
+		it.search = music.NewSongSearch(it.Title, it.Album, names...)
 		if it.Album != "" {
 			id := makeID("album", albumKey(&it.entry))
 			al := c.albumByID[id]

@@ -40,11 +40,9 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 		}
 		key := phoneScrollKey(r)
 		save := func(e core.ScrollEvent) { a.scroll[key] = e.Offset.Y }
-		return core.List{TestID: "phone-page-scroll", Count: func() int { d.revision.Get(); return searchResultCount(d.res, r.kind) },
+		list := core.List{TestID: "phone-page-scroll", Count: func() int { d.revision.Get(); return searchResultCount(d.res, r.kind) },
 			Key: func(i int) any {
 				switch r.kind {
-				case music.SearchTracks:
-					return d.res.Tracks[i].Source + "\x00" + d.res.Tracks[i].ID
 				case music.SearchAlbums:
 					return d.res.Albums[i].ID
 				case music.SearchArtists:
@@ -93,9 +91,6 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 				return base.Button{TestID: "search-load-more", Label: label, Disabled: func() bool { return d.busy.Get() }, OnPress: func(core.PressEvent) { a.loadMoreSearch(r) }, Style: core.Style{MinHeight: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Margin: core.Edges{Top: 12}, CornerRadius: 12, Background: p.sidebar}, Children: []core.Node{text(label, phoneFontBody, core.FontWeightNormal, p.muted)}}
 			}),
 			Row: func(cx *core.Scope, row core.ListRow) core.Node {
-				if r.kind == music.SearchTracks {
-					return a.phoneTrackCell(cx, p, func() []music.Track { d.revision.Get(); return d.res.Tracks }, row, "")
-				}
 				return core.Dynamic(func(*core.Scope) core.Node {
 					d.revision.Get()
 					i := row.Index()
@@ -112,6 +107,29 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 				})
 			},
 		}
+		if r.kind != music.SearchTracks {
+			return list
+		}
+		b := a.newSongBrowser(cx, songListKey{route: r}, func() []music.Track { d.revision.Get(); return d.res.Tracks })
+		songs := a.trackRows(p, b.rows.Get, songListOptions{covers: true})
+		list.Ref, list.Count, list.Key, list.Row = b.listRef, songs.Count, songs.Key, songs.Row
+		loadMore := list.OnLoadMore
+		list.OnLoadMore = func() {
+			if b.prefs.GetUntracked() == (songListPrefs{}) {
+				loadMore()
+			}
+		}
+		list.Header = nil
+		return core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+			core.View{Style: core.Style{FlexShrink: 0, Padding: core.Edges{Top: 8, Left: 16, Right: 16}}, Children: []core.Node{
+				a.searchHeader(p, r),
+				core.Show{When: func() bool {
+					d.revision.Get()
+					return len(d.res.Tracks) != 0
+				}, Then: func(*core.Scope) core.Node { return b.controls(p, false) }},
+			}},
+			list,
+		}}
 	})
 }
 
