@@ -1,9 +1,9 @@
 name: 木听风音乐
 # Stable identity: preserves existing library, playlists and settings.
 id: dev.oneo.nsgo.music
-version: 0.2.0
-# Keep Android upgrades newer than 0.1.0 (versionCode 131) and private 0.1.30 (130).
-build_number: 200
+version: 0.3.0
+# Keep Android upgrades newer than 0.2.0 (versionCode 200).
+build_number: 300
 
 icon:
   apple: resources/icon.icns
