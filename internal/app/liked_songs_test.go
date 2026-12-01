@@ -160,9 +160,22 @@ func TestLikedCollectionPublishesAllSongsOnDesktopAndPhone(t *testing.T) {
 			_, _, _, controlsAlpha := controls.Style.Background.Components()
 			_, _, _, inputAlpha := input.Style.Background.Components()
 			_, _, _, fieldAlpha := field.Style.Background.Components()
-			if controlsAlpha != 0 || inputAlpha != 0 || fieldAlpha == 0 || field.Style.CornerRadius == 0 {
+			if controlsAlpha != 0 || inputAlpha != 0 || fieldAlpha != 1 || field.Style.CornerRadius == 0 {
 				t.Fatalf("liked songs filter backgrounds: toolbar=%v input=%v field=%v radius=%v",
 					controls.Style.Background, input.Style.Background, field.Style.Background, field.Style.CornerRadius)
+			}
+			ui.Post(func() {
+				a.cx.SetAppearance(core.AppearanceDark)
+				a.selectTheme(themeAutumn)
+			})
+			for _, frost := range []int{defaultThemeFrost, 0} {
+				ui.Post(func() { a.setThemeFrost(frost) })
+				ui.Settle()
+				fieldStyle := ui.Find("id:song-list-search-box").Style
+				_, _, _, alpha := fieldStyle.Background.Components()
+				if alpha <= 0 || alpha >= 1 || (fieldStyle.Effects.BackdropBlur() > 0) != (frost > 0) {
+					t.Fatalf("liked songs filter should show the skin through its fill and follow frost=%d: %+v", frost, fieldStyle)
+				}
 			}
 			if len(a.liked) != 310 || len(a.likedSet) != 310 {
 				t.Fatalf("collection and hearts: %d, %d", len(a.liked), len(a.likedSet))

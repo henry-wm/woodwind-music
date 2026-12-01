@@ -208,11 +208,15 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool) core
 	if sticky {
 		style.Position, style.Top = core.Sticky, core.Pt(0)
 	}
+	fill := blend(p.bg, p.text, .055)
+	if p.hasBackdrop() {
+		fill = p.surface
+	}
 	return core.View{Ref: b.controlsRef, TestID: "song-list-controls", Style: style, PointerEvents: core.PointerEventsBoxNone, Children: []core.Node{
 		core.View{TestID: "song-list-search-box", OnPress: func(core.PressEvent) { ref.Focus() },
 			Style: core.Style{
 				Width: core.Pct(100), MaxWidth: core.Pt(360), Height: core.Pt(36), Direction: core.Row, AlignItems: core.AlignCenter,
-				Gap: 8, Padding: core.Symmetric(0, 10), CornerRadius: 9, Background: blend(p.bg, p.text, .055),
+				Gap: 8, Padding: core.Symmetric(0, 10), CornerRadius: 9, Background: fill, BackdropFilters: p.frostFilters(14),
 				BorderWidth: 1, BorderColor: p.hairline, FocusWithin: &core.Style{BorderColor: p.accent},
 			},
 			Children: []core.Node{
