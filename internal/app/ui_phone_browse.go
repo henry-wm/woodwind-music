@@ -19,7 +19,7 @@ func (a *app) phoneBrowseSection(p palette, sec music.Section, pageID string, in
 		body = append(body, a.phoneSectionHeading(p, sec.Title, more))
 	}
 	if len(sec.Tracks) > 0 {
-		body = append(body, a.trackList(p, sec.Tracks, songListOptions{covers: true, section: index + 1}))
+		body = append(body, a.trackList(p, sec.Tracks, songListOptions{covers: true, compact: songBrowsePreview(pageID), section: index + 1}))
 	}
 	if len(sec.Albums) > 0 {
 		body = append(body, a.cardGrid(p, len(sec.Albums), func(i int) core.Node { return a.albumCard(p, sec.Albums[i]) }))

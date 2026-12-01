@@ -135,13 +135,15 @@ func TestLikedCollectionPublishesAllSongsOnDesktopAndPhone(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
 			var a *app
+			scrollSel := "id:song-page-scroll"
+			if width == 390 {
+				scrollSel = "id:phone-page-scroll"
+			}
 			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				a = newApp(cx)
 				return core.Dynamic(func(cx *core.Scope) core.Node {
 					a.rev.Get()
-					scroll := a.likedPage(cx, a.palette(cx)).(core.Scroll)
-					scroll.TestID = "liked-scroll"
-					return scroll
+					return a.likedPage(cx, a.palette(cx))
 				})
 			}, nsgotest.Size(width, 780))
 			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy })
@@ -160,12 +162,12 @@ func TestLikedCollectionPublishesAllSongsOnDesktopAndPhone(t *testing.T) {
 					t.Fatal("missing song or heart", track.ID)
 				}
 			}
-			scroll := ui.Find("id:liked-scroll")
+			scroll := ui.Find(scrollSel)
 			header := scroll.Content.Height - core.Points(310)*a.trackRowHeight()
-			ui.ScrollTo("id:liked-scroll", core.Point{Y: header + 99*a.trackRowHeight()})
+			ui.ScrollTo(scrollSel, core.Point{Y: header + 99*a.trackRowHeight()})
 			ui.Find(`label:"Favorite 101"`)
-			scroll = ui.Find("id:liked-scroll")
-			ui.ScrollTo("id:liked-scroll", core.Point{Y: scroll.Content.Height - scroll.Frame.Size.Height})
+			scroll = ui.Find(scrollSel)
+			ui.ScrollTo(scrollSel, core.Point{Y: scroll.Content.Height - scroll.Frame.Size.Height})
 			ui.Find(`label:"Favorite 310"`)
 
 			// A failed later page preserves the last complete snapshot.

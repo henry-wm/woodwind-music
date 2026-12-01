@@ -115,21 +115,25 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 		list.Ref, list.Count, list.Key, list.Row = b.listRef, songs.Count, songs.Key, songs.Row
 		loadMore := list.OnLoadMore
 		list.OnLoadMore = func() {
-			if b.prefs.GetUntracked() == (songListPrefs{}) {
+			if len(d.res.Tracks) < minSongBrowseCount || b.prefs.GetUntracked() == (songListPrefs{}) {
 				loadMore()
 			}
 		}
 		list.Header = nil
-		return core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
-			core.View{Style: core.Style{FlexShrink: 0, Padding: core.Edges{Top: 8, Left: 16, Right: 16}}, Children: []core.Node{
-				a.searchHeader(p, r),
-				core.Show{When: func() bool {
-					d.revision.Get()
-					return len(d.res.Tracks) != 0
-				}, Then: func(*core.Scope) core.Node { return b.controls(p, false) }},
-			}},
-			list,
-		}}
+		return songIndexViewportFor(p, func(cx *core.Scope, v *songIndexViewport) core.Node {
+			v.scroll = b.listRef
+			b.registerIndex(cx, v, false)
+			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{FlexShrink: 0, Padding: core.Edges{Top: 8, Left: 16, Right: 16}}, Children: []core.Node{
+					a.searchHeader(p, r),
+					core.Show{When: func() bool {
+						d.revision.Get()
+						return len(d.res.Tracks) >= minSongBrowseCount
+					}, Then: func(*core.Scope) core.Node { return b.controls(p, v, false) }},
+				}},
+				list,
+			}}
+		})
 	})
 }
 

@@ -74,6 +74,10 @@ func (a *app) pageScroll(p palette, children ...core.Node) core.Node {
 	}}
 }
 
+func (a *app) songPageScroll(p palette, children ...core.Node) core.Node {
+	return withSongIndex(p, a.pageScroll(p, children...).(core.Scroll))
+}
+
 // titleBlock is the greeting or page heading.
 func (a *app) titleBlock(p palette, title, sub string) core.Node {
 	var children []core.Node
@@ -184,6 +188,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 		return a.emptyNote(p, i18n.T("This page is gone"), "")
 	}
 	tracks := sec.Tracks
+	compact := sec.MorePage == "daily" || r.id == "daily" || r.id == "discover"
 	title := sec.PageTitle
 	if title == "" {
 		title = sec.Title
@@ -193,7 +198,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 		if len(tracks) > 0 {
 			pic = a.cover(p, tracks[0].Album.ImageURL, a.headingSize(212, 112), 14)
 		}
-		return a.pageScroll(p, a.hero(p, pic, i18n.T("Songs"), title, i18n.Songs(len(tracks)), tracks), a.trackList(p, tracks, songListOptions{covers: true}))
+		return a.songPageScroll(p, a.hero(p, pic, i18n.T("Songs"), title, i18n.Songs(len(tracks)), tracks), a.trackList(p, tracks, songListOptions{covers: true, compact: compact}))
 	}
 	now := a.localTime()
 	about := i18n.Songs(len(tracks))
@@ -213,7 +218,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 					a.playButtons(p, tracks)}},
 			}},
 		}}
-	return a.pageScroll(p, header, a.trackList(p, tracks, songListOptions{covers: true, album: true}))
+	return a.songPageScroll(p, header, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: compact}))
 }
 
 // browseSection is one heading of a source's page, and what it lists.
@@ -237,7 +242,7 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 			a.sectionHeaderAt(p, sec.Title, sec.MorePage, first)}})
 	}
 	if len(sec.Tracks) > 0 && !feature {
-		out = append(out, a.trackList(p, sec.Tracks, songListOptions{covers: true, section: index + 1}))
+		out = append(out, a.trackList(p, sec.Tracks, songListOptions{covers: true, compact: songBrowsePreview(pageID), section: index + 1}))
 	}
 	if len(sec.Albums) > 0 {
 		out = append(out, a.cardGrid(p, len(sec.Albums), func(i int) core.Node { return a.albumCard(p, sec.Albums[i]) }))
@@ -682,7 +687,7 @@ func (a *app) likedPage(cx *core.Scope, p palette) core.Node {
 				text(i18n.T("Touch the heart of a song to keep it."), 13, core.FontWeightNormal, p.muted),
 			}})
 	}
-	return a.pageScroll(p,
+	return a.songPageScroll(p,
 		a.hero(p, pic, i18n.T("Playlist"), title, i18n.Songs(len(tracks)), tracks),
 		a.trackList(p, tracks, songListOptions{covers: true}),
 	)
@@ -761,7 +766,7 @@ func (a *app) albumPage(cx *core.Scope, p palette, id string) core.Node {
 		nodes = append(nodes, a.settingsAction(p, label, "album-save", false, func() { a.sourceAction(src, func() error { return src.SaveAlbum(id, on) }, nil) }))
 	}
 	nodes = append(nodes, a.trackList(p, tracks, songListOptions{}))
-	return a.pageScroll(p, nodes...)
+	return a.songPageScroll(p, nodes...)
 }
 
 func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
@@ -878,6 +883,7 @@ func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
 		}
 	} else {
 		body = append(body, a.trackList(p, page.Tracks, songListOptions{covers: true, album: true}))
+		return a.songPageScroll(p, body...)
 	}
 	return a.pageScroll(p, body...)
 }
@@ -906,8 +912,13 @@ func (a *app) browsePage(cx *core.Scope, p palette, id string) core.Node {
 	} else if b.Subtitle != "" {
 		body = append(body, core.Text{Content: b.Subtitle, Style: core.Style{FontSize: 12, Color: p.muted, Margin: core.Edges{Bottom: 12}}})
 	}
+	longSongs := false
 	for i, sec := range b.Sections {
 		body = append(body, a.browseSection(p, sec, id, i)...)
+		longSongs = longSongs || len(sec.Tracks) >= minSongBrowseCount
+	}
+	if longSongs && !songBrowsePreview(id) {
+		return a.songPageScroll(p, body...)
 	}
 	return a.pageScroll(p, body...)
 }
@@ -986,7 +997,11 @@ func (a *app) searchPage(cx *core.Scope, p palette, r route) core.Node {
 			Style:    core.Style{Padding: core.Symmetric(10, 16), Margin: core.Edges{Top: 16}, CornerRadius: 8, Background: p.hover},
 			Children: []core.Node{text(label, 13, core.FontWeightMedium, p.text)}})
 	}
-	return a.pageScroll(p, append([]core.Node{a.searchHeader(p, r)}, body...)...)
+	body = append([]core.Node{a.searchHeader(p, r)}, body...)
+	if r.kind == music.SearchTracks && len(d.res.Tracks) >= minSongBrowseCount {
+		return a.songPageScroll(p, body...)
+	}
+	return a.pageScroll(p, body...)
 }
 
 // searchKinds are the kinds of search and their tabs.

@@ -290,6 +290,10 @@ func TestSavedMusicLongListScrollsAcrossPlatforms(t *testing.T) {
 			ui.Press("id:stored-search-clear")
 			ui.Press("id:stored-sort")
 			ui.Press("id:stored-sort-5")
+			if ui.Exists("id:song-index") {
+				t.Fatal("saved song index appeared before scrolling")
+			}
+			ui.Scroll("id:stored-scroll", 220)
 			ui.Press("id:song-index-Y")
 			ui.Find("id:stored-play-" + lastID)
 			if ui.Find("id:stored-scroll").Offset.Y < 1000 {

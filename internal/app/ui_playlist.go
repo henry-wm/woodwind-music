@@ -23,7 +23,7 @@ func (a *app) playlistScroll(p palette, children ...core.Node) core.Node {
 		content.Style.Padding.Right = pagePad - 12
 		scroll.Children[0] = content
 	}
-	return scroll
+	return withSongIndex(p, scroll)
 }
 
 func (a *app) canEditPlaylistTracks(id string) bool {

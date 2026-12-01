@@ -867,19 +867,17 @@ func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
 			})
 		},
 	}
-	if u.sort == "pinyin" {
+	if u.sort == "pinyin" && len(tracks) >= minSongBrowseCount {
 		list.Ref = new(core.Ref)
-		index := new(core.Ref)
 		jumps := songJumps(len(tracks), func(i int) string { return music.PinyinTitle(tracks[i].Name).Letter })
-		body = append(body, core.View{Children: []core.Node{
-			core.View{Ref: index, Style: core.Style{Position: core.Sticky, Top: core.Pt(0), Background: p.sidebar},
-				Children: []core.Node{songIndex(p, jumps, func(i int) { jumpToSong(list.Ref, index, i) })}},
-			list,
-		}})
-	} else {
-		body = append(body, list)
+		body = append(body, core.Dynamic(func(cx *core.Scope) core.Node {
+			songIndexViewportKey.Use(cx).add(cx, &songIndexTarget{list: list.Ref, jumps: func() []songJump { return jumps },
+				jump: func(i int) { list.Ref.ScrollToIndex(i, false) }})
+			return list
+		}))
+		return withSongIndex(p, a.storedScroll(p, body...))
 	}
-	return a.storedScroll(p, body...)
+	return a.storedScroll(p, append(body, list)...)
 }
 
 func (a *app) storedPinnedBatchBar(p palette, phone bool) core.Node {
@@ -1496,7 +1494,7 @@ func (a *app) cancelStoredRetention(ids []string) {
 	})
 }
 
-func (a *app) storedScroll(p palette, children ...core.Node) core.Node {
+func (a *app) storedScroll(p palette, children ...core.Node) core.Scroll {
 	scroll := a.pageScroll(p, children...).(core.Scroll)
 	scroll.TestID = "stored-scroll"
 	// Both the page and this viewport must shrink below the list's intrinsic height.

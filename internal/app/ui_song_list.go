@@ -22,6 +22,7 @@ type songListPrefs struct {
 
 type songListOptions struct {
 	covers, album bool
+	compact       bool
 	playlist      string
 	section       int
 }
@@ -118,12 +119,28 @@ func (a *app) newSongBrowser(cx *core.Scope, key songListKey, tracks func() []mu
 	}
 	data := core.NewMemo(cx, func() *songListData { return &songListData{tracks: tracks()} })
 	return songBrowser{prefs: prefs, listRef: new(core.Ref), controlsRef: new(core.Ref),
-		rows: core.NewMemo(cx, func() *songRows { return data.Get().project(prefs.Get()) })}
+		rows: core.NewMemo(cx, func() *songRows {
+			d := data.Get()
+			if len(d.tracks) < minSongBrowseCount {
+				return &songRows{tracks: d.tracks}
+			}
+			return d.project(prefs.Get())
+		})}
+}
+
+func songBrowsePreview(pageID string) bool {
+	return pageID == "" || pageID == "daily" || pageID == "discover"
 }
 
 func (a *app) trackList(p palette, tracks []music.Track, options songListOptions) core.Node {
 	if len(tracks) == 0 {
 		return core.Group{}
+	}
+	if options.compact || len(tracks) < minSongBrowseCount {
+		rows := &songRows{tracks: tracks}
+		list := a.trackRows(p, func() *songRows { return rows }, options)
+		list.Viewport = core.ListViewportParent
+		return list
 	}
 	key := songListKey{route: a.route.GetUntracked(), section: options.section}
 	return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -132,7 +149,9 @@ func (a *app) trackList(p palette, tracks []music.Track, options songListOptions
 		list.Ref = b.listRef
 		list.Empty = a.emptyNote(p, i18n.T("No songs found"), i18n.T("Try another search."))
 		list.Viewport = core.ListViewportParent
-		return core.View{Children: []core.Node{b.controls(p, true), list}}
+		v := songIndexViewportKey.Use(cx)
+		b.registerIndex(cx, v, true)
+		return core.View{Children: []core.Node{b.controls(p, v, true), list}}
 	})
 }
 
@@ -161,21 +180,36 @@ func (a *app) trackRows(p palette, rows func() *songRows, options songListOption
 	}
 }
 
-func (b songBrowser) controls(p palette, sticky bool) core.Node {
+func (b songBrowser) registerIndex(cx *core.Scope, v *songIndexViewport, sticky bool) {
+	if v != nil {
+		v.add(cx, &songIndexTarget{list: b.listRef, jumps: func() []songJump { return b.rows.Get().jumps },
+			jump: func(i int) { b.jump(i, sticky) }})
+	}
+}
+
+func (b songBrowser) jump(i int, sticky bool) {
+	if sticky {
+		frame, _ := b.controlsRef.Frame()
+		b.listRef.ScrollToIndexAt(i, 0, frame.Size.Height, false)
+	} else {
+		b.listRef.ScrollToIndex(i, false)
+	}
+}
+
+func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool) core.Node {
 	ref := new(core.Ref)
-	jump := func(i int) {
-		if sticky {
-			jumpToSong(b.listRef, b.controlsRef, i)
-		} else {
-			b.listRef.ScrollToIndex(i, false)
+	reset := func() {
+		if v != nil {
+			v.reset()
 		}
+		b.jump(0, sticky)
 	}
 	setQuery := func(q string) {
 		prefs := b.prefs.GetUntracked()
 		if prefs.query != q {
 			prefs.query = q
 			b.prefs.Set(prefs)
-			jump(0)
+			reset()
 		}
 	}
 	label := i18n.T("Filter songs")
@@ -205,7 +239,7 @@ func (b songBrowser) controls(p palette, sticky bool) core.Node {
 					prefs := b.prefs.GetUntracked()
 					prefs.pinyin = !prefs.pinyin
 					b.prefs.Set(prefs)
-					jump(0)
+					reset()
 				},
 				Style: core.Style{Height: core.Pt(36), Padding: core.Symmetric(0, 10), JustifyContent: core.JustifyCenter,
 					CornerRadius: 8, BorderWidth: 1, BorderColor: p.hairline},
@@ -217,28 +251,5 @@ func (b songBrowser) controls(p palette, sticky bool) core.Node {
 				},
 				Children: []core.Node{core.Text{Content: i18n.T("Pinyin (A–Z)"), MaxLines: 1, Style: core.Style{FontSize: 13}}}},
 		}},
-		core.Dynamic(func(*core.Scope) core.Node {
-			return songIndex(p, b.rows.Get().jumps, jump)
-		}),
 	}}
-}
-
-func jumpToSong(list, index *core.Ref, i int) {
-	frame, _ := index.Frame()
-	list.ScrollToIndexAt(i, 0, frame.Size.Height, false)
-}
-
-func songIndex(p palette, jumps []songJump, jump func(int)) core.Node {
-	if len(jumps) == 0 {
-		return core.Group{}
-	}
-	letters := make([]core.Node, 0, len(jumps))
-	for _, to := range jumps {
-		letters = append(letters, base.Button{TestID: "song-index-" + to.letter, Label: i18n.Tf("Jump to %s", to.letter),
-			OnPress: func(core.PressEvent) { jump(to.index) },
-			Style: core.Style{Width: core.Pt(34), Height: core.Pt(34), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-				CornerRadius: 7, Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
-			Children: []core.Node{text(to.letter, 13, core.FontWeightMedium, p.accent)}})
-	}
-	return core.View{TestID: "song-index", Style: core.Style{Direction: core.Row, Wrap: core.Wrap}, Children: letters}
 }
