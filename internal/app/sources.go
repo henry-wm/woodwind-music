@@ -179,7 +179,7 @@ func (a *app) activateSource(id string) {
 	a.query.Set("")
 	a.searchOpen.Set(false)
 	a.scroll = map[string]core.Points{}
-	a.songLists = nil
+	a.songQueries = nil
 	a.reload()
 	a.loadAccount(src)
 }

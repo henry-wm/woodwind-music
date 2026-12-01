@@ -233,7 +233,7 @@ type searchData struct {
 type app struct {
 	disk             *offline.Store
 	diskUI           storedUI
-	songLists        map[songListKey]*core.Signal[songListPrefs]
+	songQueries      map[songListKey]*core.Signal[string]
 	diskRev          *core.Signal[int]
 	navigationRev    *core.Signal[int]
 	diskErr          string

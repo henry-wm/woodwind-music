@@ -154,6 +154,16 @@ func TestLikedCollectionPublishesAllSongsOnDesktopAndPhone(t *testing.T) {
 			a.post(func() { a.active = src; a.sources.items[src.Info().ID] = src; a.reload() })
 			ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && !a.likedBusy })
 			ui.Find("text:" + i18n.Songs(310))
+			controls := ui.Find("id:song-list-controls")
+			field := ui.Find("id:song-list-search-box")
+			input := ui.Find("id:song-list-search")
+			_, _, _, controlsAlpha := controls.Style.Background.Components()
+			_, _, _, inputAlpha := input.Style.Background.Components()
+			_, _, _, fieldAlpha := field.Style.Background.Components()
+			if controlsAlpha != 0 || inputAlpha != 0 || fieldAlpha == 0 || field.Style.CornerRadius == 0 {
+				t.Fatalf("liked songs filter backgrounds: toolbar=%v input=%v field=%v radius=%v",
+					controls.Style.Background, input.Style.Background, field.Style.Background, field.Style.CornerRadius)
+			}
 			if len(a.liked) != 310 || len(a.likedSet) != 310 {
 				t.Fatalf("collection and hearts: %d, %d", len(a.liked), len(a.likedSet))
 			}

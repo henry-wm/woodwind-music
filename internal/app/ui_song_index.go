@@ -51,7 +51,7 @@ func (v *songIndexViewport) hideAfterIdle() {
 
 func (v *songIndexViewport) reset() {
 	v.active.Set(nil)
-	// Sorting and filtering can also reposition the scroll view.
+	// Filtering can also reposition the scroll view.
 	v.ignoreUntil = v.cx.Now().Add(120 * time.Millisecond)
 }
 

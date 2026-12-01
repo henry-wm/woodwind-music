@@ -99,16 +99,13 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 				return a.playlistPage(cx, a.palette(cx), "test")
 			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: platform}))
 
-			ui.Find("text:夜曲")
-			if ui.Exists("id:song-index") {
-				t.Fatal("alphabetical index shown in original playlist order")
-			}
-			ui.Press("id:song-list-pinyin")
 			ui.Find(`text:"A Song 00"`)
-			if ui.Exists("id:song-index") {
-				t.Fatal("sorting showed the index before scrolling")
+			if ui.Exists("text:夜曲") {
+				t.Fatal("playlist used its original order instead of default pinyin order")
 			}
-			ui.Advance(200 * time.Millisecond)
+			if ui.Exists("id:song-index") || ui.Exists("id:song-list-pinyin") {
+				t.Fatal("the index or its former toggle was visible before scrolling")
+			}
 			ui.Scroll(scrollSel, 220)
 			first := reviewBounds(ui.Find("id:song-index-A"))
 			next := reviewBounds(ui.Find("id:song-index-Q"))

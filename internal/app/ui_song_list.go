@@ -15,11 +15,6 @@ type songListKey struct {
 	section int
 }
 
-type songListPrefs struct {
-	query  string
-	pinyin bool
-}
-
 type songListOptions struct {
 	covers, album bool
 	compact       bool
@@ -60,15 +55,22 @@ type songListData struct {
 	tracks []music.Track
 	search []music.SongSearch
 	titles []music.SongTitle
+	order  []int
 }
 
-func (d *songListData) project(prefs songListPrefs) *songRows {
+func (d *songListData) project(text string) *songRows {
 	tracks := d.tracks
-	query := music.NewSongQuery(prefs.query)
-	if query.Empty() && !prefs.pinyin {
-		return &songRows{tracks: tracks}
+	if d.order == nil {
+		d.order = make([]int, len(tracks))
+		d.titles = make([]music.SongTitle, len(tracks))
+		for i, track := range tracks {
+			d.order[i] = i
+			d.titles[i] = music.PinyinTitle(track.Name)
+		}
+		slices.SortStableFunc(d.order, func(a, b int) int { return d.titles[a].Compare(d.titles[b]) })
 	}
-	var keys []music.SongSearch
+	indices := d.order
+	query := music.NewSongQuery(text)
 	if !query.Empty() {
 		if d.search == nil {
 			d.search = make([]music.SongSearch, len(tracks))
@@ -76,24 +78,17 @@ func (d *songListData) project(prefs songListPrefs) *songRows {
 				d.search[i] = tracks[i].SongSearch()
 			}
 		}
-		keys = d.search
-	}
-	indices := make([]int, 0, len(tracks))
-	for i := range tracks {
-		if keys == nil || query.Matches(keys[i]) {
-			indices = append(indices, i)
-		}
-	}
-	rows := &songRows{tracks: make([]music.Track, len(indices)), original: indices}
-	if prefs.pinyin {
-		if d.titles == nil {
-			d.titles = make([]music.SongTitle, len(tracks))
-			for i := range tracks {
-				d.titles[i] = music.PinyinTitle(tracks[i].Name)
+		indices = make([]int, 0, len(tracks))
+		for _, i := range d.order {
+			if query.Matches(d.search[i]) {
+				indices = append(indices, i)
 			}
 		}
-		slices.SortStableFunc(indices, func(a, b int) int { return d.titles[a].Compare(d.titles[b]) })
-		rows.jumps = songJumps(len(indices), func(i int) string { return d.titles[indices[i]].Letter })
+	}
+	rows := &songRows{
+		tracks:   make([]music.Track, len(indices)),
+		original: indices,
+		jumps:    songJumps(len(indices), func(i int) string { return d.titles[indices[i]].Letter }),
 	}
 	for i, original := range indices {
 		rows.tracks[i] = tracks[original]
@@ -102,29 +97,29 @@ func (d *songListData) project(prefs songListPrefs) *songRows {
 }
 
 type songBrowser struct {
-	prefs       *core.Signal[songListPrefs]
+	query       *core.Signal[string]
 	rows        *core.Memo[*songRows]
 	listRef     *core.Ref
 	controlsRef *core.Ref
 }
 
 func (a *app) newSongBrowser(cx *core.Scope, key songListKey, tracks func() []music.Track) songBrowser {
-	if a.songLists == nil {
-		a.songLists = map[songListKey]*core.Signal[songListPrefs]{}
+	if a.songQueries == nil {
+		a.songQueries = map[songListKey]*core.Signal[string]{}
 	}
-	prefs := a.songLists[key]
-	if prefs == nil {
-		prefs = core.NewSignal(a.cx, songListPrefs{})
-		a.songLists[key] = prefs
+	query := a.songQueries[key]
+	if query == nil {
+		query = core.NewSignal(a.cx, "")
+		a.songQueries[key] = query
 	}
 	data := core.NewMemo(cx, func() *songListData { return &songListData{tracks: tracks()} })
-	return songBrowser{prefs: prefs, listRef: new(core.Ref), controlsRef: new(core.Ref),
+	return songBrowser{query: query, listRef: new(core.Ref), controlsRef: new(core.Ref),
 		rows: core.NewMemo(cx, func() *songRows {
 			d := data.Get()
 			if len(d.tracks) < minSongBrowseCount {
 				return &songRows{tracks: d.tracks}
 			}
-			return d.project(prefs.Get())
+			return d.project(query.Get())
 		})}
 }
 
@@ -198,58 +193,40 @@ func (b songBrowser) jump(i int, sticky bool) {
 
 func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool) core.Node {
 	ref := new(core.Ref)
-	reset := func() {
+	setQuery := func(q string) {
+		if b.query.GetUntracked() == q {
+			return
+		}
+		b.query.Set(q)
 		if v != nil {
 			v.reset()
 		}
 		b.jump(0, sticky)
 	}
-	setQuery := func(q string) {
-		prefs := b.prefs.GetUntracked()
-		if prefs.query != q {
-			prefs.query = q
-			b.prefs.Set(prefs)
-			reset()
-		}
-	}
 	label := i18n.T("Filter songs")
-	style := core.Style{Gap: 4, Padding: core.Symmetric(6, 0)}
+	style := core.Style{Padding: core.Symmetric(6, 0)}
 	if sticky {
-		style.Position, style.Top, style.Background = core.Sticky, core.Pt(0), p.sidebar
+		style.Position, style.Top = core.Sticky, core.Pt(0)
 	}
-	return core.View{Ref: b.controlsRef, TestID: "song-list-controls", Style: style, Children: []core.Node{
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(36),
-				Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(0, 8), CornerRadius: 8,
-				Background: p.hover, BorderWidth: 1, BorderColor: p.hairline}, Children: []core.Node{
+	return core.View{Ref: b.controlsRef, TestID: "song-list-controls", Style: style, PointerEvents: core.PointerEventsBoxNone, Children: []core.Node{
+		core.View{TestID: "song-list-search-box", OnPress: func(core.PressEvent) { ref.Focus() },
+			Style: core.Style{
+				Width: core.Pct(100), MaxWidth: core.Pt(360), Height: core.Pt(36), Direction: core.Row, AlignItems: core.AlignCenter,
+				Gap: 8, Padding: core.Symmetric(0, 10), CornerRadius: 9, Background: blend(p.bg, p.text, .055),
+				BorderWidth: 1, BorderColor: p.hairline, FocusWithin: &core.Style{BorderColor: p.accent},
+			},
+			Children: []core.Node{
 				icon(lucideSearch, 15, p.muted),
 				core.Input{Ref: ref, TestID: "song-list-search", Label: label, Placeholder: i18n.T("Name, pinyin or initials"), NoAutoCorrect: true,
-					Value: func() string { return b.prefs.Get().query }, OnChange: setQuery,
+					Value: b.query.Get, OnChange: setQuery,
 					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(30), FontSize: 13,
-						Color: p.text, PlaceholderColor: p.faint, BorderWidth: 0, OutlineWidth: 0}},
-				core.Show{When: func() bool { return b.prefs.Get().query != "" }, Then: func(*core.Scope) core.Node {
+						Background: core.Transparent, Color: p.text, PlaceholderColor: p.faint, BorderWidth: 0, OutlineWidth: 0}},
+				core.Show{When: func() bool { return b.query.Get() != "" }, Then: func(*core.Scope) core.Node {
 					return base.Button{TestID: "song-list-search-clear", Label: i18n.T("Clear Search"), NoFocus: true,
 						OnPress:  func(core.PressEvent) { setQuery(""); ref.Focus() },
 						Style:    core.Style{Width: core.Pt(24), Height: core.Pt(28), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{icon(lucideX, 14, p.muted)}}
 				}},
 			}},
-			base.Button{TestID: "song-list-pinyin", Label: i18n.T("Pinyin (A–Z)"), Selected: func() bool { return b.prefs.Get().pinyin },
-				OnPress: func(core.PressEvent) {
-					prefs := b.prefs.GetUntracked()
-					prefs.pinyin = !prefs.pinyin
-					b.prefs.Set(prefs)
-					reset()
-				},
-				Style: core.Style{Height: core.Pt(36), Padding: core.Symmetric(0, 10), JustifyContent: core.JustifyCenter,
-					CornerRadius: 8, BorderWidth: 1, BorderColor: p.hairline},
-				StyleFunc: func() core.Style {
-					if b.prefs.Get().pinyin {
-						return core.Style{Background: p.accent.Faded(.14), BorderColor: p.accent.Faded(.48), Color: p.accent}
-					}
-					return core.Style{Background: p.hover, Color: p.text}
-				},
-				Children: []core.Node{core.Text{Content: i18n.T("Pinyin (A–Z)"), MaxLines: 1, Style: core.Style{FontSize: 13}}}},
-		}},
 	}}
 }

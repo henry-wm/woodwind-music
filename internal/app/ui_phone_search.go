@@ -115,7 +115,7 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 		list.Ref, list.Count, list.Key, list.Row = b.listRef, songs.Count, songs.Key, songs.Row
 		loadMore := list.OnLoadMore
 		list.OnLoadMore = func() {
-			if len(d.res.Tracks) < minSongBrowseCount || b.prefs.GetUntracked() == (songListPrefs{}) {
+			if len(d.res.Tracks) < minSongBrowseCount || b.query.GetUntracked() == "" {
 				loadMore()
 			}
 		}
