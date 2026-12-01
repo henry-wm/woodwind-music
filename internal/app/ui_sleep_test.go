@@ -29,11 +29,11 @@ func TestSleepTimerControlsAcrossLayouts(t *testing.T) {
 				return a.view(cx)
 			}, nsgotest.Size(width, 844))
 			ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy })
-			button := "id:bar-sleep"
+			button := "bar-playback-options"
 			if width < 720 {
-				button = "id:np-sleep"
+				button = "np-playback-options"
 			}
-			ui.Press(button)
+			pressPlaybackOption(ui, button, "timer")
 			for _, minutes := range []int{15, 30, 45, 60, 90, 120} {
 				if !ui.Exists(fmt.Sprintf("id:sleep-%d", minutes)) {
 					t.Fatalf("missing preset %d", minutes)
@@ -43,10 +43,17 @@ func TestSleepTimerControlsAcrossLayouts(t *testing.T) {
 			if a.sleepOpen.GetUntracked() || a.pl.SleepRemaining() < 29*time.Minute || a.pl.SleepRemaining() > 30*time.Minute {
 				t.Fatal("preset did not start timer and close dialog")
 			}
-			if !strings.Contains(ui.Find(button).Props.Label, "30:00") {
-				t.Fatal("timer button does not show remaining time")
+			if !strings.Contains(ui.Find("id:"+button).Props.Label, "30:00") {
+				t.Fatal("options trigger does not announce remaining time")
 			}
-			ui.Press(button)
+			if !ui.Exists("id:" + button + "-timer-active") {
+				t.Fatal("active timer marker missing")
+			}
+			ui.Press("id:" + button)
+			if !strings.Contains(ui.Find("id:playback-option-timer-value").Text, "30:00") {
+				t.Fatal("menu timer row does not show remaining time")
+			}
+			ui.Press("id:playback-option-timer")
 			ui.Type("id:sleep-minutes", "0")
 			ui.Press("id:sleep-start")
 			if !a.sleepOpen.GetUntracked() || a.sleepError.GetUntracked() == "" || a.pl.SleepRemaining() < 29*time.Minute {
@@ -58,21 +65,22 @@ func TestSleepTimerControlsAcrossLayouts(t *testing.T) {
 			if a.sleepOpen.GetUntracked() || a.pl.SleepRemaining() < 6*time.Minute || a.pl.SleepRemaining() > 7*time.Minute {
 				t.Fatal("custom timer was not applied")
 			}
-			ui.Press(button)
+			pressPlaybackOption(ui, button, "timer")
 			ui.Press("id:sleep-cancel")
 			if a.pl.SleepRemaining() != 0 || !a.pl.Playing() || a.pl.Position() != 20*time.Second {
 				t.Fatal("canceling the timer changed playback")
 			}
-			if ui.Find(button).Props.Label != i18n.T("Sleep Timer") {
+			if ui.Find("id:"+button).Props.Label != i18n.T("Playback Options") || ui.Exists("id:"+button+"-timer-active") {
 				t.Fatal("canceling did not clear countdown")
 			}
 			if width > 720 {
 				ui.Press("id:bar-open")
-				if ui.Exists("id:np-sleep") {
-					t.Fatal("desktop full player should not show a timer beside the close button")
-				}
+				ui.Find("id:np-playback-options")
+				pressPlaybackOption(ui, "np-playback-options", "timer")
+				ui.Find("id:sleep-15")
+				ui.Press("id:sleep-close")
 				ui.Press("id:np-close")
-				if !ui.Exists("id:bar-sleep") {
+				if !ui.Exists("id:bar-playback-options") {
 					t.Fatal("closing desktop full player should restore the playback bar timer")
 				}
 			}
@@ -121,8 +129,8 @@ func TestSleepTimerPhoneSmallScreenAndKeyboard(t *testing.T) {
 		a.startSleep(1440)
 	})
 	ui.Settle()
-	phoneWithin(t, ui, "np-sleep", 320, 568)
-	ui.Press("id:np-sleep")
+	phoneWithin(t, ui, "np-playback-options", 320, 568)
+	pressPlaybackOption(ui, "np-playback-options", "timer")
 	ui.Scroll("id:sleep-scroll", 1000)
 	phoneWithin(t, ui, "sleep-cancel", 320, 568)
 	phoneWithin(t, ui, "sleep-start", 320, 568)
@@ -167,11 +175,13 @@ func TestSleepTimerActiveBarFitsNarrowWindow(t *testing.T) {
 	}
 	for _, width := range []core.Points{880, 1180} {
 		ui.Resize(width, 580)
-		timer := reviewBounds(ui.Find("id:bar-sleep"))
-		queue := reviewBounds(ui.Find("id:playback-queue"))
+		options := reviewBounds(ui.Find("id:bar-playback-options"))
+		marker := reviewBounds(ui.Find("id:bar-playback-options-timer-active"))
+		lyrics := reviewBounds(ui.Find("id:bar-lyrics"))
 		volume := reviewBounds(ui.Find("id:bar-volume"))
-		if timer.Origin.X < queue.Origin.X+queue.Size.Width || volume.Origin.X+volume.Size.Width > width {
-			t.Fatalf("active timer overlaps transport or volume at width %v: timer=%+v queue=%+v volume=%+v", width, timer, queue, volume)
+		if marker.Origin.X+marker.Size.Width > options.Origin.X+options.Size.Width ||
+			options.Origin.X+options.Size.Width > lyrics.Origin.X || volume.Origin.X+volume.Size.Width > width {
+			t.Fatalf("active timer or nearby controls overflow at width %v: options=%+v marker=%+v lyrics=%+v volume=%+v", width, options, marker, lyrics, volume)
 		}
 	}
 }

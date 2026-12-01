@@ -169,7 +169,7 @@ func TestPhoneProductShots(t *testing.T) {
 	a.post(func() { a.cx.SetAppearance(core.AppearanceLight); a.openNowPlaying() })
 	ui.Settle()
 	ui.Screenshot("product-player")
-	ui.Press("id:np-queue")
+	pressPlaybackOption(ui, "np-playback-options", "queue")
 	ui.Screenshot("product-queue")
 	ui.Back()
 	ui.Back()

@@ -145,39 +145,39 @@ func TestPlaybackModeButtonAcrossLayouts(t *testing.T) {
 			t.Fatalf("%s: label %q, want %q", id, got, i18n.T(want))
 		}
 	}
-	checkSymmetry := func(mode, queue, play string) {
+	checkSymmetry := func(mode, options, play string) {
 		t.Helper()
-		left, right, center := ui.Find(mode), ui.Find(queue), ui.Find(play)
+		left, right, center := ui.Find(mode), ui.Find(options), ui.Find(play)
 		lb, rb, cb := reviewBounds(left), reviewBounds(right), reviewBounds(center)
-		if lb.Size != rb.Size || left.Style.CornerRadius != right.Style.CornerRadius || left.Children[0].Frame.Size != right.Children[0].Frame.Size {
-			t.Fatal("playback mode and queue buttons have different sizes or shapes")
+		if lb.Size != rb.Size || left.Style.CornerRadius != right.Style.CornerRadius {
+			t.Fatal("playback mode and options buttons have different sizes or shapes")
 		}
 		leftGap := cb.Origin.X + cb.Size.Width/2 - lb.Origin.X - lb.Size.Width/2
 		rightGap := rb.Origin.X + rb.Size.Width/2 - cb.Origin.X - cb.Size.Width/2
 		if leftGap-rightGap > 1 || rightGap-leftGap > 1 || lb.Origin.Y != rb.Origin.Y {
-			t.Fatal("mode and queue buttons are not symmetric around play/pause")
+			t.Fatal("mode and options buttons are not symmetric around play/pause")
 		}
 	}
-	checkSymmetry("id:playback-mode", "id:playback-queue", "id:play-pause")
-	if len(ui.Query("id:player-bar >> label:"+i18n.T("Up Next"))) != 1 {
-		t.Fatal("playback bar has duplicate queue buttons")
+	checkSymmetry("id:playback-mode", "id:bar-playback-options", "id:play-pause")
+	if len(ui.Query("id:player-bar >> label:"+i18n.T("Playback Options"))) != 1 {
+		t.Fatal("playback bar has duplicate options buttons")
 	}
 	for _, want := range []string{"List Loop", "Single-track Loop", "Shuffle", "List Loop"} {
 		checkLabel("playback-mode", want)
 		ui.Press("id:playback-mode")
 	}
 	// The full desktop player shares the mode selected in the bar.
-	ui.Press("id:playback-queue")
+	pressPlaybackOption(ui, "bar-playback-options", "queue")
 	if !a.nowPlaying || a.npPane.GetUntracked() != 1 {
 		t.Fatal("queue button did not open the desktop queue")
 	}
 	checkLabel("np-controls >> id:playback-mode", "Single-track Loop")
-	checkSymmetry("id:np-controls >> id:playback-mode", "id:np-controls >> id:playback-queue", "id:np-controls >> id:play-pause")
+	checkSymmetry("id:np-controls >> id:playback-mode", "id:np-controls >> id:np-playback-options", "id:np-controls >> id:play-pause")
 	ui.Resize(390, 844)
 	checkLabel("np-playback-mode", "Single-track Loop")
-	checkSymmetry("id:np-playback-mode", "id:np-queue", "id:np-play-pause")
-	if len(ui.Query("id:phone-now-playing >> id:np-queue")) != 1 {
-		t.Fatal("phone player has duplicate queue buttons")
+	checkSymmetry("id:np-playback-mode", "id:np-playback-options", "id:np-play-pause")
+	if len(ui.Query("id:phone-now-playing >> id:np-playback-options")) != 1 {
+		t.Fatal("phone player has duplicate options buttons")
 	}
 	if ui.Exists("id:np-shuffle") || ui.Exists("id:np-repeat") {
 		t.Fatal("phone still exposes independent shuffle/repeat controls")

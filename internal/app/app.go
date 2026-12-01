@@ -304,6 +304,8 @@ type app struct {
 	stageTick    *core.Signal[int]
 	toast        *core.Signal[string]
 
+	playbackAdjustment *core.Signal[string]
+
 	// artRev moves as a cover's colors are found, for the daily card.
 	artRev       *core.Signal[int]
 	dailyHover   *core.Signal[bool]
@@ -445,6 +447,7 @@ func newApp(cx *core.Scope) *app {
 		queueAt:          -1,
 		scroll:           map[string]core.Points{},
 	}
+	a.playbackAdjustment = core.NewSignal(cx, "")
 	a.diskRev = core.NewSignal(cx, 0)
 	a.navigationRev = core.NewSignal(cx, 0)
 	a.applyLanguage()
@@ -1440,6 +1443,7 @@ func (a *app) view(cx *core.Scope) core.Node {
 			a.deleteDialog(cx, p),
 			a.storedDeleteDialog(cx, p),
 			a.sleepDialog(cx, p),
+			a.playbackAdjustmentDialog(p),
 			core.Show{When: func() bool { return a.toast.Get() != "" }, Then: a.toastView},
 		}
 		if cx.Env().OS() == core.OSAndroid {
@@ -1486,6 +1490,8 @@ func (a *app) setup(cx *core.Scope) {
 				a.cancelSignIn()
 			case a.installer.open:
 				a.cancelPluginDialog()
+			case a.playbackAdjustment.GetUntracked() != "":
+				a.playbackAdjustment.Set("")
 			case a.sleepOpen.GetUntracked():
 				a.sleepOpen.Set(false)
 			case a.naming:

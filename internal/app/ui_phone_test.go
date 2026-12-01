@@ -87,6 +87,9 @@ func TestPhonePlayerAndSheets(t *testing.T) {
 	ui, a := startPhone(t)
 	a.post(func() { reviewTrack(a); a.closeNowPlaying() })
 	ui.Settle()
+	ui.Press("id:bar-queue")
+	ui.Find("id:phone-queue")
+	ui.Back()
 	for _, size := range []core.Size{{Width: 320, Height: 568}, {Width: 390, Height: 844}, {Width: 430, Height: 932}} {
 		ui.Resize(size.Width, size.Height)
 		for _, id := range []string{"phone-header", "player-bar", "phone-navigation", "play-pause", "bar-queue"} {
@@ -96,18 +99,18 @@ func TestPhonePlayerAndSheets(t *testing.T) {
 			t.Fatal("mini player grew into desktop controls")
 		}
 		ui.Press("id:bar-open")
-		for _, id := range []string{"np-close", "np-cover", "np-title", "np-play-pause", "np-queue", "progress"} {
+		for _, id := range []string{"np-close", "np-cover", "np-title", "np-play-pause", "np-playback-options", "progress"} {
 			phoneWithin(t, ui, id, size.Width, size.Height)
 		}
 		ui.Press("id:np-cover")
 		phoneWithin(t, ui, "lyrics-list", size.Width, size.Height)
-		ui.Press("id:np-queue")
+		pressPlaybackOption(ui, "np-playback-options", "queue")
 		ui.Find("id:phone-queue")
 		ui.Key("escape")
 		if a.phoneSheet.GetUntracked() != "" || !a.nowPlaying {
 			t.Fatal("Escape did not dismiss only the queue")
 		}
-		ui.Press("id:np-queue")
+		pressPlaybackOption(ui, "np-playback-options", "queue")
 		ui.Back()
 		if a.phoneSheet.GetUntracked() != "" || !a.nowPlaying {
 			t.Fatal("Back closed the player along with the queue")
@@ -227,7 +230,7 @@ func TestPhoneShots(t *testing.T) {
 	ui.Screenshot("phone-player")
 	ui.Press("id:phone-toggle-lyrics")
 	ui.Screenshot("phone-lyrics")
-	ui.Press("id:np-queue")
+	pressPlaybackOption(ui, "np-playback-options", "queue")
 	ui.Screenshot("phone-queue")
 	ui.Back()
 	ui.Advance(300 * time.Millisecond)
@@ -297,7 +300,7 @@ func TestPhoneSystemBarsAndSheetGrip(t *testing.T) {
 	if ui.StatusBar.Style != core.StatusBarLight {
 		t.Fatal("Now Playing needs light system icons")
 	}
-	ui.Press("id:np-queue")
+	pressPlaybackOption(ui, "np-playback-options", "queue")
 	ui.Pan("id:phone-sheet-grip", core.Point{Y: 15}, core.Point{Y: 100})
 	if a.phoneSheet.GetUntracked() != "" || !a.nowPlaying {
 		t.Fatal("sheet grip did not close only the sheet")

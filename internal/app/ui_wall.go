@@ -567,7 +567,7 @@ func (a *app) wallSongHeader(cx *core.Scope, p palette, tr *music.Track, top, h 
 
 // wallTransportBar renders the progress bar and transport controls floating
 // along the bottom of the wall.
-func (a *app) wallTransportBar(_ *core.Scope, p palette, white core.Color) core.Node {
+func (a *app) wallTransportBar(cx *core.Scope, p palette, white core.Color) core.Node {
 	dark := palette{
 		accent: white, press: core.RGBA(0xffffff, 0.18), text: white,
 		muted: core.RGBA(0xffffff, 0.5), faint: core.RGBA(0xffffff, 0.35),
@@ -600,7 +600,7 @@ func (a *app) wallTransportBar(_ *core.Scope, p palette, white core.Color) core.
 					},
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter},
-						Children: a.transport(palette{
+						Children: a.transport(cx, "np-playback-options", palette{
 							accent: p.accent, hover: core.RGBA(0xffffff, 0.1), press: core.RGBA(0xffffff, 0.16),
 							text: white, muted: core.RGBA(0xffffff, 0.5), onAccent: p.onAccent,
 						}, core.RGBA(0xffffff, 0.55), 22),

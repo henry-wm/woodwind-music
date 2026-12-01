@@ -25,18 +25,15 @@ func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
 	})
 	controls := core.Dynamic(func(cx *core.Scope) core.Node {
 		a.playRev.Get()
-		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: a.transport(p, p.muted, 18)}
+		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: a.transport(cx, "bar-playback-options", p, p.muted, 18)}
 	})
 	progress := a.progress(p, false)
 	volumeWidth, trackWidth := core.Points(92), core.Points(150)
 	if cx.Env().Window().Width < 1000 {
 		volumeWidth, trackWidth = 48, 142
 	}
-	// Reserve space for speed and sleep controls alongside both lyric buttons.
-	rightWidth := core.Points(252) - (92 - volumeWidth)
+	rightWidth := volumeWidth + 66
 	var right []core.Node
-	right = append(right, a.playbackSpeedButton("bar-speed", p.muted, 30))
-	right = append(right, a.sleepButton(p, "bar-sleep", 30, false))
 	right = append(right, core.Dynamic(func(cx *core.Scope) core.Node {
 		a.playRev.Get()
 		if a.pl.Current() == nil {
@@ -161,20 +158,8 @@ func (a *app) playbackModeButton(id string, size core.Points, color core.Color, 
 		}, Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), Color: color}}}}
 }
 
-func (a *app) playbackQueueButton(id string, size core.Points, color core.Color, style core.Style) core.Node {
-	return base.Button{TestID: id, Label: i18n.T("Up Next"), Style: style,
-		OnPress: func(core.PressEvent) {
-			if a.phoneLayout(a.cx) {
-				a.openPhoneSheet("queue")
-				return
-			}
-			a.openNowPlaying()
-			a.npPane.Set(1)
-		}, Children: []core.Node{icon(lucideList, size, color)}}
-}
-
 // transport shows one playback mode button alongside the playback controls.
-func (a *app) transport(p palette, fg core.Color, size core.Points) []core.Node {
+func (a *app) transport(cx *core.Scope, optionsID string, p palette, fg core.Color, size core.Points) []core.Node {
 	pl := a.pl
 	playing := pl.Playing()
 	modeSize := size*0.62 + 16
@@ -206,7 +191,7 @@ func (a *app) transport(p palette, fg core.Color, size core.Points) []core.Node 
 			Style:    playStyle,
 			Children: []core.Node{icon(glyph, size*1.12, playIconColor)}},
 		a.roundButton(nil, p, size*0.85, p.text, i18n.T("Next"), transportNext, pl.Next),
-		a.playbackQueueButton("playback-queue", size*0.62, fg, sideStyle),
+		a.desktopPlaybackOptions(cx, optionsID, size*0.8, fg, sideStyle),
 	}}}
 }
 

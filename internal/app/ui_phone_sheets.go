@@ -71,6 +71,9 @@ func (a *app) phoneSheets(cx *core.Scope, p palette) core.Node {
 				if last == "queue" {
 					return a.phoneQueue(cx, p)
 				}
+				if last == "playback-options" {
+					return a.phonePlaybackOptions(cx, p)
+				}
 				a.playRev.Get()
 				return a.phoneActions(cx, p, last)
 			}),

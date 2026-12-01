@@ -125,6 +125,7 @@ var zhCN = map[string]string{
 	"What would you like to hear?":    "今天想听些什么？",
 	"Search %s":                       "搜索%s",
 	"Playback Mode":                   "播放模式",
+	"Playback Options":                "播放选项",
 	"Playback Speed":                  "倍速播放",
 	"Normal":                          "正常",
 	"List Loop":                       "列表循环",

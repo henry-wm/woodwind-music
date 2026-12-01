@@ -23,30 +23,10 @@ func (a *app) sleepCountdown() string {
 	return clock(((d + time.Second - 1) / time.Second) * time.Second)
 }
 
-func (a *app) sleepButton(p palette, id string, size core.Points, countdown bool) core.Node {
-	children := []core.Node{core.Icon{SVG: lucideTimer, Style: core.Style{Width: core.Pt(17), Height: core.Pt(17)}, StyleFunc: func() core.Style {
-		a.sleepRev.Get()
-		if a.pl.SleepRemaining() > 0 {
-			return core.Style{Color: p.accent}
-		}
-		return core.Style{Color: p.muted}
-	}}}
-	if countdown {
-		children = append(children, core.Text{ContentFunc: a.sleepCountdown, Style: core.Style{FontSize: 11, Color: p.muted}})
-	}
-	return base.Button{TestID: id, LabelFunc: func() string {
-		if remaining := a.sleepCountdown(); remaining != "" {
-			return i18n.Tf("Sleep timer · %s", remaining)
-		}
-		return i18n.T("Sleep Timer")
-	}, OnPress: func(core.PressEvent) {
-		a.sleepMinutes = ""
-		a.sleepError.Set("")
-		a.sleepOpen.Set(true)
-	}, Style: core.Style{MinWidth: core.Pt(size), Height: core.Pt(size), FlexShrink: 0, Padding: core.Symmetric(0, 6),
-		Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 4,
-		CornerRadius: 8, Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
-		Children: children}
+func (a *app) openSleepDialog() {
+	a.sleepMinutes = ""
+	a.sleepError.Set("")
+	a.sleepOpen.Set(true)
 }
 
 func (a *app) startSleep(minutes int) {

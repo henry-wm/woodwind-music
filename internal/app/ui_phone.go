@@ -51,7 +51,7 @@ func (a *app) phoneView(cx *core.Scope, p palette) core.Node {
 		}},
 		core.Show{When: a.np.Get, Then: func(cx *core.Scope) core.Node { return a.phoneNowPlaying(cx, p) }},
 		a.fullscreenSettings(),
-		a.phoneSheets(cx, p), a.nameDialog(cx, p), a.deleteDialog(cx, p), a.storedDeleteDialog(cx, p), a.sleepDialog(cx, p),
+		a.phoneSheets(cx, p), a.nameDialog(cx, p), a.deleteDialog(cx, p), a.storedDeleteDialog(cx, p), a.sleepDialog(cx, p), a.playbackAdjustmentDialog(p),
 		core.Show{When: func() bool { return a.toast.Get() != "" }, Then: a.toastView},
 	}}
 }

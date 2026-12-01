@@ -173,10 +173,9 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color) core.N
 			}, Style: core.Style{FontSize: 11, Color: core.RGBA(0xffffff, 0.5)}},
 		}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Margin: core.Edges{Top: 14, Bottom: 18}},
-			Children: a.transport(palette{text: white, hover: core.RGBA(0xffffff, 0.10), press: core.RGBA(0xffffff, 0.16)},
+			Children: a.transport(cx, "np-playback-options", palette{text: white, hover: core.RGBA(0xffffff, 0.10), press: core.RGBA(0xffffff, 0.16)},
 				core.RGBA(0xffffff, 0.45), 28)},
 		core.View{TestID: "np-volume", OnWheel: a.adjustVolumeByWheel, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8}, Children: []core.Node{
-			a.playbackSpeedButton("np-speed", core.RGBA(0xffffff, 0.65), 26),
 			icon(lucideVolume, 14, core.RGBA(0xffffff, 0.55)),
 			base.Slider{Value: func() base.SliderValue { a.tick.Get(); return base.SingleValue(a.pl.Volume() * 100) },
 				Min: func() float64 { return 0 }, Max: func() float64 { return 100 },

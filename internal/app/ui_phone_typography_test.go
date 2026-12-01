@@ -99,7 +99,7 @@ func TestPhoneTypographyAcrossPages(t *testing.T) {
 				}
 				a.post(func() { a.closeSettings(); a.openNowPlaying() })
 				ui.Settle()
-				for _, id := range []string{"np-cover", "np-title", "np-play-pause", "np-queue", "progress"} {
+				for _, id := range []string{"np-cover", "np-title", "np-play-pause", "np-playback-options", "progress"} {
 					phoneWithin(t, ui, id, size.Width, size.Height)
 				}
 				if got := ui.Find("id:np-title").TextStyle.Font.Size; math.Abs(float64(got)-18*float64(scale)) > .05 {
