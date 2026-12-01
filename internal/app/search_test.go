@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -35,6 +36,54 @@ func TestSearchInputKeepsFocusAndText(t *testing.T) {
 	ui.Settle()
 	if field := ui.Find("id:search-input"); field.ID != before || field.Text != "春日 影" || !field.Focused {
 		t.Fatal("a library/sidebar refresh replaced the active search input")
+	}
+}
+
+func TestMusicSearchFieldStyleAcrossPages(t *testing.T) {
+	for _, platform := range []core.OS{core.OSMacOS, core.OSAndroid} {
+		t.Run(string(platform), func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+			var a *app
+			width := core.Points(1180)
+			if platform == core.OSAndroid {
+				width = 390
+			}
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				cx.SetAppearance(core.AppearanceDark)
+				a.selectTheme(themeAutumn)
+				return a.view(cx)
+			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: platform}))
+			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy && !a.likedBusy })
+			if platform == core.OSAndroid {
+				ui.Press("id:phone-tab-search")
+			}
+			type appearance struct {
+				box, input, clear      nsgotest.ViewStyle
+				boxHeight, inputHeight core.Points
+				clearSize              core.Size
+			}
+			look := func(boxID, inputID, clearID string) appearance {
+				ui.Focus("id:" + inputID)
+				ui.Type("id:"+inputID, "Favorite")
+				box, input, clear := ui.Find("id:"+boxID), ui.Find("id:"+inputID), ui.Find("id:"+clearID)
+				return appearance{box.Style, input.Style, clear.Style, box.Frame.Size.Height, input.Frame.Size.Height, clear.Frame.Size}
+			}
+			want := look("search-box", "search-input", "clear-search")
+			ui.Post(func() {
+				a.liked = favoriteTracks(minSongBrowseCount)
+				a.open(route{page: pageLiked})
+			})
+			ui.Settle()
+			if got := look("song-list-search-box", "song-list-search", "song-list-search-clear"); !reflect.DeepEqual(got, want) {
+				t.Fatalf("liked song search style differs from global search: got %+v, want %+v", got, want)
+			}
+			ui.Post(a.openStored)
+			ui.Settle()
+			if got := look("stored-search-box", "stored-search", "stored-search-clear"); !reflect.DeepEqual(got, want) {
+				t.Fatalf("downloaded music search style differs from global search: got %+v, want %+v", got, want)
+			}
+		})
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
 	"github.com/HengWh/woodwind-music/internal/music"
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -203,34 +202,14 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool) core
 		}
 		b.jump(0, sticky)
 	}
-	label := i18n.T("Filter songs")
-	style := core.Style{Padding: core.Symmetric(6, 0)}
+	style := core.Style{Width: core.Pct(100), MaxWidth: core.Pt(360), Padding: core.Symmetric(6, 0)}
 	if sticky {
 		style.Position, style.Top = core.Sticky, core.Pt(0)
 	}
-	fill := blend(p.bg, p.text, .055)
-	if p.hasBackdrop() {
-		fill = p.surface
-	}
 	return core.View{Ref: b.controlsRef, TestID: "song-list-controls", Style: style, PointerEvents: core.PointerEventsBoxNone, Children: []core.Node{
-		core.View{TestID: "song-list-search-box", OnPress: func(core.PressEvent) { ref.Focus() },
-			Style: core.Style{
-				Width: core.Pct(100), MaxWidth: core.Pt(360), Height: core.Pt(36), Direction: core.Row, AlignItems: core.AlignCenter,
-				Gap: 8, Padding: core.Symmetric(0, 10), CornerRadius: 9, Background: fill, BackdropFilters: p.frostFilters(14),
-				BorderWidth: 1, BorderColor: p.hairline, FocusWithin: &core.Style{BorderColor: p.accent},
-			},
-			Children: []core.Node{
-				icon(lucideSearch, 15, p.muted),
-				core.Input{Ref: ref, TestID: "song-list-search", Label: label, Placeholder: i18n.T("Name, pinyin or initials"), NoAutoCorrect: true,
-					Value: b.query.Get, OnChange: setQuery,
-					Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(30), FontSize: 13,
-						Background: core.Transparent, Color: p.text, PlaceholderColor: p.faint, BorderWidth: 0, OutlineWidth: 0}},
-				core.Show{When: func() bool { return b.query.Get() != "" }, Then: func(*core.Scope) core.Node {
-					return base.Button{TestID: "song-list-search-clear", Label: i18n.T("Clear Search"), NoFocus: true,
-						OnPress:  func(core.PressEvent) { setQuery(""); ref.Focus() },
-						Style:    core.Style{Width: core.Pt(24), Height: core.Pt(28), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-						Children: []core.Node{icon(lucideX, 14, p.muted)}}
-				}},
-			}},
+		musicSearchField{p: p, testID: "song-list-search-box", clearID: "song-list-search-clear",
+			onClear: func() { setQuery(""); ref.Focus() },
+			input: core.Input{Ref: ref, TestID: "song-list-search", Label: i18n.T("Filter songs"), Placeholder: i18n.T("Name, pinyin or initials"),
+				Value: b.query.Get, OnChange: setQuery}},
 	}}
 }

@@ -168,16 +168,13 @@ func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
 		a.cx.DismissKeyboard()
 	}
 	return core.Group{
-		core.View{Ref: anchor, TestID: "search-box", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(48), Background: p.sidebar, CornerRadius: 14, Padding: core.Edges{Left: 16}, Gap: 10}, Children: []core.Node{
-			icon(lucideSearch, 21, p.muted),
-			core.Input{Ref: a.searchRef, TestID: "search-input", Label: i18n.T("Search"), Placeholder: i18n.T("Songs, artists, albums"), Value: a.query.Get,
-				NoAutoCorrect: true, ReturnKeyType: core.ReturnKeySearch, SubmitBehavior: core.SubmitBehaviorSubmit,
+		musicSearchField{p: p, anchor: anchor, testID: "search-box", clearID: "clear-search",
+			onClear: func() { a.query.Set(""); a.open(route{page: pageSearch}); a.searchRef.Focus(); a.searchOpen.Set(true) },
+			input: core.Input{Ref: a.searchRef, TestID: "search-input", Label: i18n.T("Search"), Placeholder: i18n.T("Songs, artists, albums"), Value: a.query.Get,
+				ReturnKeyType: core.ReturnKeySearch, SubmitBehavior: core.SubmitBehaviorSubmit,
 				OnFocus: func() { focused.Set(true); a.searchOpen.Set(true); a.requestSuggestions(a.query.GetUntracked()) }, OnBlur: func() { focused.Set(false); close(); a.dismissSuggestions() },
 				OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
-				OnChange:            func(q string) { a.query.Set(q); a.searchOpen.Set(true); a.requestSuggestions(q) }, OnSubmit: submit,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(48), FontSize: phoneFontBody, Color: p.text, PlaceholderColor: p.muted, Background: core.Color(0)}},
-			a.phoneIcon(p, "clear-search", i18n.T("Clear Search"), lucideX, p.muted, func() { a.query.Set(""); a.open(route{page: pageSearch}); a.searchRef.Focus(); a.searchOpen.Set(true) }),
-		}},
+				OnChange:            func(q string) { a.query.Set(q); a.searchOpen.Set(true); a.requestSuggestions(q) }, OnSubmit: submit}},
 		core.Show{When: func() bool {
 			return focused.Get() && !composing.Get() && a.searchOpen.Get() && len(a.searchSuggestions()) > 0
 		}, Then: func(cx *core.Scope) core.Node {

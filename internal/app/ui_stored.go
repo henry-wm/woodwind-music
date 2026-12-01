@@ -333,55 +333,16 @@ func (s storedScreen) renderPhone(cx *core.Scope, searchRef *core.Ref) core.Node
 	}}
 }
 
-// storedSearchField is the compact keyword input shared by desktop and phone
-// inside the unified conditional search bar.
 func (a *app) storedSearchField(p palette, ref *core.Ref, phone bool) core.Node {
-	height := core.Points(32)
-	inputHeight := core.Points(24)
-	fontSize := core.Points(12.5)
-	radius := core.Points(8)
-	bg := p.hover
-	iconSize := core.Points(13.5)
-	boxStyle := core.Style{
-		FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(120), MinWidth: core.Pt(120), MaxWidth: core.Pt(200),
-		Height: core.Pt(height),
-		Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
-		Padding: core.Symmetric(0, 8), CornerRadius: radius, Background: bg,
-		BorderWidth: 1, BorderColor: p.hairline,
-		FocusWithin: &core.Style{Background: p.bg, BorderColor: p.accent, OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, 0.25)},
+	layout := core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}
+	if !phone {
+		layout.FlexBasis, layout.MinWidth, layout.MaxWidth = core.Pt(120), core.Pt(120), core.Pt(200)
 	}
-	if phone {
-		height = 38
-		inputHeight = 32
-		fontSize = phoneFontBody
-		radius = 10
-		bg = p.sidebar
-		iconSize = 15
-		boxStyle = core.Style{
-			FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(height),
-			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
-			Padding: core.Edges{Left: 10, Right: 6}, CornerRadius: radius, Background: bg,
-			BorderWidth: 1, BorderColor: p.hairline,
-		}
-	}
-	return core.View{TestID: "stored-search-box", OnPress: func(core.PressEvent) { ref.Focus() }, Style: boxStyle, Children: []core.Node{
-		icon(lucideSearch, iconSize, p.muted),
-		core.Input{
-			Ref: ref, TestID: "stored-search",
-			Label: i18n.T("Search downloaded music"), Placeholder: i18n.T("Search downloaded music"),
-			Value: a.diskUI.query.Get, NoAutoCorrect: true,
-			OnChange: func(v string) { a.diskUI.resetBrowse(); a.diskUI.query.Set(v) },
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(inputHeight),
-				Background: core.Color(0), Color: p.text, PlaceholderColor: p.faint, FontSize: fontSize,
-				BorderWidth: 0, OutlineWidth: 0},
-		},
-		core.Show{When: func() bool { return a.diskUI.query.Get() != "" }, Then: func(*core.Scope) core.Node {
-			return base.Button{TestID: "stored-search-clear", Label: i18n.T("Clear Search"), NoFocus: true,
-				OnPress: func(core.PressEvent) { a.diskUI.resetBrowse(); a.diskUI.query.Set("") },
-				Style: core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: 0, Direction: core.Row,
-					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 9, Background: p.faint},
-				Children: []core.Node{icon(lucideX, 10, p.bg)}}
-		}},
+	update := func(query string) { a.diskUI.resetBrowse(); a.diskUI.query.Set(query) }
+	label := i18n.T("Search downloaded music")
+	return core.View{Style: layout, Children: []core.Node{
+		musicSearchField{p: p, testID: "stored-search-box", clearID: "stored-search-clear", onClear: func() { update("") },
+			input: core.Input{Ref: ref, TestID: "stored-search", Label: label, Placeholder: label, Value: a.diskUI.query.Get, OnChange: update}},
 	}}
 }
 
