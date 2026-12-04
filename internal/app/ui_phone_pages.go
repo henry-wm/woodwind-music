@@ -43,7 +43,7 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		}
 	}
 	if featured >= 0 {
-		body = append(body, a.phoneFeature(p, a.home.Sections[featured], featured))
+		body = append(body, a.phoneFeature(cx, p, a.home.Sections[featured], featured))
 	}
 	if shortcuts := a.phoneDiscoveryShortcuts(p); len(shortcuts) > 0 {
 		shortcutStyle := core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 14, Bottom: 8}}
@@ -87,44 +87,63 @@ func (a *app) openPhoneSection(pageID string, index int, more string) {
 	a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(index)})
 }
 
-func (a *app) phoneFeature(p palette, sec music.Section, index int) core.Node {
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		a.playRev.Get()
+func (a *app) phoneFeature(cx *core.Scope, p palette, sec music.Section, index int) core.Node {
+	tracks := sec.Tracks
+	art := tracks[0].Album.ImageURL
+	colors := core.NewMemo(cx, func() [2]core.Color {
 		a.artRev.Get()
-		tracks := sec.Tracks
-		deep, rich, _ := dailyColors(a.coverTint(tracks[0].Album.ImageURL))
-		white := core.RGB(0xffffff)
-		cover := core.Points(104)
-		if cx.Env().Window().Width < 350 {
-			cover = 88
-		}
-		ours, playing := a.dailyPlaying(tracks)
-		caption, title, by := i18n.T("A little music for your day"), sec.Title, dailyArtists(tracks)
-		if a.source() == a.local {
-			caption, title, by = i18n.T("Continue listening"), tracks[0].Name, tracks[0].ArtistNames()
-		}
-		glyph, label := lucidePlay, i18n.T("Play")
-		if ours && playing {
-			glyph, label = lucidePause, i18n.T("Pause")
-		}
-		play := base.Button{TestID: "daily-play", Label: label, OnPress: func(core.PressEvent) {
-			if current, _ := a.dailyPlaying(tracks); current {
-				a.toggle()
-			} else {
-				a.playTracks(tracks, 0)
-			}
-		}, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), CornerRadius: 24, Background: white, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{icon(glyph, 22, deep)}}
-		return core.View{TestID: "daily", Role: core.RoleButton, Label: sec.Title, OnPress: func(core.PressEvent) { a.openPhoneSection("", index, sec.MorePage) },
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16, MinHeight: core.Pt(144), Padding: core.All(16), CornerRadius: 20, Overflow: core.Hidden, Background: deep,
-				Gradients: []core.Gradient{core.LinearGradient(125, deep, rich)}, Active: &core.Style{Opacity: core.Alpha(.94)}}, Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 7}, Children: []core.Node{
-					text(caption, 10.5, core.FontWeightMedium, white.Faded(.65)),
-					core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.18, Color: white}},
-					core.Text{Content: by, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: white.Faded(.7)}}, play,
-				}},
-				core.View{Style: core.Style{Width: core.Pt(cover), Height: core.Pt(cover), FlexShrink: core.NoShrink, CornerRadius: 14, ShadowColor: core.RGBA(0x000000, .25), ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}}, Children: []core.Node{a.cover(p, tracks[0].Album.ImageURL, cover, 14)}},
-			}}
+		deep, rich, _ := dailyColors(a.coverTint(art))
+		return [2]core.Color{deep, rich}
 	})
+	playing := core.NewMemo(cx, func() bool {
+		a.playRev.Get()
+		_, playing := a.dailyPlaying(tracks)
+		return playing
+	})
+	white := core.RGB(0xffffff)
+	cover := core.Points(104)
+	if cx.Env().Window().Width < 350 {
+		cover = 88
+	}
+	caption, title, by := i18n.T("A little music for your day"), sec.Title, dailyArtists(tracks)
+	if a.source() == a.local {
+		caption, title, by = i18n.T("Continue listening"), tracks[0].Name, tracks[0].ArtistNames()
+	}
+	play := base.Button{TestID: "daily-play", LabelFunc: func() string {
+		if playing.Get() {
+			return i18n.T("Pause")
+		}
+		return i18n.T("Play")
+	}, OnPress: func(core.PressEvent) {
+		if current, _ := a.dailyPlaying(tracks); current {
+			a.toggle()
+		} else {
+			a.playTracks(tracks, 0)
+		}
+	}, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), CornerRadius: 24, Background: white, AlignItems: core.AlignCenter,
+		JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
+		if playing.Get() {
+			return lucidePause
+		}
+		return lucidePlay
+	}, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)}, StyleFunc: func() core.Style {
+		return core.Style{Color: colors.Get()[0]}
+	}}}}
+	return core.View{TestID: "daily", Role: core.RoleButton, Label: sec.Title, OnPress: func(core.PressEvent) { a.openPhoneSection("", index, sec.MorePage) },
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16, MinHeight: core.Pt(144), Padding: core.All(16),
+			CornerRadius: 20, Overflow: core.Hidden, Active: &core.Style{Opacity: core.Alpha(.94)}},
+		StyleFunc: func() core.Style {
+			pair := colors.Get()
+			return core.Style{Background: pair[0], Gradients: []core.Gradient{core.LinearGradient(125, pair[0], pair[1])}}
+		}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 7}, Children: []core.Node{
+				text(caption, 10.5, core.FontWeightMedium, white.Faded(.65)),
+				core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.18, Color: white}},
+				core.Text{Content: by, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: white.Faded(.7)}}, play,
+			}},
+			core.View{Style: core.Style{Width: core.Pt(cover), Height: core.Pt(cover), FlexShrink: core.NoShrink, CornerRadius: 14, ShadowColor: core.RGBA(0x000000, .25),
+				ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}}, Children: []core.Node{a.cover(p, art, cover, 14)}},
+		}}
 }
 
 func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) []core.Node {

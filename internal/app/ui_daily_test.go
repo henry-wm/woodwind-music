@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +18,11 @@ import (
 )
 
 func dailyReview(t *testing.T) (*app, *nsgotest.App, []music.Track) {
+	t.Helper()
+	return dailyReviewLayout(t, 1500, core.OSMacOS)
+}
+
+func dailyReviewLayout(t *testing.T, width core.Points, osType core.OS) (*app, *nsgotest.App, []music.Track) {
 	t.Helper()
 	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
 	dir := t.TempDir()
@@ -33,9 +40,13 @@ func dailyReview(t *testing.T) (*app, *nsgotest.App, []music.Track) {
 			t.Fatal(err)
 		}
 	}
+	idiom := core.IdiomDesktop
+	if osType == core.OSAndroid {
+		idiom = core.IdiomPhone
+	}
 	var a *app
 	view := nsgotest.Start(t, func(cx *core.Scope) core.Node { a = newApp(cx); return a.view(cx) },
-		nsgotest.Size(1500, 820), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Locale: "en", Idiom: core.IdiomDesktop}))
+		nsgotest.Size(width, 820), nsgotest.Environment(core.Environment{OS: osType, Locale: "en", Idiom: idiom}))
 	a.local.AddFolders(dir)
 	view.WaitUntil(5*time.Second, func() bool { return a.local.TrackCount() == 3 && !a.local.Scanning() && !a.homeBusy })
 	page, err := a.local.Browse("songs")
@@ -79,6 +90,90 @@ func TestDailyPlaybackControls(t *testing.T) {
 	if a.route.GetUntracked().page != pageHome {
 		t.Fatal("a song pick opened the card")
 	}
+}
+
+func TestPlayPauseKeepsArtworkMounted(t *testing.T) {
+	for _, layout := range []struct {
+		name, fullButton, dailyPaused, dailyPlaying string
+		width                                       core.Points
+		os                                          core.OS
+	}{
+		{"phone", "id:np-play-pause", "Play", "Pause", 390, core.OSAndroid},
+		{"desktop", "id:np-controls >> id:play-pause", "Resume", "Playing", 1500, core.OSMacOS},
+	} {
+		t.Run(layout.name, func(t *testing.T) {
+			a, ui, tracks := dailyReviewLayout(t, layout.width, layout.os)
+			dir := t.TempDir()
+			first := music.FileURL(writeTestPNG(t, dir, "first.png", color.RGBA{R: 230, A: 255}))
+			second := music.FileURL(writeTestPNG(t, dir, "second.png", color.RGBA{B: 230, A: 255}))
+			a.post(func() {
+				tracks[0].Album.ImageURL, tracks[1].Album.ImageURL = first, second
+				a.home.Sections[0].MorePage = "daily"
+				a.playTracks(tracks, 0)
+				a.bump()
+			})
+			if layout.os == core.OSAndroid {
+				ui.WaitUntil(3*time.Second, func() bool { return a.video.request.GetUntracked() != nil })
+				video := ui.FindMounted("id:android-audio")
+				ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: video.ID, Duration: time.Minute})
+			}
+			ui.WaitUntil(3*time.Second, func() bool {
+				_, lyricsLoaded := a.pl.Lyrics()
+				return a.pl.Playing() && !a.pl.Loading() && lyricsLoaded && a.tintDone[first]
+			})
+
+			checkToggle := func(button string, daily bool, covers ...string) {
+				t.Helper()
+				before := make([][]*nsgotest.View, len(covers))
+				for i, selector := range covers {
+					before[i] = artworkViews(ui.Find(selector))
+					if len(before[i]) == 0 {
+						t.Fatalf("%s has no artwork", selector)
+					}
+				}
+				for _, playing := range []bool{false, true} {
+					ui.Press(button)
+					if a.pl.Playing() != playing {
+						t.Fatalf("%s did not change playback to %v", button, playing)
+					}
+					if daily {
+						want := layout.dailyPaused
+						if playing {
+							want = layout.dailyPlaying
+						}
+						if got := ui.Find("id:daily-play").Props.Label; got != want {
+							t.Errorf("daily play label = %q, want %q", got, want)
+						}
+					}
+					for i, selector := range covers {
+						if !slices.Equal(artworkViews(ui.Find(selector)), before[i]) {
+							t.Errorf("%s remounted artwork with playing=%v", selector, playing)
+						}
+					}
+				}
+			}
+			checkToggle("id:play-pause", true, "id:bar-open", "id:daily")
+			ui.Press("id:bar-open")
+			ui.Advance(time.Second)
+			checkToggle(layout.fullButton, false, "id:np-cover")
+			a.post(a.pl.Next)
+			ui.WaitUntil(3*time.Second, func() bool {
+				images := artworkViews(ui.Find("id:np-cover"))
+				return len(images) == 1 && images[0].Image.Source.URI == imageSource(second).URI
+			})
+		})
+	}
+}
+
+func artworkViews(view *nsgotest.View) []*nsgotest.View {
+	if view.Kind == nsgotest.KindImage {
+		return []*nsgotest.View{view}
+	}
+	var images []*nsgotest.View
+	for _, child := range view.Children {
+		images = append(images, artworkViews(child)...)
+	}
+	return images
 }
 
 // A card opens its full section, and a source-provided destination takes precedence.

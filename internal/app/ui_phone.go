@@ -252,11 +252,11 @@ func (a *app) phoneNavigation(cx *core.Scope, p palette) core.Node {
 }
 
 func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
+	track := a.displayedTrack(cx)
 	return core.View{TestID: "player-bar", Style: core.Style{FlexShrink: core.NoShrink, ZIndex: 2, Padding: core.Edges{Top: 3, Left: 12, Right: 12, Bottom: 3}, Background: p.contentSurfaceBg()}, Children: []core.Node{
 		core.View{Style: core.Style{CornerRadius: 16, Background: p.sidebar, BackdropFilters: p.frostFilters(22), BorderWidth: 0.75, BorderColor: p.hairline, Overflow: core.Hidden}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
-				a.playRev.Get()
-				tr := a.pl.Current()
+				tr := track.Get()
 				title, art := i18n.T("Not Playing"), ""
 				if tr != nil {
 					title, art = tr.Name, tr.Album.ImageURL

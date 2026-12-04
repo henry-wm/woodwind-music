@@ -12,22 +12,56 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
+type nowPlayingContent struct {
+	track        *music.Track
+	lyricsLoaded bool
+	lyricsCount  int
+	radio        string
+	queueFirst   *music.Track
+	queueLength  int
+}
+
+// The player body follows song and queue content while the transport reacts
+// to playback state independently.
+func (a *app) nowPlayingContent(cx *core.Scope) *core.Memo[nowPlayingContent] {
+	track := a.displayedTrack(cx)
+	return core.NewMemo(cx, func() nowPlayingContent {
+		a.playRev.Get()
+		lines, loaded := a.pl.Lyrics()
+		queue := a.pl.Queue()
+		var first *music.Track
+		if len(queue) > 0 {
+			first = &queue[0]
+		}
+		return nowPlayingContent{
+			track: track.Get(), lyricsLoaded: loaded, lyricsCount: len(lines),
+			radio: a.pl.Radio(), queueFirst: first, queueLength: len(queue),
+		}
+	})
+}
+
 // nowPlayingView covers the window with what plays, its lyrics and the
 // queue.
 func (a *app) nowPlayingView(cx *core.Scope, p palette) core.Node {
 	white := core.RGB(0xffffff)
+	content := a.nowPlayingContent(cx)
 	body := core.Dynamic(func(cx *core.Scope) core.Node {
+		return a.nowPlayingBody(cx, p, white, content.Get().track)
+	})
+	cover := core.NewMemo(cx, func() string {
 		a.playRev.Get()
-		return a.nowPlayingBody(cx, p, white)
+		if t := a.pl.Current(); t != nil {
+			return t.Album.ImageURL
+		}
+		return ""
 	})
 	backdrop := core.Show{
 		When: func() bool { a.rev.Get(); return a.set.Fog },
 		Then: func(cx *core.Scope) core.Node { return a.fogBackdrop(cx) },
 		Else: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
-				a.playRev.Get()
-				if t := a.pl.Current(); t != nil && t.Album.ImageURL != "" {
-					return a.sourceImage(core.Image{Source: imageSource(t.Album.ImageURL), ResizeMode: core.Cover, BlurRadius: 90,
+				if url := cover.Get(); url != "" {
+					return a.sourceImage(core.Image{Source: imageSource(url), ResizeMode: core.Cover, BlurRadius: 90,
 						Style: core.Style{Position: core.Absolute, Top: core.Pt(-60), Right: core.Pt(-60), Bottom: core.Pt(-60), Left: core.Pt(-60),
 							Opacity: core.Alpha(0.16)}})
 				}
@@ -106,8 +140,7 @@ func (a *app) normalizeNowPlayingPane(tr *music.Track, current int) int {
 
 // nowPlayingBody shares a bounded viewport between the cover and the lyrics.
 // A zero flex basis is essential: a long lyric list must not size the window.
-func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color) core.Node {
-	tr := a.pl.Current()
+func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *music.Track) core.Node {
 	if tr == nil {
 		return core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 			Children: []core.Node{text(i18n.T("Not Playing"), 22, core.FontWeightBold, core.RGBA(0xffffff, 0.5))}}

@@ -54,8 +54,7 @@ func (a *app) ensureStageTicker() {
 		a.stageTick.Update(func(n int) int { return n + 1 })
 		a.cx.Run(func() { a.cx.AfterFunc(33*time.Millisecond, beat) })
 	}
-	// stageView runs inside a Dynamic scope that rebuilds on playRev updates.
-	// Keep the ticker on the app's scope so rebuilding does not strand stageTicking.
+	// Keep the ticker on the app's scope so rebuilding the stage does not strand stageTicking.
 	a.cx.Run(func() { a.cx.AfterFunc(33*time.Millisecond, beat) })
 }
 
@@ -63,7 +62,10 @@ func (a *app) ensureStageTicker() {
 // controls along the foot.
 func (a *app) stageView(cx *core.Scope, p palette, white core.Color) core.Node {
 	lines, loaded := a.pl.Lyrics()
-	a.ensureStageTicker()
+	cx.Effect(func() {
+		a.playRev.Get()
+		a.ensureStageTicker()
+	})
 	header := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
 		Padding: core.Edges{Left: 44, Right: 44, Top: 6, Bottom: 10}}, Children: []core.Node{
 		a.paneTabs(cx, white),

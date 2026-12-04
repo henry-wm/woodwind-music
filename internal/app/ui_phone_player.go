@@ -8,28 +8,12 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
-	"github.com/HengWh/woodwind-music/internal/music"
 )
 
 // The cover and lyrics occupy the same stage; controls stay within thumb reach.
 func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 	lyrics := a.phoneLyrics
-	// Transport changes update their controls without rebuilding the lyric list.
-	song := core.NewMemo(cx, func() struct {
-		track  *music.Track
-		loaded bool
-		count  int
-		radio  string
-	} {
-		a.playRev.Get()
-		lines, loaded := a.pl.Lyrics()
-		return struct {
-			track  *music.Track
-			loaded bool
-			count  int
-			radio  string
-		}{a.pl.Current(), loaded, len(lines), a.pl.Radio()}
-	})
+	song := a.nowPlayingContent(cx)
 	white := core.RGB(0xffffff)
 	ink := palette{bg: core.RGB(0x202024), text: white, muted: core.RGBA(0xffffff, 0.6), faint: core.RGBA(0xffffff, 0.3),
 		sidebar: core.RGBA(0xffffff, 0.1), hover: core.RGBA(0xffffff, 0.1), press: core.RGBA(0xffffff, 0.16), accent: white, onAccent: p.bg}

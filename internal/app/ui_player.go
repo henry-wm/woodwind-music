@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -13,20 +14,26 @@ import (
 
 const playerBarHeight core.Points = 84
 
+// displayedTrack changes with the song metadata, including newly available
+// artwork. RefreshStored can publish an equivalent copy during playback.
+func (a *app) displayedTrack(cx *core.Scope) *core.Memo[*music.Track] {
+	return core.NewMemoFunc(cx, func() *music.Track {
+		a.playRev.Get()
+		return a.pl.Current()
+	}, func(before, after *music.Track) bool {
+		return reflect.DeepEqual(before, after)
+	})
+}
+
 // playerBar is the strip along the foot: what plays, the transport, its
 // progress and the volume.
 func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
 	if a.phoneLayout(cx) {
 		return a.phonePlayerBar(cx, p)
 	}
-	left := core.Dynamic(func(cx *core.Scope) core.Node {
-		a.playRev.Get()
-		return a.barTrack(p)
-	})
-	controls := core.Dynamic(func(cx *core.Scope) core.Node {
-		a.playRev.Get()
-		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: a.transport(cx, "bar-playback-options", p, p.muted, 18)}
-	})
+	track := a.displayedTrack(cx)
+	left := core.Dynamic(func(*core.Scope) core.Node { return a.barTrack(p, track.Get()) })
+	controls := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: a.transport(cx, "bar-playback-options", p, p.muted, 18)}
 	progress := a.progress(p, false)
 	volumeWidth, trackWidth := core.Points(92), core.Points(150)
 	if cx.Env().Window().Width < 1000 {
@@ -87,8 +94,7 @@ func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
 
 // barTrack is the cover, title and artist in the player bar, which opens
 // Now Playing.
-func (a *app) barTrack(p palette) core.Node {
-	tr := a.pl.Current()
+func (a *app) barTrack(p palette, tr *music.Track) core.Node {
 	if tr == nil {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 			core.View{Style: core.Style{Width: core.Pt(52), Height: core.Pt(52), CornerRadius: 8, Background: p.hover,
@@ -104,8 +110,9 @@ func (a *app) barTrack(p palette) core.Node {
 			base.Button{Label: tr.Name, TestID: "bar-open-title", OnPress: open, Style: core.Style{Padding: core.Symmetric(0, 0)},
 				Children: []core.Node{core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: p.text}}}},
 			core.Text{Spans: a.artistSpans(p, *tr, 12, p.muted), MaxLines: 1, Style: core.Style{FontSize: 12, Color: p.muted}},
-			core.Show{When: func() bool { return a.pl.Err() != "" }, Then: func(*core.Scope) core.Node {
-				return core.Text{TestID: "bar-error", Content: a.pl.Err(), MaxLines: 1, Style: core.Style{FontSize: 11, Color: p.accent}}
+			core.Show{When: func() bool { a.playRev.Get(); return a.pl.Err() != "" }, Then: func(*core.Scope) core.Node {
+				return core.Text{TestID: "bar-error", ContentFunc: func() string { a.playRev.Get(); return a.pl.Err() },
+					MaxLines: 1, Style: core.Style{FontSize: 11, Color: p.accent}}
 			}},
 		}},
 		a.likeButton(p, *tr, 15, p.muted),
@@ -161,15 +168,10 @@ func (a *app) playbackModeButton(id string, size core.Points, color core.Color, 
 // transport shows one playback mode button alongside the playback controls.
 func (a *app) transport(cx *core.Scope, optionsID string, p palette, fg core.Color, size core.Points) []core.Node {
 	pl := a.pl
-	playing := pl.Playing()
 	modeSize := size*0.62 + 16
 	sideStyle := core.Style{Width: core.Pt(modeSize), Height: core.Pt(modeSize), Direction: core.Row, AlignItems: core.AlignCenter,
 		JustifyContent: core.JustifyCenter, CornerRadius: 999,
 		Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}}
-	glyph := transportPlay
-	if playing {
-		glyph = transportPause
-	}
 	playStyle := core.Style{Width: core.Pt(size*1.25 + 16), Height: core.Pt(size*1.25 + 16), CornerRadius: 999,
 		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 		Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}}
@@ -188,8 +190,14 @@ func (a *app) transport(cx *core.Scope, optionsID string, p palette, fg core.Col
 		a.playbackModeButton("playback-mode", size*0.62, fg, sideStyle),
 		a.roundButton(nil, p, size*0.85, p.text, i18n.T("Previous"), transportPrev, pl.Prev),
 		base.Button{Label: i18n.T("Play/Pause"), TestID: "play-pause", OnPress: func(core.PressEvent) { a.toggle() },
-			Style:    playStyle,
-			Children: []core.Node{icon(glyph, size*1.12, playIconColor)}},
+			Style: playStyle,
+			Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
+				a.playRev.Get()
+				if pl.Playing() {
+					return transportPause
+				}
+				return transportPlay
+			}, Style: core.Style{Width: core.Pt(size * 1.12), Height: core.Pt(size * 1.12), Color: playIconColor}}}},
 		a.roundButton(nil, p, size*0.85, p.text, i18n.T("Next"), transportNext, pl.Next),
 		a.desktopPlaybackOptions(cx, optionsID, size*0.8, fg, sideStyle),
 	}}}
