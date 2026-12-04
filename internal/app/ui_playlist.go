@@ -150,7 +150,7 @@ func (a *app) setPlaylistSaved(id string, saved bool) {
 }
 
 // playlistHero ports MyGo's cover, metadata and inline actions together.
-func (a *app) playlistHero(p palette, pl *music.Playlist) core.Node {
+func (a *app) playlistHero(p palette, pl *music.Playlist, visible func() []music.Track) core.Node {
 	var meta []string
 	if pl.Owner != "" {
 		meta = append(meta, pl.Owner)
@@ -170,7 +170,7 @@ func (a *app) playlistHero(p palette, pl *music.Playlist) core.Node {
 		actions = append(actions, a.settingsAction(p, i18n.T("Keep Offline"), "playlist-keep-offline", false, func() { a.pinTracks(pl.Tracks, "") }))
 	}
 	if len(pl.Tracks) > 0 || !a.phoneLayout(a.cx) {
-		play := a.playButtons(p, pl.Tracks).(core.View)
+		play := a.playButtons(p, visible).(core.View)
 		actions = append(actions, play.Children...)
 	}
 	own := pl.Mine

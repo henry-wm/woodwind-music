@@ -187,7 +187,7 @@ func (a *app) extraPage(cx *core.Scope, p palette, r route) core.Node {
 		episodes := &songRows{tracks: d.tracks}
 		list := a.trackRows(p, func() *songRows { return episodes }, songListOptions{covers: true})
 		list.Viewport = core.ListViewportParent
-		body = append(body, a.playButtons(p, d.tracks), list)
+		body = append(body, a.playButtons(p, func() []music.Track { return d.tracks }), list)
 	}
 	if len(d.shows) > 0 {
 		body = append(body, a.cardGrid(p, len(d.shows), func(i int) core.Node { return a.showCard(p, d.shows[i]) }))

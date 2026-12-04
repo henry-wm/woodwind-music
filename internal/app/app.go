@@ -109,6 +109,10 @@ type settings struct {
 	OfflineMobile     bool                        `json:"offlineMobile,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+
+	SongSorts  map[string]songSort `json:"songSorts,omitempty"`
+	StoredSort string              `json:"storedSort,omitempty"`
+
 	// LyricsStage shows lyrics on the stage rather than scrolling.
 	LyricsStage bool `json:"lyricsStage"`
 	// HotComments shows a song's top comments in its quiet parts, in place of
@@ -334,6 +338,8 @@ type app struct {
 	likedSet      map[string]bool
 	trackLikes    map[string]map[string]bool
 
+	likedNewestFirst bool
+
 	searchRef *core.Ref
 
 	playlists      map[string]*playlistData
@@ -447,6 +453,7 @@ func newApp(cx *core.Scope) *app {
 		queueAt:          -1,
 		scroll:           map[string]core.Points{},
 	}
+	a.diskUI.sort = a.set.StoredSort
 	a.playbackAdjustment = core.NewSignal(cx, "")
 	a.diskRev = core.NewSignal(cx, 0)
 	a.navigationRev = core.NewSignal(cx, 0)
@@ -675,7 +682,7 @@ func (a *app) reload() {
 		})
 	}()
 	go func() {
-		tracks, err := allLiked(src)
+		tracks, newestFirst, err := loadLikedCollection(src)
 		publish(func() {
 			a.likedBusy = false
 			if err != nil {
@@ -684,7 +691,7 @@ func (a *app) reload() {
 				}
 				return
 			}
-			a.liked = tracks
+			a.liked, a.likedNewestFirst = tracks, newestFirst
 			a.likedSet = map[string]bool{}
 			if a.trackLikes == nil {
 				a.trackLikes = map[string]map[string]bool{}

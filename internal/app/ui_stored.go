@@ -705,6 +705,10 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 			if v != nil {
 				if i, err := strconv.Atoi(*v); err == nil && i >= 0 && i < len(options) {
 					*value = options[i].Value
+					if id == "stored-sort" {
+						a.set.StoredSort = *value
+						a.set.save()
+					}
 					if id == "stored-view" {
 						a.diskUI.group = ""
 					}

@@ -1,10 +1,14 @@
 package app
 
 import (
+	"cmp"
+	"encoding/json"
 	"slices"
+	"strconv"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
 	"github.com/HengWh/woodwind-music/internal/music"
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -14,11 +18,128 @@ type songListKey struct {
 	section int
 }
 
+type songSort string
+
+const (
+	songSortOriginal songSort = "original"
+	songSortAdded    songSort = "added"
+	songSortManual   songSort = "manual"
+	songSortPinyin   songSort = "pinyin"
+)
+
 type songListOptions struct {
 	covers, album bool
 	compact       bool
 	playlist      string
 	section       int
+	defaultSort   songSort
+	originalLabel string
+	recentlyAdded bool
+	manualOrder   bool
+	newestFirst   bool
+}
+
+func (o songListOptions) sortOptions() []songSort {
+	first := o.defaultSort
+	if first == "" {
+		first = songSortOriginal
+	}
+	options := []songSort{first}
+	if o.recentlyAdded && first != songSortAdded {
+		options = append(options, songSortAdded)
+	}
+	if o.manualOrder && first != songSortManual {
+		options = append(options, songSortManual)
+	}
+	return append(options, songSortPinyin)
+}
+
+func (o songListOptions) sortLabel(sort songSort) string {
+	switch sort {
+	case songSortAdded:
+		return i18n.T("Recently Added")
+	case songSortManual:
+		return i18n.T("Manual Order")
+	case songSortPinyin:
+		return i18n.T("Pinyin (A–Z)")
+	default:
+		if o.originalLabel != "" {
+			return o.originalLabel
+		}
+		return i18n.T("Source Order")
+	}
+}
+
+func (k songListKey) preferenceKey() string {
+	// Search queries have separate filter text and share one sort preference.
+	key, _ := json.Marshal([]string{k.src, strconv.Itoa(int(k.page)), k.id, string(k.kind), strconv.Itoa(k.section)})
+	return string(key)
+}
+
+func (a *app) songKey(r route, options songListOptions) songListKey {
+	if r.src == "" {
+		r.src = a.source().Info().ID
+	}
+	if options.playlist != "" {
+		r = route{src: r.src, page: pagePlaylist, id: options.playlist}
+	}
+	return songListKey{route: r, section: options.section}
+}
+
+func (a *app) chosenSongSort(key string, options songListOptions) songSort {
+	modes := options.sortOptions()
+	if sort := a.set.SongSorts[key]; slices.Contains(modes, sort) {
+		return sort
+	}
+	return modes[0]
+}
+
+func (a *app) saveSongSort(key string, sort songSort) {
+	if a.set.SongSorts == nil {
+		a.set.SongSorts = make(map[string]songSort)
+	}
+	a.set.SongSorts[key] = sort
+	a.set.save()
+}
+
+func (a *app) playlistSongs(pl *music.Playlist) songListOptions {
+	options := songListOptions{covers: true, album: true, playlist: pl.ID}
+	if a.source() == a.local {
+		options.recentlyAdded = true
+		options.manualOrder = true
+		options.defaultSort = songSortManual
+		if pl.DefaultRecentlyAdded {
+			options.defaultSort = songSortAdded
+		}
+	} else if a.can("movePlaylistTrack") && a.canEditPlaylistTracks(pl.ID) {
+		options.defaultSort = songSortManual
+	}
+	return options
+}
+
+func (a *app) canMovePlaylistSongs(id string) bool {
+	d := a.playlists[id]
+	if !a.can("movePlaylistTrack") || d == nil || d.playlist == nil {
+		return false
+	}
+	options := a.playlistSongs(d.playlist)
+	key := a.songKey(a.route.GetUntracked(), options).preferenceKey()
+	return a.chosenSongSort(key, options) == songSortManual
+}
+
+func (a *app) visibleSongTracks(tracks []music.Track, options songListOptions) func() []music.Track {
+	key := a.songKey(a.route.GetUntracked(), options)
+	return func() []music.Track {
+		if options.compact {
+			return tracks
+		}
+		query := ""
+		if filter := a.songQueries[key]; filter != nil {
+			query = filter.GetUntracked()
+		}
+		data := songListData{tracks: tracks}
+		return data.project(query, a.chosenSongSort(key.preferenceKey(), options), options.newestFirst).tracks
+	}
 }
 
 type songRows struct {
@@ -51,58 +172,83 @@ func songJumps(count int, letterAt func(int) string) []songJump {
 }
 
 type songListData struct {
-	tracks []music.Track
-	search []music.SongSearch
-	titles []music.SongTitle
-	order  []int
+	tracks      []music.Track
+	search      []music.SongSearch
+	titles      []music.SongTitle
+	pinyinOrder []int
+	addedOrder  []int
 }
 
-func (d *songListData) project(text string) *songRows {
-	tracks := d.tracks
-	if d.order == nil {
-		d.order = make([]int, len(tracks))
-		d.titles = make([]music.SongTitle, len(tracks))
-		for i, track := range tracks {
-			d.order[i] = i
-			d.titles[i] = music.PinyinTitle(track.Name)
+func (d *songListData) order(sort songSort, newestFirst bool) []int {
+	switch {
+	case sort == songSortPinyin:
+		if d.pinyinOrder == nil {
+			d.pinyinOrder = make([]int, len(d.tracks))
+			d.titles = make([]music.SongTitle, len(d.tracks))
+			for i, track := range d.tracks {
+				d.pinyinOrder[i] = i
+				d.titles[i] = music.PinyinTitle(track.Name)
+			}
+			slices.SortStableFunc(d.pinyinOrder, func(a, b int) int { return d.titles[a].Compare(d.titles[b]) })
 		}
-		slices.SortStableFunc(d.order, func(a, b int) int { return d.titles[a].Compare(d.titles[b]) })
+		return d.pinyinOrder
+	case sort == songSortAdded && !newestFirst:
+		if d.addedOrder == nil {
+			d.addedOrder = make([]int, len(d.tracks))
+			for i := range d.tracks {
+				d.addedOrder[i] = i
+			}
+			slices.SortStableFunc(d.addedOrder, func(a, b int) int {
+				return cmp.Compare(max(0, d.tracks[b].AddedAt), max(0, d.tracks[a].AddedAt))
+			})
+		}
+		return d.addedOrder
+	default:
+		return nil
 	}
-	indices := d.order
+}
+
+func (d *songListData) project(text string, sort songSort, newestFirst bool) *songRows {
+	order := d.order(sort, newestFirst)
 	query := music.NewSongQuery(text)
-	if !query.Empty() {
-		if d.search == nil {
-			d.search = make([]music.SongSearch, len(tracks))
-			for i := range tracks {
-				d.search[i] = tracks[i].SongSearch()
-			}
-		}
-		indices = make([]int, 0, len(tracks))
-		for _, i := range d.order {
-			if query.Matches(d.search[i]) {
-				indices = append(indices, i)
-			}
+	if order == nil && query.Empty() {
+		return &songRows{tracks: d.tracks}
+	}
+	if !query.Empty() && d.search == nil {
+		d.search = make([]music.SongSearch, len(d.tracks))
+		for i, track := range d.tracks {
+			d.search[i] = track.SongSearch()
 		}
 	}
 	rows := &songRows{
-		tracks:   make([]music.Track, len(indices)),
-		original: indices,
-		jumps:    songJumps(len(indices), func(i int) string { return d.titles[indices[i]].Letter }),
+		tracks:   make([]music.Track, 0, len(d.tracks)),
+		original: make([]int, 0, len(d.tracks)),
 	}
-	for i, original := range indices {
-		rows.tracks[i] = tracks[original]
+	for i := range d.tracks {
+		if order != nil {
+			i = order[i]
+		}
+		if query.Empty() || query.Matches(d.search[i]) {
+			rows.tracks = append(rows.tracks, d.tracks[i])
+			rows.original = append(rows.original, i)
+		}
+	}
+	if sort == songSortPinyin && len(d.tracks) >= minSongBrowseCount {
+		rows.jumps = songJumps(len(rows.tracks), func(i int) string { return d.titles[rows.original[i]].Letter })
 	}
 	return rows
 }
 
 type songBrowser struct {
 	query       *core.Signal[string]
+	sort        *core.Signal[songSort]
+	saveSort    func(songSort)
 	rows        *core.Memo[*songRows]
 	listRef     *core.Ref
 	controlsRef *core.Ref
 }
 
-func (a *app) newSongBrowser(cx *core.Scope, key songListKey, tracks func() []music.Track) songBrowser {
+func (a *app) newSongBrowser(cx *core.Scope, key songListKey, tracks func() []music.Track, options songListOptions) songBrowser {
 	if a.songQueries == nil {
 		a.songQueries = map[songListKey]*core.Signal[string]{}
 	}
@@ -111,15 +257,12 @@ func (a *app) newSongBrowser(cx *core.Scope, key songListKey, tracks func() []mu
 		query = core.NewSignal(a.cx, "")
 		a.songQueries[key] = query
 	}
+	preference := key.preferenceKey()
+	sort := core.NewSignal(cx, a.chosenSongSort(preference, options))
 	data := core.NewMemo(cx, func() *songListData { return &songListData{tracks: tracks()} })
-	return songBrowser{query: query, listRef: new(core.Ref), controlsRef: new(core.Ref),
-		rows: core.NewMemo(cx, func() *songRows {
-			d := data.Get()
-			if len(d.tracks) < minSongBrowseCount {
-				return &songRows{tracks: d.tracks}
-			}
-			return d.project(query.Get())
-		})}
+	return songBrowser{query: query, sort: sort, saveSort: func(sort songSort) { a.saveSongSort(preference, sort) },
+		listRef: new(core.Ref), controlsRef: new(core.Ref),
+		rows: core.NewMemo(cx, func() *songRows { return data.Get().project(query.Get(), sort.Get(), options.newestFirst) })}
 }
 
 func songBrowsePreview(pageID string) bool {
@@ -130,22 +273,22 @@ func (a *app) trackList(p palette, tracks []music.Track, options songListOptions
 	if len(tracks) == 0 {
 		return core.Group{}
 	}
-	if options.compact || len(tracks) < minSongBrowseCount {
+	if options.compact {
 		rows := &songRows{tracks: tracks}
 		list := a.trackRows(p, func() *songRows { return rows }, options)
 		list.Viewport = core.ListViewportParent
 		return list
 	}
-	key := songListKey{route: a.route.GetUntracked(), section: options.section}
+	key := a.songKey(a.route.GetUntracked(), options)
 	return core.Dynamic(func(cx *core.Scope) core.Node {
-		b := a.newSongBrowser(cx, key, func() []music.Track { return tracks })
+		b := a.newSongBrowser(cx, key, func() []music.Track { return tracks }, options)
 		list := a.trackRows(p, b.rows.Get, options)
 		list.Ref = b.listRef
 		list.Empty = a.emptyNote(p, i18n.T("No songs found"), i18n.T("Try another search."))
 		list.Viewport = core.ListViewportParent
 		v := songIndexViewportKey.Use(cx)
 		b.registerIndex(cx, v, true)
-		return core.View{Children: []core.Node{b.controls(p, v, true), list}}
+		return core.View{Children: []core.Node{b.controls(p, v, true, options), list}}
 	})
 }
 
@@ -190,26 +333,76 @@ func (b songBrowser) jump(i int, sticky bool) {
 	}
 }
 
-func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool) core.Node {
+func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool, options songListOptions) core.Node {
 	ref := new(core.Ref)
-	setQuery := func(q string) {
-		if b.query.GetUntracked() == q {
-			return
-		}
-		b.query.Set(q)
+	resetList := func() {
 		if v != nil {
 			v.reset()
 		}
 		b.jump(0, sticky)
 	}
-	style := core.Style{Width: core.Pct(100), MaxWidth: core.Pt(360), Padding: core.Symmetric(6, 0)}
+	setQuery := func(q string) {
+		if b.query.GetUntracked() != q {
+			b.query.Set(q)
+			resetList()
+		}
+	}
+	modes := options.sortOptions()
+	items := make([]base.SelectItem, len(modes))
+	for i, sort := range modes {
+		items[i] = base.SelectItem{Value: string(sort), Title: options.sortLabel(sort)}
+	}
+	style := core.Style{Width: core.Pct(100), MaxWidth: core.Pt(500), Padding: core.Symmetric(6, 0),
+		Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}
 	if sticky {
 		style.Position, style.Top = core.Sticky, core.Pt(0)
 	}
 	return core.View{Ref: b.controlsRef, TestID: "song-list-controls", Style: style, PointerEvents: core.PointerEventsBoxNone, Children: []core.Node{
-		musicSearchField{p: p, testID: "song-list-search-box", clearID: "song-list-search-clear",
-			onClear: func() { setQuery(""); ref.Focus() },
-			input: core.Input{Ref: ref, TestID: "song-list-search", Label: i18n.T("Filter songs"), Placeholder: i18n.T("Name, pinyin or initials"),
-				Value: b.query.Get, OnChange: setQuery}},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+			musicSearchField{p: p, testID: "song-list-search-box", clearID: "song-list-search-clear",
+				onClear: func() { setQuery(""); ref.Focus() },
+				input: core.Input{Ref: ref, TestID: "song-list-search", Label: i18n.T("Filter songs"), Placeholder: i18n.T("Name, pinyin or initials"),
+					Value: b.query.Get, OnChange: setQuery}},
+		}},
+		base.Select{
+			Label: i18n.T("Sort"), TestID: "song-list-sort",
+			Items: func() []base.SelectItem { return items },
+			Value: func() *string { value := string(b.sort.Get()); return &value },
+			OnChange: func(value *string) {
+				if value == nil {
+					return
+				}
+				sort := songSort(*value)
+				if slices.Contains(modes, sort) && b.sort.GetUntracked() != sort {
+					b.saveSort(sort)
+					b.sort.Set(sort)
+					resetList()
+				}
+			},
+			RootStyle: core.Style{FlexShrink: 0},
+			Style: core.Style{Height: core.Pt(36), JustifyContent: core.JustifyCenter, BorderWidth: 1, BorderColor: p.hairline,
+				CornerRadius: 9, Background: p.sidebar, Hover: &core.Style{Background: p.press},
+				FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}},
+			Trigger: core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Padding: core.Symmetric(0, 9), Gap: 6}, Children: []core.Node{
+				core.Text{TestID: "song-list-sort-label", ContentFunc: func() string { return options.sortLabel(b.sort.Get()) },
+					Style: core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.text}},
+				icon(lucideChevronDown, 11, p.muted),
+			}},
+			PopupStyle: core.Style{MinWidth: core.Pt(150), Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
+				CornerRadius: 10, Padding: core.All(4)},
+			ItemStyle: core.Style{MinHeight: core.Pt(40), JustifyContent: core.JustifyCenter, Padding: core.Symmetric(4, 8),
+				CornerRadius: 6, Focus: &core.Style{Background: p.hover}, Color: p.text},
+			RenderItem: func(e base.SelectEntry) core.Node {
+				sort := modes[e.Index]
+				return core.View{TestID: "song-list-sort-" + string(sort), Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7}, Children: []core.Node{
+					core.View{Style: core.Style{Width: core.Pt(12)}, Children: []core.Node{
+						core.Show{When: func() bool { return b.sort.Get() == sort }, Then: func(*core.Scope) core.Node {
+							return icon(lucideCheck, 12, p.accent)
+						}},
+					}},
+					text(e.Title, 13, core.FontWeightNormal, p.text),
+				}}
+			},
+		},
 	}}
 }

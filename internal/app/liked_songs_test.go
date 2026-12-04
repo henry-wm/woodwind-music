@@ -154,6 +154,7 @@ func TestLikedCollectionPublishesAllSongsOnDesktopAndPhone(t *testing.T) {
 			a.post(func() { a.active = src; a.sources.items[src.Info().ID] = src; a.reload() })
 			ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && !a.likedBusy })
 			ui.Find("text:" + i18n.Songs(310))
+			ui.Find(`text:"Source Order"`)
 			controls := ui.Find("id:song-list-controls")
 			field := ui.Find("id:song-list-search-box")
 			input := ui.Find("id:song-list-search")
@@ -319,5 +320,20 @@ func TestLikedCoverPrefersAccountAvatarAndFallbacks(t *testing.T) {
 				t.Fatalf("fallback cover background = %v, want sidebar %v (not accent %v)", cover.Style.Background, pal.sidebar, pal.accent)
 			}
 		})
+	}
+}
+
+func TestLikedCollectionChecksOrderAcrossPages(t *testing.T) {
+	tracks := favoriteTracks(105)
+	for _, lastOrdered := range []bool{true, false} {
+		src := &libraryRadioSource{radioTestSource: &radioTestSource{}, likedPage: func(offset int) (*music.Page, error) {
+			page := favoritePage(tracks, offset)
+			page.NewestFirst = offset == 0 || lastOrdered
+			return page, nil
+		}}
+		got, newestFirst, err := loadLikedCollection(src)
+		if err != nil || len(got) != len(tracks) || newestFirst != lastOrdered {
+			t.Fatalf("loaded %d songs, newest first %v, %v", len(got), newestFirst, err)
+		}
 	}
 }

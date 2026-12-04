@@ -46,6 +46,8 @@ type Track struct {
 	Duration    int64    `json:"duration"` // milliseconds
 	TrackNumber int      `json:"trackNumber,omitempty"`
 	DiscNumber  int      `json:"discNumber,omitempty"`
+	// AddedAt is the time this track was added to the enclosing collection, in Unix milliseconds.
+	AddedAt int64 `json:"addedAt,omitempty"`
 	// URL is the track's page at its source, for sharing.
 	URL string `json:"url,omitempty"`
 	// Unavailable says the listener can't play it, for a source that knows.
@@ -80,6 +82,8 @@ type Playlist struct {
 	Saved       bool    `json:"saved,omitempty"` // saved from someone else
 	Fixed       bool    `json:"fixed,omitempty"` // the listener's, but kept by the source: liked songs, say
 	Tracks      []Track `json:"tracks,omitempty"`
+
+	DefaultRecentlyAdded bool `json:"defaultRecentlyAdded,omitempty"`
 }
 
 // ArtistPage is what an artist's page shows.
@@ -136,6 +140,8 @@ func (r *SearchResult) Len() int {
 type Page struct {
 	Tracks []Track `json:"tracks,omitempty"`
 	More   bool    `json:"more,omitempty"`
+	// NewestFirst means the source returns the most recently added tracks first across pages.
+	NewestFirst bool `json:"newestFirst,omitempty"`
 }
 
 // AlbumList is a page of albums.

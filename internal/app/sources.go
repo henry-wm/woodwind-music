@@ -159,8 +159,10 @@ func (a *app) activateSource(id string) {
 	a.set.save()
 	a.reloadGen++
 	a.home, a.homeErr, a.recent, a.mine, a.liked = nil, "", nil, nil, nil
+	a.likedNewestFirst = false
 	if cached, ok := a.sourceHomes[id]; ok {
 		a.home, a.recent, a.mine, a.liked = cached.home, cached.recent, cached.mine, cached.liked
+		a.likedNewestFirst = cached.likedNewestFirst
 	}
 	a.account = a.accountState(src).account
 	a.likedSet = map[string]bool{}

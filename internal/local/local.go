@@ -404,7 +404,7 @@ func (s *Source) Suggest(query string) ([]string, error) { return nil, music.Err
 
 // publicPlaylist is a playlist as it's answered, of the tracks still on disk.
 func publicPlaylist(p *playlist, cat *catalog) music.Playlist {
-	out := music.Playlist{ID: p.ID, Name: p.Name, Mine: true}
+	out := music.Playlist{ID: p.ID, Name: p.Name, Mine: true, DefaultRecentlyAdded: p.DefaultRecentlyAdded}
 	for _, id := range p.Tracks {
 		it, ok := cat.byID[id]
 		if !ok {
@@ -439,6 +439,9 @@ func (s *Source) Playlist(id string) (*music.Playlist, error) {
 	}
 	out := publicPlaylist(p, cat)
 	out.Tracks = cat.resolve(p.Tracks)
+	for i := range out.Tracks {
+		out.Tracks[i].AddedAt = p.AddedAt[out.Tracks[i].ID]
+	}
 	return &out, nil
 }
 
@@ -463,7 +466,7 @@ func (s *Source) Liked(offset int) (*music.Page, error) {
 	likes := slices.Clone(s.lib.Likes)
 	s.mu.RUnlock()
 	tracks, more := pageOf(s.cat.Load().resolve(likes), offset)
-	return &music.Page{Tracks: tracks, More: more}, nil
+	return &music.Page{Tracks: tracks, More: more, NewestFirst: true}, nil
 }
 
 func (s *Source) IsLiked(ids []string) (map[string]bool, error) {
@@ -584,13 +587,13 @@ func (s *Source) CreatePlaylist(name string) (*music.Playlist, error) {
 	}
 	id := hex.EncodeToString(b[:])
 	err := s.change(func() error {
-		s.lib.Playlists = append(s.lib.Playlists, playlist{ID: id, Name: name})
+		s.lib.Playlists = append(s.lib.Playlists, playlist{ID: id, Name: name, DefaultRecentlyAdded: true})
 		return nil
 	}, true)
 	if err != nil {
 		return nil, err
 	}
-	return &music.Playlist{ID: id, Name: name, Mine: true}, nil
+	return &music.Playlist{ID: id, Name: name, Mine: true, DefaultRecentlyAdded: true}, nil
 }
 
 func (s *Source) RenamePlaylist(id, name string) error {
@@ -613,8 +616,13 @@ func (s *Source) DeletePlaylist(id string) error {
 
 func (s *Source) AddToPlaylist(id string, trackIDs []string) error {
 	return s.changePlaylist(id, func(p *playlist) error {
+		addedAt := time.Now().UnixMilli()
 		for _, t := range trackIDs {
 			if !slices.Contains(p.Tracks, t) {
+				if p.AddedAt == nil {
+					p.AddedAt = make(map[string]int64)
+				}
+				p.AddedAt[t] = addedAt
 				p.Tracks = append(p.Tracks, t)
 			}
 		}
@@ -625,6 +633,9 @@ func (s *Source) AddToPlaylist(id string, trackIDs []string) error {
 func (s *Source) RemoveFromPlaylist(id string, trackIDs []string) error {
 	return s.changePlaylist(id, func(p *playlist) error {
 		p.Tracks = slices.DeleteFunc(p.Tracks, func(t string) bool { return slices.Contains(trackIDs, t) })
+		for _, t := range trackIDs {
+			delete(p.AddedAt, t)
+		}
 		return nil
 	})
 }
@@ -871,9 +882,11 @@ type library struct {
 }
 
 type playlist struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Tracks []string `json:"tracks,omitempty"`
+	ID                   string           `json:"id"`
+	Name                 string           `json:"name"`
+	Tracks               []string         `json:"tracks,omitempty"`
+	AddedAt              map[string]int64 `json:"addedAt,omitempty"`
+	DefaultRecentlyAdded bool             `json:"defaultRecentlyAdded,omitempty"`
 }
 
 func (l *library) playlist(id string) *playlist {

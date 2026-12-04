@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -99,13 +100,19 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 				return a.playlistPage(cx, a.palette(cx), "test")
 			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: platform}))
 
+			ui.Find("text:夜曲")
+			ui.Find(`text:"Manual Order"`)
+			ui.Scroll(scrollSel, 220)
+			if ui.Exists("id:song-index") {
+				t.Fatal("manual order showed the letter index")
+			}
+			ui.Press("id:song-list-sort")
+			ui.Press("id:song-list-sort-pinyin")
 			ui.Find(`text:"A Song 00"`)
-			if ui.Exists("text:夜曲") {
-				t.Fatal("playlist used its original order instead of default pinyin order")
+			if ui.Exists("id:song-index") {
+				t.Fatal("the index appeared before scrolling in pinyin mode")
 			}
-			if ui.Exists("id:song-index") || ui.Exists("id:song-list-pinyin") {
-				t.Fatal("the index or its former toggle was visible before scrolling")
-			}
+			ui.Advance(150 * time.Millisecond)
 			ui.Scroll(scrollSel, 220)
 			first := reviewBounds(ui.Find("id:song-index-A"))
 			next := reviewBounds(ui.Find("id:song-index-Q"))
@@ -141,6 +148,12 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 					t.Fatalf("filtered row copied %q", ui.Clipboard)
 				}
 			}
+			ui.Press("id:song-list-sort")
+			ui.Press("id:song-list-sort-manual")
+			ui.Find("text:晴天")
+			if ui.Exists(`text:"A Song 00"`) || ui.Exists("id:song-index") {
+				t.Fatal("switching to manual order lost the filter or retained the index")
+			}
 			if tracks[0].ID != "night" || tracks[2].ID != "sunny" {
 				t.Fatal("changing the view reordered the stored playlist")
 			}
@@ -148,7 +161,7 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 	}
 }
 
-func TestShortAndFeaturedSongListsOmitBrowseControls(t *testing.T) {
+func TestShortSongListsOfferSortingAndFeaturedListsOmitControls(t *testing.T) {
 	for _, layout := range []struct {
 		os    core.OS
 		width core.Points
@@ -172,26 +185,121 @@ func TestShortAndFeaturedSongListsOmitBrowseControls(t *testing.T) {
 					}
 				})
 			}, nsgotest.Size(layout.width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: layout.os}))
-			check := func() {
+			checkFeatured := func() {
 				ui.Find(fmt.Sprintf("label:%q", tracks[0].Name))
-				if ui.Exists("id:song-list-search") || ui.Exists("id:song-list-pinyin") || ui.Exists("id:song-index") {
-					t.Fatal("short or featured list showed song browsing controls")
+				if ui.Exists("id:song-list-search") || ui.Exists("id:song-list-sort") || ui.Exists("id:song-index") {
+					t.Fatal("featured list showed song browsing controls")
 				}
 			}
 			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy })
-			check()
+			checkFeatured()
 			a.post(func() {
 				a.playlists["short"] = &playlistData{playlist: &music.Playlist{ID: "short", Name: "Short playlist", Tracks: tracks[:minSongBrowseCount-1]}}
 				a.route.Set(route{page: pagePlaylist, id: "short"})
 			})
 			ui.Settle()
-			check()
+			ui.Find("id:song-list-sort")
+			ui.Press("id:song-list-sort")
+			ui.Press("id:song-list-sort-pinyin")
+			scroll := "id:song-page-scroll"
+			if layout.os == core.OSAndroid {
+				scroll = "id:phone-page-scroll"
+			}
+			ui.Advance(150 * time.Millisecond)
+			ui.Scroll(scroll, 220)
+			if ui.Exists("id:song-index") {
+				t.Fatal("short pinyin list showed the letter index")
+			}
 			a.post(func() {
 				a.home = &music.Browse{Sections: []music.Section{{Title: "Daily", MorePage: "daily", Tracks: tracks}}}
 				a.route.Set(r)
 			})
 			ui.Settle()
-			check()
+			checkFeatured()
 		})
+	}
+}
+
+func TestLikedSongSortAndPlaybackAcrossLayouts(t *testing.T) {
+	for _, platform := range []core.OS{core.OSMacOS, core.OSAndroid} {
+		t.Run(string(platform), func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+			tracks := append([]music.Track{{ID: "night", Name: "夜曲"}}, favoriteTracks(30)...)
+			r := route{page: pageLiked}
+			var a *app
+			width, scroll := core.Points(1180), "id:song-page-scroll"
+			if platform == core.OSAndroid {
+				width, scroll = 390, "id:phone-page-scroll"
+			}
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				a.route.Set(r)
+				return core.Dynamic(func(cx *core.Scope) core.Node {
+					a.rev.Get()
+					return a.likedPage(cx, a.palette(cx))
+				})
+			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: platform}))
+			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy })
+			ui.Post(func() { a.liked = tracks; a.bump() })
+			ui.Settle()
+			ui.Find(`text:"Recently Added"`)
+			ui.Find("text:夜曲")
+			ui.Scroll(scroll, 220)
+			if ui.Exists("id:song-index") {
+				t.Fatal("recently added sort showed the letter index")
+			}
+			ui.Press("id:song-list-sort")
+			ui.Press("id:song-list-sort-pinyin")
+			ui.Find(`text:"Favorite 001"`)
+			ui.Advance(150 * time.Millisecond)
+			ui.Scroll(scroll, 220)
+			ui.Press("id:song-index-Y")
+			ui.Find("text:夜曲")
+			ui.ScrollTo(scroll, core.Point{})
+			ui.Press("label:Play")
+			queue := a.pl.Queue()
+			if len(queue) != len(tracks) || queue[0].ID != tracks[1].ID || queue[len(queue)-1].ID != tracks[0].ID {
+				t.Fatalf("page play used wrong song order: %v", queue)
+			}
+			key := a.songKey(r, songListOptions{})
+			fromDisk := &app{set: loadSettings(a.dir)}
+			opts := songListOptions{defaultSort: songSortAdded}
+			if got := fromDisk.chosenSongSort(key.preferenceKey(), opts); got != songSortPinyin {
+				t.Fatalf("saved sort is %q", got)
+			}
+			key.src = "other-source"
+			if got := fromDisk.chosenSongSort(key.preferenceKey(), opts); got != songSortAdded {
+				t.Fatalf("sort preference leaked across sources: %q", got)
+			}
+			ui.Scroll(scroll, 220)
+			ui.Find("id:song-index")
+			ui.Press("id:song-list-sort")
+			ui.Press("id:song-list-sort-added")
+			ui.Find("text:夜曲")
+			if ui.Exists("id:song-index") || !slices.EqualFunc(a.pl.Queue(), queue, func(a, b music.Track) bool { return a.ID == b.ID }) {
+				t.Fatal("switching to recent songs kept the index visible or changed the playing queue")
+			}
+		})
+	}
+}
+
+func TestSongListAdditionTimesKeepLegacyOrderAndOriginalIndices(t *testing.T) {
+	data := songListData{tracks: []music.Track{
+		{ID: "original-first", Name: "B"},
+		{ID: "known-first", Name: "C", AddedAt: 1},
+		{ID: "original-last", Name: "A"},
+		{ID: "known-newest", Name: "D", AddedAt: 2},
+	}}
+	added := data.project("", songSortAdded, false)
+	if !slices.Equal(added.original, []int{3, 1, 0, 2}) || len(added.jumps) != 0 {
+		t.Fatalf("recently added projection lost stable order or original indices: %+v", added)
+	}
+	manual := data.project("", songSortManual, false)
+	if manual.originalIndex(3) != 3 || manual.tracks[0].ID != "original-first" {
+		t.Fatalf("manual order changed after a sorted projection: %+v", manual)
+	}
+	preordered := data.project("", songSortAdded, true)
+	if preordered.tracks[0].ID != "original-first" {
+		t.Fatal("a source that explicitly provides newest-first order was reordered")
 	}
 }

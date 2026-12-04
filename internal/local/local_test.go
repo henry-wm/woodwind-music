@@ -787,7 +787,7 @@ func TestSearchPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(liked.Tracks) != pageSize || !liked.More || liked.Tracks[0].Name != "Song 204" {
+	if len(liked.Tracks) != pageSize || !liked.More || !liked.NewestFirst || liked.Tracks[0].Name != "Song 204" {
 		t.Errorf("liked: %d, more %v, first %q", len(liked.Tracks), liked.More, liked.Tracks[0].Name)
 	}
 	if liked, _ := s.Liked(pageSize); len(liked.Tracks) != 5 || liked.More || liked.Tracks[4].Name != "Song 000" {
@@ -807,11 +807,15 @@ func TestLibraryPersists(t *testing.T) {
 	a, b, c := songNamed(t, s, "A").ID, songNamed(t, s, "B").ID, songNamed(t, s, "C").ID
 
 	list, err := s.CreatePlaylist("First")
-	if err != nil || !list.Mine || len(list.ID) != 16 {
+	if err != nil || !list.Mine || !list.DefaultRecentlyAdded || len(list.ID) != 16 {
 		t.Fatalf("created %+v, %v", list, err)
 	}
 	other, _ := s.CreatePlaylist("Other")
 	if err := s.AddToPlaylist(list.ID, []string{a, b, c, a}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := s.Playlist(list.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AddToPlaylist(list.ID, []string{b}); err != nil {
@@ -858,8 +862,17 @@ func TestLibraryPersists(t *testing.T) {
 	if got := ids(p.Tracks); !slices.Equal(got, []string{a, c, b}) {
 		t.Errorf("order: %q, want %q", got, []string{a, c, b})
 	}
+	if !p.DefaultRecentlyAdded || p.Tracks[0].AddedAt <= 0 ||
+		p.Tracks[0].AddedAt != created.Tracks[0].AddedAt ||
+		p.Tracks[1].AddedAt != created.Tracks[2].AddedAt ||
+		p.Tracks[2].AddedAt != created.Tracks[1].AddedAt {
+		t.Fatalf("playlist addition times did not survive moves and reload: %+v", p)
+	}
 	if err := again.RemoveFromPlaylist(list.ID, []string{c}); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := again.lib.playlist(list.ID).AddedAt[c]; ok {
+		t.Fatal("removed playlist membership kept its addition time")
 	}
 	if p, _ := New(data).Playlist(list.ID); !slices.Equal(ids(p.Tracks), []string{a, b}) {
 		t.Errorf("after removing: %q", ids(p.Tracks))

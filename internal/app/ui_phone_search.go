@@ -110,12 +110,13 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 		if r.kind != music.SearchTracks {
 			return list
 		}
-		b := a.newSongBrowser(cx, songListKey{route: r}, func() []music.Track { d.revision.Get(); return d.res.Tracks })
+		options := songListOptions{covers: true, originalLabel: i18n.T("Search Order")}
+		b := a.newSongBrowser(cx, a.songKey(r, options), func() []music.Track { d.revision.Get(); return d.res.Tracks }, options)
 		songs := a.trackRows(p, b.rows.Get, songListOptions{covers: true})
 		list.Ref, list.Count, list.Key, list.Row = b.listRef, songs.Count, songs.Key, songs.Row
 		loadMore := list.OnLoadMore
 		list.OnLoadMore = func() {
-			if len(d.res.Tracks) < minSongBrowseCount || b.query.GetUntracked() == "" {
+			if b.query.GetUntracked() == "" {
 				loadMore()
 			}
 		}
@@ -128,8 +129,8 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 					a.searchHeader(p, r),
 					core.Show{When: func() bool {
 						d.revision.Get()
-						return len(d.res.Tracks) >= minSongBrowseCount
-					}, Then: func(*core.Scope) core.Node { return b.controls(p, v, false) }},
+						return len(d.res.Tracks) > 0
+					}, Then: func(*core.Scope) core.Node { return b.controls(p, v, false, options) }},
 				}},
 				list,
 			}}

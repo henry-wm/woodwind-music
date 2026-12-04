@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -189,6 +190,8 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 	}
 	tracks := sec.Tracks
 	compact := sec.MorePage == "daily" || r.id == "daily" || r.id == "discover"
+	options := songListOptions{covers: true, album: !a.phoneLayout(cx), compact: compact}
+	visible := a.visibleSongTracks(tracks, options)
 	title := sec.PageTitle
 	if title == "" {
 		title = sec.Title
@@ -198,7 +201,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 		if len(tracks) > 0 {
 			pic = a.cover(p, tracks[0].Album.ImageURL, a.headingSize(212, 112), 14)
 		}
-		return a.songPageScroll(p, a.hero(p, pic, i18n.T("Songs"), title, i18n.Songs(len(tracks)), tracks), a.trackList(p, tracks, songListOptions{covers: true, compact: compact}))
+		return a.songPageScroll(p, a.hero(p, pic, i18n.T("Songs"), title, i18n.Songs(len(tracks)), visible), a.trackList(p, tracks, options))
 	}
 	now := a.localTime()
 	about := i18n.Songs(len(tracks))
@@ -215,10 +218,10 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 					LetterSpacing: -0.6, LineHeightMultiple: 1.2, Color: p.text}},
 				core.Text{Content: about, MaxLines: 2, Style: core.Style{FontSize: 13, Color: p.muted}},
 				core.View{Style: core.Style{Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 8}}, Children: []core.Node{
-					a.playButtons(p, tracks)}},
+					a.playButtons(p, visible)}},
 			}},
 		}}
-	return a.songPageScroll(p, header, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: compact}))
+	return a.songPageScroll(p, header, a.trackList(p, tracks, options))
 }
 
 // browseSection is one heading of a source's page, and what it lists.
@@ -566,12 +569,13 @@ func (a *app) trackMenu(tr music.Track, playlist string, index int) []core.Node 
 	}
 	if playlist != "" && a.canEditPlaylistTracks(playlist) {
 		id, at := tr.ID, index
-		if at > 0 && a.can("movePlaylistTrack") {
+		canMove := a.canMovePlaylistSongs(playlist)
+		if at > 0 && canMove {
 			items = append(items, ui.MenuItem{Text: i18n.T("Move Up"), Icon: lucide.ArrowUp, OnSelect: func() {
 				a.movePlaylistTrack(playlist, at, at-1)
 			}})
 		}
-		if d := a.playlists[playlist]; a.can("movePlaylistTrack") && d != nil && d.playlist != nil && at+1 < len(d.playlist.Tracks) {
+		if d := a.playlists[playlist]; at >= 0 && canMove && d != nil && d.playlist != nil && at+1 < len(d.playlist.Tracks) {
 			items = append(items, ui.MenuItem{Text: i18n.T("Move Down"), Icon: lucide.ArrowDown, OnSelect: func() {
 				a.movePlaylistTrack(playlist, at, at+1)
 			}})
@@ -585,33 +589,41 @@ func (a *app) trackMenu(tr music.Track, playlist string, index int) []core.Node 
 }
 
 // playButtons are the Play and Shuffle buttons of a page.
-func (a *app) playButtons(p palette, tracks []music.Track) core.Node {
-	if a.phoneLayout(a.cx) {
-		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-			base.Button{Label: i18n.T("Play"), Disabled: func() bool { return len(tracks) == 0 }, OnPress: func(core.PressEvent) { a.playTracks(tracks, 0) }, Style: core.Style{FlexGrow: 1, Height: core.Pt(48), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8, CornerRadius: 24, Background: p.accent, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{icon(lucidePlay, 18, p.onAccent), text(i18n.T("Play"), 14, core.FontWeightSemibold, p.onAccent)}},
-			base.Button{Label: i18n.T("Shuffle"), Disabled: func() bool { return len(tracks) == 0 }, OnPress: func(core.PressEvent) { a.pl.PlayShuffled(tracks); a.heartbeat() }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, CornerRadius: 24, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideShuffle, 20, p.text)}},
-		}}
-	}
-	return core.View{Style: core.Style{Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 10}}, Children: []core.Node{
-		a.pillButton(p, lucidePlay, i18n.T("Play"), p.accent, p.onAccent, func() {
+func (a *app) playButtons(p palette, tracks func() []music.Track) core.Node {
+	play := func() {
+		if songs := tracks(); len(songs) > 0 {
 			if a.pl.Shuffle() {
 				a.setPlaybackMode(player.ModeListLoop)
 			}
-			a.pl.PlayQueue(tracks, firstPlayable(tracks))
+			a.playTracks(songs, firstPlayable(songs))
+		}
+	}
+	shuffle := func() {
+		if songs := tracks(); len(songs) > 0 {
+			a.pl.PlayShuffled(songs)
 			a.heartbeat()
-		}),
-		a.pillButton(p, lucideShuffle, i18n.T("Shuffle"), p.hover, p.text, func() { a.pl.PlayShuffled(tracks); a.heartbeat() }),
+		}
+	}
+	if a.phoneLayout(a.cx) {
+		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
+			base.Button{Label: i18n.T("Play"), Disabled: func() bool { return len(tracks()) == 0 }, OnPress: func(core.PressEvent) { play() }, Style: core.Style{FlexGrow: 1, Height: core.Pt(48), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8, CornerRadius: 24, Background: p.accent, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{icon(lucidePlay, 18, p.onAccent), text(i18n.T("Play"), 14, core.FontWeightSemibold, p.onAccent)}},
+			base.Button{Label: i18n.T("Shuffle"), Disabled: func() bool { return len(tracks()) == 0 }, OnPress: func(core.PressEvent) { shuffle() }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, CornerRadius: 24, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideShuffle, 20, p.text)}},
+		}}
+	}
+	return core.View{Style: core.Style{Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 10}}, Children: []core.Node{
+		a.pillButton(p, lucidePlay, i18n.T("Play"), p.accent, p.onAccent, play),
+		a.pillButton(p, lucideShuffle, i18n.T("Shuffle"), p.hover, p.text, shuffle),
 	}}
 }
 
 // hero is a page's header: a large cover beside the title, what it is,
 // and the buttons to play it.
-func (a *app) hero(p palette, pic core.Node, kind, title, sub string, tracks []music.Track) core.Node {
+func (a *app) hero(p palette, pic core.Node, kind, title, sub string, tracks func() []music.Track) core.Node {
 	return a.heroNode(p, pic, kind, title, text(sub, 13, core.FontWeightNormal, p.muted), tracks)
 }
 
 // heroNode is hero with a line of the app's own under the title.
-func (a *app) heroNode(p palette, pic core.Node, kind, title string, sub core.Node, tracks []music.Track) core.Node {
+func (a *app) heroNode(p palette, pic core.Node, kind, title string, sub core.Node, tracks func() []music.Track) core.Node {
 	if a.phoneLayout(a.cx) {
 		return core.View{TestID: "phone-detail-header", Style: core.Style{Gap: 16, Margin: core.Edges{Top: 8, Bottom: 18}}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
@@ -619,7 +631,7 @@ func (a *app) heroNode(p palette, pic core.Node, kind, title string, sub core.No
 				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
 					text(kind, 11, core.FontWeightMedium, p.muted), core.Text{Content: title, MaxLines: 3, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.2, Color: p.text}}, sub,
 				}},
-			}}, core.Show{When: func() bool { return len(tracks) > 0 }, Then: func(*core.Scope) core.Node { return a.playButtons(p, tracks) }},
+			}}, core.Show{When: func() bool { return len(tracks()) > 0 }, Then: func(*core.Scope) core.Node { return a.playButtons(p, tracks) }},
 		}}
 	}
 
@@ -631,7 +643,7 @@ func (a *app) heroNode(p palette, pic core.Node, kind, title string, sub core.No
 			text(kind, 12, core.FontWeightSemibold, p.accent),
 			core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: 30, FontWeight: core.FontWeightBold, LetterSpacing: -0.6, Color: p.text}},
 			sub,
-			core.Show{When: func() bool { return len(tracks) > 0 }, Then: func(*core.Scope) core.Node { return a.playButtons(p, tracks) }},
+			core.Show{When: func() bool { return len(tracks()) > 0 }, Then: func(*core.Scope) core.Node { return a.playButtons(p, tracks) }},
 		}},
 	}}
 }
@@ -680,16 +692,20 @@ func (a *app) likedPage(cx *core.Scope, p palette) core.Node {
 	pic := a.likedCover(p, tracks)
 	if len(tracks) == 0 {
 		return a.pageScroll(p,
-			a.hero(p, pic, i18n.T("Playlist"), title, i18n.Songs(0), nil),
+			a.hero(p, pic, i18n.T("Playlist"), title, i18n.Songs(0), func() []music.Track { return nil }),
 			core.View{Style: core.Style{Direction: core.Column, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(48, 0)}, Children: []core.Node{
 				icon(lucideHeart, 32, p.faint),
 				text(i18n.T("Songs you like will show here"), a.headingSize(20, 18), a.headingWeight(), p.text),
 				text(i18n.T("Touch the heart of a song to keep it."), 13, core.FontWeightNormal, p.muted),
 			}})
 	}
+	options := songListOptions{covers: true, newestFirst: a.source() == a.local || a.likedNewestFirst}
+	if options.newestFirst || slices.ContainsFunc(tracks, func(track music.Track) bool { return track.AddedAt > 0 }) {
+		options.defaultSort = songSortAdded
+	}
 	return a.songPageScroll(p,
-		a.hero(p, pic, i18n.T("Playlist"), title, i18n.Songs(len(tracks)), tracks),
-		a.trackList(p, tracks, songListOptions{covers: true}),
+		a.hero(p, pic, i18n.T("Playlist"), title, i18n.Songs(len(tracks)), a.visibleSongTracks(tracks, options)),
+		a.trackList(p, tracks, options),
 	)
 }
 
@@ -707,13 +723,14 @@ func (a *app) playlistPage(cx *core.Scope, p palette, id string) core.Node {
 	pl := d.playlist
 	if len(pl.Tracks) == 0 {
 		return a.playlistScroll(p, core.Group{
-			a.playlistHero(p, pl),
+			a.playlistHero(p, pl, func() []music.Track { return nil }),
 			a.emptyNote(p, i18n.T("This playlist is empty"), i18n.T("Add songs to it from their menus.")),
 		})
 	}
+	options := a.playlistSongs(pl)
 	return a.playlistScroll(p, core.Group{
-		a.playlistHero(p, pl),
-		a.trackList(p, pl.Tracks, songListOptions{covers: true, album: true, playlist: pl.ID}),
+		a.playlistHero(p, pl, a.visibleSongTracks(pl.Tracks, options)),
+		a.trackList(p, pl.Tracks, options),
 	})
 }
 
@@ -752,7 +769,8 @@ func (a *app) albumPage(cx *core.Scope, p palette, id string) core.Node {
 	}
 	spans = append(spans, core.Span{Content: strings.Join(meta, " · ")})
 	sub := core.Text{Spans: spans, Style: core.Style{FontSize: 13, Color: p.muted}}
-	nodes := []core.Node{a.heroNode(p, a.cover(p, al.ImageURL, a.headingSize(212, 112), 14), i18n.T("Album"), al.Name, sub, tracks)}
+	options := songListOptions{originalLabel: i18n.T("Album Order")}
+	nodes := []core.Node{a.heroNode(p, a.cover(p, al.ImageURL, a.headingSize(212, 112), 14), i18n.T("Album"), al.Name, sub, a.visibleSongTracks(tracks, options))}
 	if a.disk != nil && a.source() != a.local && len(tracks) > 0 {
 		nodes = append(nodes, a.settingsAction(p, i18n.T("Keep Offline"), "album-keep-offline", false, func() { a.pinTracks(tracks, "") }))
 	}
@@ -765,7 +783,7 @@ func (a *app) albumPage(cx *core.Scope, p palette, id string) core.Node {
 		}
 		nodes = append(nodes, a.settingsAction(p, label, "album-save", false, func() { a.sourceAction(src, func() error { return src.SaveAlbum(id, on) }, nil) }))
 	}
-	nodes = append(nodes, a.trackList(p, tracks, songListOptions{}))
+	nodes = append(nodes, a.trackList(p, tracks, options))
 	return a.songPageScroll(p, nodes...)
 }
 
@@ -811,6 +829,8 @@ func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
 		meta = append(meta, i18n.Tf("%d albums", n))
 	}
 
+	options := songListOptions{covers: true, album: true}
+	visible := a.visibleSongTracks(page.Tracks, options)
 	header := core.View{Style: core.Style{Direction: core.Row, Gap: 28, AlignItems: core.AlignEnd, Padding: core.Symmetric(0, 12),
 		Margin: core.Edges{Bottom: 8}}, Children: []core.Node{
 		core.View{Style: core.Style{Width: core.Pt(212), Height: core.Pt(212), CornerRadius: 106,
@@ -822,12 +842,12 @@ func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
 				LetterSpacing: -0.6, LineHeightMultiple: 1.2, Color: p.text}},
 			text(strings.Join(meta, " · "), 13, core.FontWeightNormal, p.muted),
 			core.Show{When: func() bool { return len(page.Tracks) > 0 }, Then: func(*core.Scope) core.Node {
-				return a.playButtons(p, page.Tracks)
+				return a.playButtons(p, visible)
 			}},
 		}},
 	}}
 	if a.phoneLayout(cx) {
-		header = a.heroNode(p, a.coverRound(p, page.Artist.ImageURL, 112), i18n.T("Artist"), page.Artist.Name, text(strings.Join(meta, " · "), 13, core.FontWeightNormal, p.muted), page.Tracks).(core.View)
+		header = a.heroNode(p, a.coverRound(p, page.Artist.ImageURL, 112), i18n.T("Artist"), page.Artist.Name, text(strings.Join(meta, " · "), 13, core.FontWeightNormal, p.muted), visible).(core.View)
 	}
 
 	tabs := core.View{Style: core.Style{Direction: core.Row, Gap: 2, Padding: core.All(2), Background: p.hover,
@@ -882,7 +902,7 @@ func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
 			body = append(body, a.emptyNote(p, i18n.T("No albums"), ""))
 		}
 	} else {
-		body = append(body, a.trackList(p, page.Tracks, songListOptions{covers: true, album: true}))
+		body = append(body, a.trackList(p, page.Tracks, options))
 		return a.songPageScroll(p, body...)
 	}
 	return a.pageScroll(p, body...)
@@ -961,7 +981,7 @@ func (a *app) searchPage(cx *core.Scope, p palette, r route) core.Node {
 		if len(d.res.Tracks) == 0 {
 			body = append(body, a.emptyNote(p, i18n.T("No songs found"), i18n.T("Try another search.")))
 		} else {
-			body = append(body, a.trackList(p, d.res.Tracks, songListOptions{covers: true, album: true}))
+			body = append(body, a.trackList(p, d.res.Tracks, songListOptions{covers: true, album: true, originalLabel: i18n.T("Search Order")}))
 		}
 	case music.SearchAlbums:
 		if len(d.res.Albums) == 0 {
