@@ -77,11 +77,11 @@ func (o playbackOption) accessibilityLabel() string {
 func (o playbackOption) row(p palette, font, iconSize core.Points) []core.Node {
 	children := []core.Node{
 		icon(o.icon, iconSize, p.muted),
-		core.Text{Content: o.label, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: font, Color: p.text}},
+		core.Text{Content: o.label, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: font, Color: p.text}},
 	}
 	if o.value != nil {
 		children = append(children, core.Text{TestID: "playback-option-" + o.id + "-value", ContentFunc: o.value,
-			Style: core.Style{FontSize: font - 1, Color: p.muted, FlexShrink: 0}})
+			Style: core.Style{FontSize: font - 1, Color: p.muted, FlexShrink: core.NoShrink}})
 	}
 	return children
 }
@@ -124,7 +124,7 @@ func (a *app) desktopPlaybackOptions(cx *core.Scope, id string, size core.Points
 
 func (a *app) phonePlaybackOptions(cx *core.Scope, p palette) core.Node {
 	children := []core.Node{core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
-		core.Text{Content: i18n.T("Playback Options"), Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+		core.Text{Content: i18n.T("Playback Options"), Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 			FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: p.text}},
 		a.phoneIcon(p, "phone-sheet-close", i18n.T("Close"), lucideX, p.muted, func() { a.phoneSheet.Set("") }),
 	}}}
@@ -137,7 +137,7 @@ func (a *app) phonePlaybackOptions(cx *core.Scope, p palette) core.Node {
 				o.action()
 			}, Children: o.row(p, phoneFontBody, 22),
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(52),
-				FlexShrink: 0, CornerRadius: 10, Active: &core.Style{Background: p.hover}, Disabled: &core.Style{Opacity: core.Alpha(.5)}}})
+				FlexShrink: core.NoShrink, CornerRadius: 10, Active: &core.Style{Background: p.hover}, Disabled: &core.Style{Opacity: core.Alpha(.5)}}})
 	}
 	return core.Scroll{TestID: "phone-playback-options", Style: core.Style{MinHeight: core.Pt(0)}, StyleFunc: func() core.Style {
 		safe := cx.Env().SafeArea()
@@ -208,7 +208,7 @@ func (a *app) playbackEqualizer(p palette, phone bool) core.Node {
 		var rows []core.Node
 		for _, row := range a.equalizerRows(phone, core.Pt(200), "playback") {
 			row.sub = ""
-			rows = append(rows, core.View{Style: core.Style{MinHeight: core.Pt(36), FlexShrink: 0,
+			rows = append(rows, core.View{Style: core.Style{MinHeight: core.Pt(36), FlexShrink: core.NoShrink,
 				Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{row.info(p), row.control(p)}})
 		}
 		return core.View{Children: rows}

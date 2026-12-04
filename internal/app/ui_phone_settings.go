@@ -17,7 +17,7 @@ func (a *app) phoneSettings(cx *core.Scope, p palette, cats []settingsCatDef) co
 		if a.settingsPage == "" {
 			rowChildren := []core.Node{
 				icon(cat.icon, 21, p.muted),
-				core.Text{Content: cat.label, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: phoneFontSong, Color: p.text}},
+				core.Text{Content: cat.label, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontSong, Color: p.text}},
 			}
 			if cat.badge != "" {
 				rowChildren = append(rowChildren, settingsBadge(p, "phone-settings-badge-"+cat.id, cat.badge))
@@ -43,13 +43,13 @@ func (a *app) phoneSettings(cx *core.Scope, p palette, cats []settingsCatDef) co
 	key := "settings:" + a.settingsPage
 	headerChildren := []core.Node{
 		a.phoneIcon(p, "settings-back", i18n.T("Back"), lucideChevronLeft, p.text, a.backSettings),
-		core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: p.text, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}},
+		core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: p.text, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}},
 	}
 	if headerAction != nil {
 		headerChildren = append(headerChildren, headerAction)
 	}
 	return core.View{TestID: "phone-settings", Style: core.Style{Width: core.Pct(100), Height: core.Pct(100), Direction: core.Column, Background: p.bg, PaddingEnv: core.EnvAll(core.EnvSafeArea)}, Children: []core.Node{
-		core.View{Style: core.Style{MinHeight: core.Pt(56), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(0, 12)}, Children: headerChildren},
+		core.View{Style: core.Style{MinHeight: core.Pt(56), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Symmetric(0, 12)}, Children: headerChildren},
 		core.Scroll{TestID: "settings-content", ContentOffset: core.Point{Y: a.scroll[key]}, ScrollEventThrottle: 80 * time.Millisecond,
 			OnScroll: func(e core.ScrollEvent) { a.scroll[key] = e.Offset.Y }, OnScrollEnd: func(e core.ScrollEvent) { a.scroll[key] = e.Offset.Y },
 			Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0)}, Children: []core.Node{

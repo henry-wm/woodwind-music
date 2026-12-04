@@ -25,7 +25,6 @@ final class PlaybackRuntime {
         if (view == null) {
             context = new MutableContextWrapper(host);
             view = new NsgoView(context) {
-                @Override protected boolean keepsVideosPlayingInBackground() { return true; }
                 @Override protected boolean managesAudioOutputFocus() { return false; }
                 @Override protected void onAudioOutputRouteChanged(AudioDeviceInfo route) {
                     String address = route.getAddress();
@@ -33,6 +32,7 @@ final class PlaybackRuntime {
                     send("playback.audioRoute", route.getType() + ":" + (address.isEmpty() ? name : address));
                 }
             };
+            view.setBackgroundVideoPlaybackEnabled(true);
             view.setParams(Map.of("music.android", true, "music.saf", true, "music.timeZone", TimeZone.getDefault().getID()));
             view.handle("playback.update", (data, reply) -> {
                 if (data instanceof Map) update((Map<String, Object>) data);

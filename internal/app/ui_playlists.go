@@ -40,8 +40,8 @@ type playlistsScreen struct {
 
 func (s playlistsScreen) Render(cx *core.Scope) core.Node {
 	a, p := s.a, s.p
-	return core.View{TestID: "playlists-page", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-		core.View{Style: core.Style{FlexShrink: 0, Direction: core.Column, Gap: 12,
+	return core.View{TestID: "playlists-page", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		core.View{Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Column, Gap: 12,
 			Padding: core.Edges{Top: 14, Right: pagePad + 4, Bottom: 12, Left: pagePad + 4},
 			Borders: core.Edges{Bottom: 1}, BorderColor: p.hairline}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -199,7 +199,7 @@ func (a *app) playlistsFilterBar(p palette) core.Node {
 		children = append(children, base.Button{
 			TestID: "new-playlist", Label: i18n.T("New Playlist"),
 			OnPress: func(core.PressEvent) { a.newPlaylist() },
-			Style: core.Style{Height: core.Pt(32), FlexShrink: 0, Padding: core.Symmetric(0, 14), Gap: 6,
+			Style: core.Style{Height: core.Pt(32), FlexShrink: core.NoShrink, Padding: core.Symmetric(0, 14), Gap: 6,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				CornerRadius: 999, Background: p.accent, Color: p.onAccent,
 				Hover: &core.Style{Background: blend(p.accent, core.RGB(0xffffff), 0.12)}},
@@ -249,7 +249,7 @@ func (a *app) playlistsSortSelect(p palette, options []ui.Option[string]) core.N
 				}
 			}
 		},
-		RootStyle: core.Style{FlexShrink: 0},
+		RootStyle: core.Style{FlexShrink: core.NoShrink},
 		Style: core.Style{Height: core.Pt(32), JustifyContent: core.JustifyCenter, BorderWidth: 1, BorderColor: border, CornerRadius: 8,
 			Background: bg, Hover: &core.Style{Background: p.press},
 			FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}},
@@ -309,7 +309,7 @@ func (a *app) playlistsBody(cx *core.Scope, p palette) core.Node {
 	if a.playlistsErr != "" {
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween,
 			Gap: 12, Padding: core.Symmetric(10, 14), Margin: core.Edges{Bottom: 14}, CornerRadius: 10, Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline}, Children: []core.Node{
-			core.Text{Content: a.playlistsErr, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}},
+			core.Text{Content: a.playlistsErr, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}},
 			a.storedPillButton(p, "playlists-retry", lucideRefreshCw, i18n.T("Retry"), false, false, false, a.reload),
 		}})
 	}
@@ -369,7 +369,7 @@ func (a *app) playlistOverviewCard(p palette, pl music.Playlist) core.Node {
 
 	titleBtn := base.Button{Label: pl.Name,
 		OnPress: func(core.PressEvent) { a.open(route{page: pagePlaylist, id: id}) },
-		Style:   core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 2},
+		Style:   core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 2},
 		Children: []core.Node{
 			core.Text{Content: pl.Name, MaxLines: 2, Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, LineHeightMultiple: 1.3, Color: p.text}},
 			core.Text{Content: a.playlistMetaLine(pl), MaxLines: 1, Style: core.Style{FontSize: 12, Color: p.muted}},
@@ -412,8 +412,8 @@ func (a *app) playlistListRow(p palette, pl music.Playlist) core.Node {
 
 	infoChildren := []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-			core.Text{Content: pl.Name, MaxLines: 1, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 14, FontWeight: core.FontWeightMedium, Color: p.text}},
-			core.View{Style: core.Style{FlexShrink: 0, Padding: core.Symmetric(2, 7), CornerRadius: 999, Background: tagBg}, Children: []core.Node{
+			core.Text{Content: pl.Name, MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 14, FontWeight: core.FontWeightMedium, Color: p.text}},
+			core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Symmetric(2, 7), CornerRadius: 999, Background: tagBg}, Children: []core.Node{
 				text(tagLabel, 11, core.FontWeightMedium, tagFg),
 			}},
 		}},
@@ -425,12 +425,12 @@ func (a *app) playlistListRow(p palette, pl music.Playlist) core.Node {
 
 	mainBtn := base.Button{TestID: "playlist-" + id, Label: pl.Name,
 		OnPress: func(core.PressEvent) { a.open(route{page: pagePlaylist, id: id}) },
-		Style:   core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, Padding: core.Symmetric(8, 10), CornerRadius: 10},
+		Style:   core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, Padding: core.Symmetric(8, 10), CornerRadius: 10},
 		Children: []core.Node{
-			core.View{Style: core.Style{Width: core.Pt(52), Height: core.Pt(52), FlexShrink: 0, CornerRadius: 10, Overflow: core.Hidden}, Children: []core.Node{
+			core.View{Style: core.Style{Width: core.Pt(52), Height: core.Pt(52), FlexShrink: core.NoShrink, CornerRadius: 10, Overflow: core.Hidden}, Children: []core.Node{
 				a.coverArt(p, coverURL, 10, lucideList),
 			}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 3}, Children: infoChildren},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: infoChildren},
 		}}
 
 	actions := []core.Node{
@@ -463,7 +463,7 @@ func (a *app) playlistListRow(p palette, pl music.Playlist) core.Node {
 	row := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Edges{Right: 8},
 		CornerRadius: 10, Hover: &core.Style{Background: p.hover}}, Children: []core.Node{
 		mainBtn,
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: 0}, Children: actions},
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink}, Children: actions},
 	}}
 	if len(menuItems) == 0 {
 		return row

@@ -219,7 +219,7 @@ func (s searchBox) Render(cx *core.Scope) core.Node {
 									Background: bg, Hover: &core.Style{Background: p.hover}}
 							}, Children: []core.Node{text(item.title, 12.5, core.FontWeightNormal, p.text)}})
 					}
-					return core.Scroll{Style: core.Style{MaxHeight: core.Pt(300)}, Children: rows}
+					return core.Scroll{Behavior: core.ScrollBehavior{KeyboardShouldPersistTaps: core.KeyboardTapsHandled}, Style: core.Style{MaxHeight: core.Pt(300)}, Children: rows}
 				})}}
 		}},
 	}

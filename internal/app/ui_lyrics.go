@@ -126,7 +126,7 @@ func (a *app) lyricsPane(cx *core.Scope, white core.Color) core.Node {
 		{Color: white, At: core.Pct(90)}, {Color: core.Transparent, At: core.Pct(100)}}
 	listNode := core.List{Ref: list, TestID: "lyrics-list", Count: func() int { return len(lines) }, Key: func(i int) any { return i },
 		EstimatedSize: 70, Gap: 6, HideIndicator: true,
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Mask: &mask},
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Mask: &mask},
 		OnLayout: func(b core.Bounds) {
 			height.Set(b.Size.Height)
 			last = -2
@@ -177,8 +177,8 @@ func (a *app) withQuietComment(cx *core.Scope, under core.Node, lines []lyrics.L
 		}
 		return a.quietComment(a.pl.Current(), lines, loaded, a.pl.Position())
 	})
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, StyleFunc: func() core.Style {
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, StyleFunc: func() core.Style {
 			alpha := float32(1)
 			if active.Get() != nil {
 				alpha = 0.08

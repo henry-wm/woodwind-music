@@ -183,7 +183,7 @@ func (a *app) stationsPage(cx *core.Scope, p palette, r route) core.Node {
 		if a.phoneLayout(cx) {
 			return a.phoneRadioPage(cx, p, d, r)
 		}
-		heading := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+		heading := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 			a.titleBlock(p, a.stationsTitle(), i18n.T("Music without end")),
 		}}}
 		if few {
@@ -227,7 +227,7 @@ func (a *app) stationSwitch(p palette, d *extraData) core.Node {
 					a.playStation(st)
 				}
 				a.bump()
-			}, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Padding: core.Symmetric(8, 12), CornerRadius: 8, Background: bg,
+			}, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Padding: core.Symmetric(8, 12), CornerRadius: 8, Background: bg,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Hover: &core.Style{Background: p.hover}},
 			Children: []core.Node{core.Text{Content: st.Name, MaxLines: 1, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: fg}}}})
 	}
@@ -313,7 +313,7 @@ func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Nod
 				Children: []core.Node{icon(transportNext, 20, white.Faded(.8))}})
 		info = append(info, core.View{Style: core.Style{Direction: core.Row, Gap: 14, AlignItems: core.AlignCenter, Margin: core.Edges{Top: 20, Left: -8}}, Children: controls})
 	}
-	infoStyle := core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}
+	infoStyle := core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}
 	if phone {
 		infoStyle.Width = core.Pct(100)
 	}
@@ -362,7 +362,7 @@ func (a *app) radioCovers(p palette, tr *music.Track, size core.Points) core.Nod
 		}
 	}
 	covers = append(covers, front)
-	return core.View{Style: core.Style{Width: core.Pt(size + 36), Height: core.Pt(size), FlexShrink: 0}, Children: covers}
+	return core.View{Style: core.Style{Width: core.Pt(size + 36), Height: core.Pt(size), FlexShrink: core.NoShrink}, Children: covers}
 }
 
 func (a *app) radioChip() core.Node {

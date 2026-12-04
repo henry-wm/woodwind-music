@@ -372,8 +372,8 @@ func (a *app) phoneSources(p palette) core.Node {
 			}
 		}
 		rows = append(rows, base.Button{TestID: "source-" + id, Label: name, Selected: func() bool { return selected }, OnPress: func(core.PressEvent) { a.phoneSheet.Set(""); a.switchSource(id) }, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(72), Padding: core.All(10), CornerRadius: 14, Background: bg, Margin: core.Edges{Bottom: 6}, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-			core.View{Style: core.Style{Width: core.Pt(40), Height: core.Pt(40), FlexShrink: 0, CornerRadius: 12, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{symbol}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{core.Text{Content: name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}}, core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}}}}, mark,
+			core.View{Style: core.Style{Width: core.Pt(40), Height: core.Pt(40), FlexShrink: core.NoShrink, CornerRadius: 12, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{symbol}},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{core.Text{Content: name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}}, core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}}}}, mark,
 		}})
 	}
 	add("local", i18n.T("Local Files"), i18n.Songs(a.local.TrackCount()), lucideFolder)

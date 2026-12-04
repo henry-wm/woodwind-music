@@ -37,7 +37,7 @@ func (a *app) playbackSpeedChoices(p palette, phone bool) core.Node {
 		selected := func() bool { a.speedRev.Get(); return a.pl.Speed() == speed }
 		rows = append(rows, base.Button{TestID: "playback-speed-" + speedLabel(speed), Label: label, Selected: selected, Disabled: a.speedUnavailable,
 			OnPress: func(core.PressEvent) { a.setPlaybackSpeed(speed); a.playbackAdjustment.Set("") },
-			Style: core.Style{MinHeight: core.Pt(height), FlexShrink: 0, Padding: core.Symmetric(4, 10), Direction: core.Row,
+			Style: core.Style{MinHeight: core.Pt(height), FlexShrink: core.NoShrink, Padding: core.Symmetric(4, 10), Direction: core.Row,
 				AlignItems: core.AlignCenter, Gap: 10, CornerRadius: 8, Hover: &core.Style{Background: p.hover}, Selected: &core.Style{Background: p.hover}},
 			Children: []core.Node{
 				core.View{Style: core.Style{Width: core.Pt(16)}, Children: []core.Node{

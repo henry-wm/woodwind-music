@@ -208,7 +208,7 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 	header := core.View{Style: core.Style{Direction: core.Row, Gap: 28, AlignItems: core.AlignEnd, Padding: core.Edges{Bottom: 26}},
 		Children: []core.Node{
 			a.dayCover(p, tracks, now),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
 				core.Text{Content: i18n.Today(now), MaxLines: 1, Style: core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold,
 					LetterSpacing: 0.3, Color: p.muted}},
 				core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: 30, FontWeight: core.FontWeight(800),
@@ -589,7 +589,7 @@ func (a *app) playButtons(p palette, tracks []music.Track) core.Node {
 	if a.phoneLayout(a.cx) {
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
 			base.Button{Label: i18n.T("Play"), Disabled: func() bool { return len(tracks) == 0 }, OnPress: func(core.PressEvent) { a.playTracks(tracks, 0) }, Style: core.Style{FlexGrow: 1, Height: core.Pt(48), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8, CornerRadius: 24, Background: p.accent, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{icon(lucidePlay, 18, p.onAccent), text(i18n.T("Play"), 14, core.FontWeightSemibold, p.onAccent)}},
-			base.Button{Label: i18n.T("Shuffle"), Disabled: func() bool { return len(tracks) == 0 }, OnPress: func(core.PressEvent) { a.pl.PlayShuffled(tracks); a.heartbeat() }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, CornerRadius: 24, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideShuffle, 20, p.text)}},
+			base.Button{Label: i18n.T("Shuffle"), Disabled: func() bool { return len(tracks) == 0 }, OnPress: func(core.PressEvent) { a.pl.PlayShuffled(tracks); a.heartbeat() }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, CornerRadius: 24, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideShuffle, 20, p.text)}},
 		}}
 	}
 	return core.View{Style: core.Style{Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 10}}, Children: []core.Node{
@@ -615,8 +615,8 @@ func (a *app) heroNode(p palette, pic core.Node, kind, title string, sub core.No
 	if a.phoneLayout(a.cx) {
 		return core.View{TestID: "phone-detail-header", Style: core.Style{Gap: 16, Margin: core.Edges{Top: 8, Bottom: 18}}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
-				core.View{Style: core.Style{Width: core.Pt(112), Height: core.Pt(112), FlexShrink: 0, CornerRadius: 14, Overflow: core.Hidden}, Children: []core.Node{pic}},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
+				core.View{Style: core.Style{Width: core.Pt(112), Height: core.Pt(112), FlexShrink: core.NoShrink, CornerRadius: 14, Overflow: core.Hidden}, Children: []core.Node{pic}},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
 					text(kind, 11, core.FontWeightMedium, p.muted), core.Text{Content: title, MaxLines: 3, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.2, Color: p.text}}, sub,
 				}},
 			}}, core.Show{When: func() bool { return len(tracks) > 0 }, Then: func(*core.Scope) core.Node { return a.playButtons(p, tracks) }},
@@ -627,7 +627,7 @@ func (a *app) heroNode(p palette, pic core.Node, kind, title string, sub core.No
 		Margin: core.Edges{Bottom: 24}}, Children: []core.Node{
 		core.View{Style: core.Style{Width: core.Pt(212), Height: core.Pt(212), CornerRadius: 14,
 			ShadowColor: p.cardShade, ShadowRadius: 18, ShadowOffset: core.Point{Y: 8}}, Children: []core.Node{pic}},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
 			text(kind, 12, core.FontWeightSemibold, p.accent),
 			core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: 30, FontWeight: core.FontWeightBold, LetterSpacing: -0.6, Color: p.text}},
 			sub,
@@ -816,7 +816,7 @@ func (a *app) artistPage(cx *core.Scope, p palette, id string) core.Node {
 		core.View{Style: core.Style{Width: core.Pt(212), Height: core.Pt(212), CornerRadius: 106,
 			Shadows: []core.BoxShadow{{Offset: core.Point{Y: 18}, Blur: 40, Spread: -10, Color: p.cardShade}}},
 			Children: []core.Node{a.coverRound(p, page.Artist.ImageURL, 212)}},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
 			text(i18n.T("Artist"), 12, core.FontWeightSemibold, p.accent),
 			core.Text{Content: page.Artist.Name, MaxLines: 2, Style: core.Style{FontSize: 30, FontWeight: core.FontWeight(800),
 				LetterSpacing: -0.6, LineHeightMultiple: 1.2, Color: p.text}},
@@ -1047,7 +1047,7 @@ func (a *app) searchHeader(p palette, r route) core.Node {
 			Children: []core.Node{text(i18n.T(k.label), 13, core.FontWeightSemibold, fg)}})
 	}
 	if a.phoneLayout(a.cx) {
-		return core.Scroll{Horizontal: true, HideIndicator: true, Style: core.Style{FlexShrink: 0, Margin: core.Edges{Bottom: 16}}, Children: []core.Node{
+		return core.Scroll{Horizontal: true, HideIndicator: true, Style: core.Style{FlexShrink: core.NoShrink, Margin: core.Edges{Bottom: 16}}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(48), Gap: 4}, Children: tabs},
 		}}
 	}

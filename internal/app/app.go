@@ -1426,9 +1426,9 @@ func (a *app) view(cx *core.Scope) core.Node {
 		root.Children = []core.Node{
 			a.themeBackdropLayer(p),
 			navigation,
-			core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0),
+			core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0),
 				Direction: core.Column, Background: p.contentSurfaceBg(), ZIndex: 1}, Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						a.rev.Get()
 						a.route.Get()
@@ -1637,7 +1637,7 @@ func (a *app) pageTop(cx *core.Scope, p palette, height core.Points) core.Node {
 		}
 	}
 	return core.View{Style: core.Style{Height: core.Pt(height), Direction: core.Row, AlignItems: core.AlignCenter,
-		Padding: core.Symmetric(0, 20), Gap: 4, FlexShrink: 0}, Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+		Padding: core.Symmetric(0, 20), Gap: 4, FlexShrink: core.NoShrink}, Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
 		Children: crumbs}
 }
 

@@ -99,7 +99,7 @@ func (a *app) featureCardNow(cx *core.Scope, p palette, sec music.Section, pageI
 	}
 	children = append(children, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 28,
 		Height: core.Pct(100), Width: core.Pct(100), Padding: core.Symmetric(0, dailyPadX)}, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 6}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 6}, Children: []core.Node{
 			core.Text{Content: i18n.Today(now), MaxLines: 1, Style: core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold,
 				LetterSpacing: 0.3, Color: white.Faded(0.66)}},
 			core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: 32, FontWeight: core.FontWeight(800),
@@ -287,7 +287,7 @@ func (a *app) dailyPicks(tracks []music.Track) core.Node {
 							FontWeight: core.FontWeightBold, FontVariant: core.FontTabularNums, Color: white.Faded(0.45)}}
 					}),
 				}},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 1},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 1},
 					Children: []core.Node{
 						core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold,
 							Color: white}},
@@ -296,7 +296,7 @@ func (a *app) dailyPicks(tracks []music.Track) core.Node {
 			}}
 		rows = append(rows, ui.ContextMenu{Trigger: row, Children: a.trackMenu(tr, "", -1)})
 	}
-	return core.View{Style: core.Style{Width: core.Pt(236), FlexShrink: 0, Direction: core.Column, Gap: 2}, Children: rows}
+	return core.View{Style: core.Style{Width: core.Pt(236), FlexShrink: core.NoShrink, Direction: core.Column, Gap: 2}, Children: rows}
 }
 
 // dailyStack is the first cover, as a sleeve with its record out, the two
@@ -379,7 +379,7 @@ func (a *app) dailyStack(tracks []music.Track) core.Node {
 							{Color: core.RGBA(0x000000, 0.18), At: core.Pct(100)},
 						}}}}},
 				}})
-		return core.View{TestID: "daily-stack", Style: core.Style{Width: core.Pt(stackWidth), Height: core.Pt(sleeveSize), FlexShrink: 0}, Children: children}
+		return core.View{TestID: "daily-stack", Style: core.Style{Width: core.Pt(stackWidth), Height: core.Pt(sleeveSize), FlexShrink: core.NoShrink}, Children: children}
 	})
 }
 

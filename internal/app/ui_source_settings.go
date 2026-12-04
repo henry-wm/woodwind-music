@@ -132,7 +132,7 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 			TestID:  "plugin-origin-" + info.ID,
 			OnPress: func(core.PressEvent) { a.cx.OpenURL(href, nil) },
 			Style: core.Style{
-				FlexShrink: 0,
+				FlexShrink: core.NoShrink,
 				Hover:      &core.Style{Color: pal.text},
 			},
 			Children: []core.Node{
@@ -140,13 +140,13 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 			},
 		})
 	} else if from != "" {
-		metaChildren = append(metaChildren, core.Text{Content: from, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: 0}})
+		metaChildren = append(metaChildren, core.Text{Content: from, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: core.NoShrink}})
 	}
 	if signedIn != "" {
 		if from != "" {
 			signedIn = " · " + signedIn
 		}
-		metaChildren = append(metaChildren, core.Text{Content: signedIn, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: 1, MinWidth: core.Pt(0)}})
+		metaChildren = append(metaChildren, core.Text{Content: signedIn, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}})
 	}
 
 	infoChildren := []core.Node{
@@ -192,7 +192,7 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 	)
 
 	headerStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, MinHeight: core.Pt(28)}
-	actionsStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: 0}
+	actionsStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: core.NoShrink}
 	if phone {
 		headerStyle.Direction = core.Column
 		headerStyle.AlignItems = core.AlignStretch
@@ -203,7 +203,7 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 	header := core.View{
 		Style: headerStyle,
 		Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: infoChildren},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: infoChildren},
 			core.View{Style: actionsStyle, Children: actions},
 		},
 	}
@@ -416,7 +416,7 @@ func (a *app) pluginMenuItem(pal palette, testID, label string, svg *core.SVG, d
 		},
 		Children: []core.Node{
 			icon(svg, 15, iconColor),
-			core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, Color: fg}},
+			core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: fg}},
 		},
 	}
 }
@@ -453,7 +453,7 @@ func (a *app) pluginPermissionsView(pal palette, p *plugin.Plugin) core.Node {
 		children = append(children, core.View{
 			Style: rowStyle,
 			Children: []core.Node{
-				core.Text{Content: warning, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12, Color: pal.muted, LineHeightMultiple: 1.4}},
+				core.Text{Content: warning, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12, Color: pal.muted, LineHeightMultiple: 1.4}},
 				a.settingsAction(pal, label, "plugin-grant-"+p.Info().ID, android, func() {
 					on := !p.Granted()
 					a.sourceAction(p, func() error { return p.Grant(on) }, nil)

@@ -28,9 +28,9 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 					a.playTracks(list, i)
 				}
 			},
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(height), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 0), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 0), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 				core.Dynamic(func(*core.Scope) core.Node { return a.cover(p, artwork.Get(), 44, 9) }),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 					core.Text{ContentFunc: func() string { return track().Name }, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightNormal}, StyleFunc: func() core.Style {
 						a.playRev.Get()
 						tr := track()
@@ -53,6 +53,6 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 				a.openPhoneTrack(list[i], playlist, originalIndex(i))
 			}
 		},
-			Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: p.press}}, Children: []core.Node{icon(lucideMore, 23, p.muted)}},
+			Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: p.press}}, Children: []core.Node{icon(lucideMore, 23, p.muted)}},
 	}}
 }

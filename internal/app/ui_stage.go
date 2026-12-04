@@ -198,14 +198,14 @@ func (a *app) stageBar(cx *core.Scope, p palette, white core.Color) core.Node {
 		cover = a.cover(coverPal, tr.Album.ImageURL, 44, 8)
 		title, artist = tr.Name, tr.ArtistNames()
 	}
-	return core.View{Style: core.Style{FlexShrink: 0, Direction: core.Column, Gap: 10, Padding: core.Edges{Left: 48, Right: 48, Bottom: 28}},
+	return core.View{Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Column, Gap: 10, Padding: core.Edges{Left: 48, Right: 48, Bottom: 28}},
 		Children: []core.Node{
 			a.progress(dark, true),
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14}, Children: []core.Node{
 				core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12},
 					Children: []core.Node{
-						core.View{Style: core.Style{Width: core.Pt(44), Height: core.Pt(44), FlexShrink: 0}, Children: []core.Node{cover}},
-						core.View{Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 2}, Children: []core.Node{
+						core.View{Style: core.Style{Width: core.Pt(44), Height: core.Pt(44), FlexShrink: core.NoShrink}, Children: []core.Node{cover}},
+						core.View{Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 2}, Children: []core.Node{
 							core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: 14, FontWeight: core.FontWeightBold, Color: white}},
 							core.Text{Content: artist, MaxLines: 1, Style: core.Style{FontSize: 12, Color: core.RGBA(0xffffff, 0.55)}},
 						}},

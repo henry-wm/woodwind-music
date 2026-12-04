@@ -122,7 +122,7 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 			current = c
 		}
 	}
-	side := core.View{Style: core.Style{Width: core.Pt(200), FlexShrink: 0, Background: p.sidebar, Direction: core.Column,
+	side := core.View{Style: core.Style{Width: core.Pt(200), FlexShrink: core.NoShrink, Background: p.sidebar, Direction: core.Column,
 		Padding: core.Edges{Top: headerHeight + 4, Right: 12, Bottom: 14, Left: 12}, Gap: 2},
 		Children: []core.Node{
 			a.settingsSearchField(p),
@@ -138,7 +138,7 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 			}),
 		}}
 
-	main := core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column, Background: p.bg},
+	main := core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column, Background: p.bg},
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
 			a.settingsQueryRev.Get()
 			p := a.palette(cx)
@@ -163,14 +163,14 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 				title = i18n.T("Search Results")
 			}
 			headerChildren := []core.Node{
-				core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 15, FontWeight: core.FontWeightBold, Color: p.text}},
+				core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 15, FontWeight: core.FontWeightBold, Color: p.text}},
 			}
 			if query == "" && current.headerAction != nil {
 				headerChildren = append(headerChildren, current.headerAction(p))
 			}
 			headerChildren = append(headerChildren, base.Button{
 				Label: i18n.T("Close"), TestID: "settings-close", OnPress: func(core.PressEvent) { a.closeSettings() },
-				Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), FlexShrink: 0, CornerRadius: 8,
+				Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), FlexShrink: core.NoShrink, CornerRadius: 8,
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 					Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
 				Children: []core.Node{icon(lucideX, 17, p.muted)},
@@ -181,7 +181,7 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 			}
 			offset := a.scroll[scrollKey]
 			under := core.NewSignal(cx, offset > 6)
-			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
 				core.Scroll{TestID: "settings-content", ContentOffset: core.Point{Y: offset},
 					Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
 					OnScroll: func(e core.ScrollEvent) {
@@ -202,7 +202,7 @@ func (a *app) settingsLayout(cx *core.Scope, p palette, cats []settingsCatDef) c
 				}, Children: headerChildren},
 			}}
 		})}}
-	divider := core.View{Style: core.Style{Width: core.Pt(1), FlexShrink: 0, Background: p.hairline}}
+	divider := core.View{Style: core.Style{Width: core.Pt(1), FlexShrink: core.NoShrink, Background: p.hairline}}
 	return core.View{Style: core.Style{Width: core.Pct(100), Height: core.Pct(100), Direction: core.Row,
 		Background: p.bg, Color: p.text}, Children: []core.Node{side, divider, main}}
 }
@@ -241,7 +241,7 @@ func (a *app) settingsNavItem(p palette, c settingsCatDef, selected bool) core.N
 	}
 	children := []core.Node{
 		icon(c.icon, 15, fg),
-		core.Text{Content: c.label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.text}},
+		core.Text{Content: c.label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.text}},
 	}
 	if c.badge != "" {
 		children = append(children, settingsBadge(p, "settings-badge-"+c.id, c.badge))
@@ -255,7 +255,7 @@ func (a *app) settingsNavItem(p palette, c settingsCatDef, selected bool) core.N
 
 func settingsBadge(p palette, testID, label string) core.Node {
 	return core.View{Style: core.Style{MinWidth: core.Pt(18), Height: core.Pt(18), Padding: core.Symmetric(0, 6),
-		CornerRadius: 9, Background: p.accent, FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+		CornerRadius: 9, Background: p.accent, FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Children: []core.Node{core.Text{TestID: testID, Content: label, Style: core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: p.onAccent}}}}
 }
 
@@ -321,7 +321,7 @@ func (a *app) settingsGroupCard(p palette, g settingsGroupDef) core.Node {
 		}
 		info := r.info(p)
 		if r.icon != nil {
-			info = core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Row,
+			info = core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Row,
 				AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{icon(r.icon, 15, p.muted), info}}
 		}
 		// The control follows what the row says, at the card's end.
@@ -340,12 +340,12 @@ func (a *app) settingsGroupCard(p palette, g settingsGroupDef) core.Node {
 				row.Style.Direction = core.Row
 				row.Style.AlignItems = core.AlignCenter
 			case settingsChoice[string]:
-				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: 1}
+				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
 				row.Children[len(row.Children)-1] = control
 				row.Style.Direction = core.Row
 				row.Style.AlignItems = core.AlignCenter
 			case settingsChoice[int]:
-				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: 1}
+				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
 				row.Children[len(row.Children)-1] = control
 				row.Style.Direction = core.Row
 				row.Style.AlignItems = core.AlignCenter
@@ -373,7 +373,7 @@ func (r settingsRowDef) info(p palette) core.Node {
 	if r.sub != "" {
 		children = append(children, core.Text{Content: r.sub, Style: core.Style{FontSize: 12, Color: p.muted, LineHeightMultiple: 1.4}})
 	}
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 3},
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3},
 		Children: children}
 }
 
@@ -633,7 +633,7 @@ func (a *app) appearanceControl(p palette) core.Node {
 	if a.settingsInMain && a.phoneLayout(a.cx) {
 		height = 52
 	}
-	return core.View{Style: core.Style{Direction: core.Row, Height: core.Pt(height), FlexShrink: 0,
+	return core.View{Style: core.Style{Direction: core.Row, Height: core.Pt(height), FlexShrink: core.NoShrink,
 		Background: p.hover, Padding: core.All(2), CornerRadius: 6}, Children: buttons}
 }
 

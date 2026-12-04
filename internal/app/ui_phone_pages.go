@@ -117,12 +117,12 @@ func (a *app) phoneFeature(p palette, sec music.Section, index int) core.Node {
 		return core.View{TestID: "daily", Role: core.RoleButton, Label: sec.Title, OnPress: func(core.PressEvent) { a.openPhoneSection("", index, sec.MorePage) },
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16, MinHeight: core.Pt(144), Padding: core.All(16), CornerRadius: 20, Overflow: core.Hidden, Background: deep,
 				Gradients: []core.Gradient{core.LinearGradient(125, deep, rich)}, Active: &core.Style{Opacity: core.Alpha(.94)}}, Children: []core.Node{
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 7}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 7}, Children: []core.Node{
 					text(caption, 10.5, core.FontWeightMedium, white.Faded(.65)),
 					core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.18, Color: white}},
 					core.Text{Content: by, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: white.Faded(.7)}}, play,
 				}},
-				core.View{Style: core.Style{Width: core.Pt(cover), Height: core.Pt(cover), FlexShrink: 0, CornerRadius: 14, ShadowColor: core.RGBA(0x000000, .25), ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}}, Children: []core.Node{a.cover(p, tracks[0].Album.ImageURL, cover, 14)}},
+				core.View{Style: core.Style{Width: core.Pt(cover), Height: core.Pt(cover), FlexShrink: core.NoShrink, CornerRadius: 14, ShadowColor: core.RGBA(0x000000, .25), ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}}, Children: []core.Node{a.cover(p, tracks[0].Album.ImageURL, cover, 14)}},
 			}}
 	})
 }
@@ -174,7 +174,7 @@ func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) [
 func (a *app) phoneSectionCards(p palette, sec music.Section) []core.Node {
 	var cards []core.Node
 	wrap := func(card core.Node) {
-		cards = append(cards, core.View{Style: core.Style{Width: core.Pt(142), FlexShrink: 0}, Children: []core.Node{card}})
+		cards = append(cards, core.View{Style: core.Style{Width: core.Pt(142), FlexShrink: core.NoShrink}, Children: []core.Node{card}})
 	}
 	for _, v := range sec.Albums {
 		wrap(a.albumCard(p, v))
@@ -202,7 +202,7 @@ func (a *app) phoneRecentRail(p palette, tracks []music.Track) core.Node {
 	for i := range min(8, len(tracks)) {
 		tr, index := tracks[i], i
 		cards = append(cards, base.Button{TestID: "phone-recent-" + tr.ID, Label: tr.Name, OnPress: func(core.PressEvent) { a.playTracks(tracks, index) },
-			Style: core.Style{Width: core.Pt(104), FlexShrink: 0, Gap: 7, Active: &core.Style{Opacity: core.Alpha(.7)}}, Children: []core.Node{
+			Style: core.Style{Width: core.Pt(104), FlexShrink: core.NoShrink, Gap: 7, Active: &core.Style{Opacity: core.Alpha(.7)}}, Children: []core.Node{
 				a.cover(p, tr.Album.ImageURL, 104, 12), core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.text}},
 				core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: p.muted}},
 			}})
@@ -222,7 +222,7 @@ func (a *app) phoneSectionHeading(p palette, title string, more func()) core.Nod
 		action = a.phoneIcon(p, "", i18n.T("See All"), lucideChevronRight, p.muted, more)
 	}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(48), Margin: core.Edges{Top: 12, Bottom: 2}}, Children: []core.Node{
-		core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}}, action,
+		core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}}, action,
 	}}
 }
 
@@ -274,7 +274,7 @@ func (a *app) phoneShortcut(p palette, id, label string, svg *core.SVG, action f
 		tileStyle.BorderWidth = 0.75
 		tileStyle.BorderColor = p.navActiveBorder
 	}
-	return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() }, Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(68), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 7, Padding: core.Symmetric(8, 2), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+	return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() }, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(68), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 7, Padding: core.Symmetric(8, 2), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 		core.View{Style: tileStyle, Children: []core.Node{icon(svg, 19, p.accent)}},
 		core.Text{Content: label, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.text}},
 	}}
@@ -299,7 +299,7 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 		}
 		body = append(body, base.Button{TestID: likedID, Label: i18n.T("Liked Songs"), OnPress: func(core.PressEvent) { a.open(route{page: pageLiked}) }, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, Padding: core.All(14), MinHeight: core.Pt(84), CornerRadius: 16, Background: p.accent.Faded(.065), Active: &core.Style{Background: p.accent.Faded(.1)}}, Children: []core.Node{
 			core.View{Style: core.Style{Width: core.Pt(52), Height: core.Pt(52), CornerRadius: 14, Background: p.accent, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideHeart, 25, p.onAccent)}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{text(i18n.T("Liked Songs"), phoneFontSong, core.FontWeightSemibold, p.text), text(likedCount, phoneFontCaption, core.FontWeightNormal, p.muted)}},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{text(i18n.T("Liked Songs"), phoneFontSong, core.FontWeightSemibold, p.text), text(likedCount, phoneFontCaption, core.FontWeightNormal, p.muted)}},
 			icon(lucideChevronRight, 18, p.muted),
 		}})
 	}
@@ -386,8 +386,8 @@ func (a *app) phonePlaylistRow(p palette, pl music.Playlist) core.Node {
 		sub = i18n.Songs(pl.TrackCount)
 	}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, MinHeight: core.Pt(68)}, Children: []core.Node{
-		base.Button{TestID: "playlist-" + pl.ID, Label: pl.Name, OnPress: func(core.PressEvent) { a.open(route{page: pagePlaylist, id: pl.ID}) }, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 13, Padding: core.Symmetric(8, 0), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-			a.cover(p, pl.ImageURL, 48, 10), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+		base.Button{TestID: "playlist-" + pl.ID, Label: pl.Name, OnPress: func(core.PressEvent) { a.open(route{page: pagePlaylist, id: pl.ID}) }, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 13, Padding: core.Symmetric(8, 0), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+			a.cover(p, pl.ImageURL, 48, 10), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 				core.Text{Content: pl.Name, MaxLines: 2, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightNormal, Color: p.text}}, text(sub, phoneFontCaption, core.FontWeightNormal, p.muted),
 			}},
 		}}, more,
@@ -403,7 +403,7 @@ func (a *app) phoneLibraryRow(p palette, id, title, sub string, svg *core.SVG, a
 		labels = append(labels, core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}})
 	}
 	return base.Button{TestID: id, Label: title, OnPress: func(core.PressEvent) { action() }, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(52), Gap: 12, Padding: core.Symmetric(8, 4), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-		icon(svg, 20, p.muted), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: labels}, icon(lucideChevronRight, 17, p.faint),
+		icon(svg, 20, p.muted), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: labels}, icon(lucideChevronRight, 17, p.faint),
 	}}
 }
 

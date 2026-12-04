@@ -123,8 +123,8 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 		return songIndexViewportFor(p, func(cx *core.Scope, v *songIndexViewport) core.Node {
 			v.scroll = b.listRef
 			b.registerIndex(cx, v, false)
-			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
-				core.View{Style: core.Style{FlexShrink: 0, Padding: core.Edges{Top: 8, Left: 16, Right: 16}}, Children: []core.Node{
+			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Top: 8, Left: 16, Right: 16}}, Children: []core.Node{
 					a.searchHeader(p, r),
 					core.Show{When: func() bool {
 						d.revision.Get()

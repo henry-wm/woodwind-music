@@ -65,11 +65,11 @@ func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
 	if barBg == 0 {
 		barBg = p.bg
 	}
-	return core.View{TestID: "player-bar", Style: core.Style{Height: core.Pt(playerBarHeight), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter,
+	return core.View{TestID: "player-bar", Style: core.Style{Height: core.Pt(playerBarHeight), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter,
 		Padding: core.Symmetric(0, 18), Gap: 16, Background: barBg, BackdropFilters: p.frostFilters(22), ZIndex: 2, Borders: core.Edges{Top: 1},
 		BorderColor: p.hairline}, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(trackWidth)}, Children: []core.Node{left}},
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(192), Direction: core.Column, AlignItems: core.AlignCenter, Gap: 1}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(trackWidth)}, Children: []core.Node{left}},
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(192), Direction: core.Column, AlignItems: core.AlignCenter, Gap: 1}, Children: []core.Node{
 			controls,
 			core.View{Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(620), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 				Children: []core.Node{
@@ -80,7 +80,7 @@ func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
 						Style: core.Style{Width: core.Pt(36), FontSize: 10.5, Color: p.faint}},
 				}},
 		}},
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(rightWidth), JustifyContent: core.JustifyEnd},
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(rightWidth), JustifyContent: core.JustifyEnd},
 			Children: right},
 	}}
 }
@@ -100,7 +100,7 @@ func (a *app) barTrack(p palette) core.Node {
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 		base.Button{Label: i18n.T("Now Playing"), TestID: "bar-open", OnPress: open, Style: core.Style{Width: core.Pt(52), Height: core.Pt(52), CornerRadius: 8},
 			Children: []core.Node{a.cover(p, tr.Album.ImageURL, 52, 8)}},
-		core.View{Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), MaxWidth: core.Pt(170), Direction: core.Column, Gap: 3}, Children: []core.Node{
+		core.View{Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), MaxWidth: core.Pt(170), Direction: core.Column, Gap: 3}, Children: []core.Node{
 			base.Button{Label: tr.Name, TestID: "bar-open-title", OnPress: open, Style: core.Style{Padding: core.Symmetric(0, 0)},
 				Children: []core.Node{core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: p.text}}}},
 			core.Text{Spans: a.artistSpans(p, *tr, 12, p.muted), MaxLines: 1, Style: core.Style{FontSize: 12, Color: p.muted}},
