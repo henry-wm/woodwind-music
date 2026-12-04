@@ -39,7 +39,7 @@ func (a *app) phoneView(cx *core.Scope, p palette) core.Node {
 		Direction: core.Column, Background: p.bg, Color: p.text, FontSize: phoneFontBody, PaddingEnv: core.EnvAll(core.EnvSafeArea)}, Children: []core.Node{
 		a.themeBackdropLayer(p),
 		a.phoneHeader(cx, p),
-		core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), MinWidth: core.Pt(0), Background: p.contentSurfaceBg(), ZIndex: 1, Overflow: core.Hidden}, Children: []core.Node{
+		core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0), Background: p.contentSurfaceBg(), ZIndex: 1, Overflow: core.Hidden}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node { a.rev.Get(); return a.page(cx, p) }),
 		}},
 		core.Show{When: func() bool { return cx.Env().KeyboardHeight() == 0 }, Then: func(cx *core.Scope) core.Node {
@@ -58,7 +58,7 @@ func (a *app) phoneView(cx *core.Scope, p palette) core.Node {
 
 func (a *app) phoneIcon(p palette, id, label string, svg *core.SVG, color core.Color, action func()) core.Node {
 	return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() },
-		Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+		Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 			CornerRadius: 24, Active: &core.Style{Background: p.press}}, Children: []core.Node{icon(svg, 23, color)}}
 }
 
@@ -73,15 +73,15 @@ func (a *app) phoneSourceButton(p palette, id string) core.Node {
 		pillBg = p.sidebar
 	}
 	return base.Button{TestID: id, Label: a.sourceName(), OnPress: func(core.PressEvent) { a.openPhoneSheet("sources") },
-		Style: core.Style{Height: core.Pt(48), Width: core.Pt(width), MaxWidth: core.Pt(width), FlexShrink: 1, MinWidth: core.Pt(72), JustifyContent: core.JustifyCenter}, Children: []core.Node{
+		Style: core.Style{Height: core.Pt(48), Width: core.Pt(width), MaxWidth: core.Pt(width), FlexShrink: core.Shrink(1), MinWidth: core.Pt(72), JustifyContent: core.JustifyCenter}, Children: []core.Node{
 			core.View{Style: core.Style{Width: core.Pct(100), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Padding: core.Symmetric(7, 10), CornerRadius: 14, Background: pillBg, BorderWidth: 0.5, BorderColor: p.hairline, BackdropFilters: p.frostFilters(14)}, Children: []core.Node{
-				core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: p.muted}}, icon(lucideChevronDown, 13, p.muted),
+				core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: p.muted}}, icon(lucideChevronDown, 13, p.muted),
 			}},
 		}}
 }
 
 func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
-	return core.View{TestID: "phone-header", Style: core.Style{FlexShrink: 0, ZIndex: 2, Background: p.contentSurfaceBg(), Padding: core.Symmetric(4, 16)}, Children: []core.Node{
+	return core.View{TestID: "phone-header", Style: core.Style{FlexShrink: core.NoShrink, ZIndex: 2, Background: p.contentSurfaceBg(), Padding: core.Symmetric(4, 16)}, Children: []core.Node{
 		core.Show{When: func() bool { return a.route.Get().page == pageSearch }, Then: func(*core.Scope) core.Node { return a.phoneSearchField(p) }, Else: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				a.rev.Get()
@@ -118,7 +118,7 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 				if len(a.history) > 0 {
 					children = append(children, a.phoneIcon(p, "phone-back", i18n.T("Back"), lucideChevronLeft, p.text, a.back))
 				}
-				children = append(children, core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: phoneFontHeader, FontWeight: core.FontWeightSemibold, Color: p.text}})
+				children = append(children, core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontHeader, FontWeight: core.FontWeightSemibold, Color: p.text}})
 				id := "phone-source-switcher"
 				if r.page == pageLibrary {
 					id = "phone-sources"
@@ -136,7 +136,7 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 							avatar = a.sourceImage(core.Image{TestID: "phone-account-avatar", Source: imageSource(a.account.ImageURL), ResizeMode: core.Cover, Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: 16, Overflow: core.Hidden, Background: p.sidebar}})
 						}
 					}
-					children = append(children, base.Button{TestID: "phone-account", Label: i18n.T("Account"), OnPress: func(core.PressEvent) { a.openPhoneSheet("account") }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{avatar}})
+					children = append(children, base.Button{TestID: "phone-account", Label: i18n.T("Account"), OnPress: func(core.PressEvent) { a.openPhoneSheet("account") }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{avatar}})
 				}
 				if r.page == pageLibrary {
 					children = append(children, a.phoneIcon(p, "open-settings", i18n.T("Settings"), lucideSettings, p.muted, a.openSettings))
@@ -197,9 +197,9 @@ func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
 								submit(suggestion.query)
 							}
 						},
-							Style: core.Style{MinHeight: core.Pt(48), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 10), CornerRadius: 8, Active: &core.Style{Background: p.hover}}, Children: []core.Node{icon(lucideSearch, 17, p.muted), core.Text{Content: item.title, MaxLines: 2, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}}}})
+							Style: core.Style{MinHeight: core.Pt(48), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 10), CornerRadius: 8, Active: &core.Style{Background: p.hover}}, Children: []core.Node{icon(lucideSearch, 17, p.muted), core.Text{Content: item.title, MaxLines: 2, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}}}})
 					}
-					return core.Scroll{Style: core.Style{MaxHeight: core.Pt(min(320, max(96, cx.Env().Window().Height-cx.Env().KeyboardHeight()-cx.Env().SafeArea().Top-88)))}, Children: rows}
+					return core.Scroll{Behavior: core.ScrollBehavior{KeyboardShouldPersistTaps: core.KeyboardTapsHandled}, Style: core.Style{MaxHeight: core.Pt(min(320, max(96, cx.Env().Window().Height-cx.Env().KeyboardHeight()-cx.Env().SafeArea().Top-88)))}, Children: rows}
 				})},
 			}
 		}},
@@ -247,12 +247,12 @@ func (a *app) phoneNavigation(cx *core.Scope, p palette) core.Node {
 		if navBg == 0 {
 			navBg = p.bg
 		}
-		return core.View{TestID: "phone-navigation", Style: core.Style{Direction: core.Row, FlexShrink: 0, ZIndex: 2, Background: navBg, BackdropFilters: p.frostFilters(22), Borders: core.Edges{Top: 1}, BorderColor: p.hairline}, Children: tabs}
+		return core.View{TestID: "phone-navigation", Style: core.Style{Direction: core.Row, FlexShrink: core.NoShrink, ZIndex: 2, Background: navBg, BackdropFilters: p.frostFilters(22), Borders: core.Edges{Top: 1}, BorderColor: p.hairline}, Children: tabs}
 	})
 }
 
 func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
-	return core.View{TestID: "player-bar", Style: core.Style{FlexShrink: 0, ZIndex: 2, Padding: core.Edges{Top: 3, Left: 12, Right: 12, Bottom: 3}, Background: p.contentSurfaceBg()}, Children: []core.Node{
+	return core.View{TestID: "player-bar", Style: core.Style{FlexShrink: core.NoShrink, ZIndex: 2, Padding: core.Edges{Top: 3, Left: 12, Right: 12, Bottom: 3}, Background: p.contentSurfaceBg()}, Children: []core.Node{
 		core.View{Style: core.Style{CornerRadius: 16, Background: p.sidebar, BackdropFilters: p.frostFilters(22), BorderWidth: 0.75, BorderColor: p.hairline, Overflow: core.Hidden}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				a.playRev.Get()
@@ -271,8 +271,8 @@ func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
 								a.openNowPlaying()
 							}
 						}
-					}, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(56), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-						a.cover(p, art, 40, 10), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
+					}, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(56), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
+						a.cover(p, art, 40, 10), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 							core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: phoneFontBody, FontWeight: core.FontWeightMedium, Color: p.text}},
 							core.Text{TestID: "playback-status", ContentFunc: func() string {
 								a.tick.Get()
@@ -348,7 +348,7 @@ func (a *app) phonePlayButton(p palette, id string, large bool) core.Node {
 		side, glyph, bg, fg = 68, 32, p.text, p.bg
 	}
 	return base.Button{TestID: id, Label: i18n.T("Play/Pause"), Disabled: func() bool { return a.pl.Current() == nil }, OnPress: func(core.PressEvent) { a.toggle() },
-		Style: core.Style{Width: core.Pt(side), Height: core.Pt(side), FlexShrink: 0, CornerRadius: side / 2, Background: bg,
+		Style: core.Style{Width: core.Pt(side), Height: core.Pt(side), FlexShrink: core.NoShrink, CornerRadius: side / 2, Background: bg,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.6)}}, Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
 			a.playRev.Get()
 			if a.pl.Playing() {
@@ -362,10 +362,10 @@ func (a *app) phoneTrackRow(p palette, tracks []music.Track, i int, playlist str
 	tr := tracks[i]
 	return core.View{TestID: "phone-row-" + tr.ID, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(a.trackRowHeight())}, Children: []core.Node{
 		base.Button{TestID: "track-" + tr.ID, Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.playTracks(tracks, i) },
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(a.trackRowHeight()), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(a.trackRowHeight()), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
 				Padding: core.Symmetric(8, 0), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 				a.cover(p, tr.Album.ImageURL, 44, 9),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 					core.Text{Content: tr.Name, MaxLines: 1, StyleFunc: func() core.Style {
 						a.playRev.Get()
 						color := p.text

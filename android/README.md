@@ -1,6 +1,6 @@
 # Android host
 
-Wood & Wind Music plays supported formats through the shared PCM pipeline and NSGo's Android audio output. It falls back to `core.Video` for other formats. This host adds Android's `MediaSession` and a `mediaPlayback` foreground service through NSGo's public host APIs. The build adapts the Java sources from the version pinned in `go.mod` in a staging directory so playback can continue and report progress in the background.
+Wood & Wind Music plays supported formats through the shared PCM pipeline and NSGo's Android audio output. It falls back to `core.Video` for other formats. This host adds Android's `MediaSession` and a `mediaPlayback` foreground service through NSGo's public host APIs. The build stages the Java sources from the version pinned in `go.mod` and adapts audio focus and route events for this host. It also applies the Android backdrop fix for NSGo v0.5.0 so an animated panel can open while child views retain cached blur layers.
 
 Compile the pinned host with Android SDK Platform 36 (`android/bootstrap.sh` installs it locally). The manifest continues to support Android 9 / API 28 and target API 35.
 

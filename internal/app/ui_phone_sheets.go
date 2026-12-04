@@ -48,7 +48,7 @@ func (a *app) phoneSheets(cx *core.Scope, p palette) core.Node {
 					if e.Phase == core.GestureEnded && (e.Translation.Y > 60 || e.Velocity.Y > 800) {
 						a.phoneSheet.Set("")
 					}
-				}, Style: core.Style{Height: core.Pt(28), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+				}, Style: core.Style{Height: core.Pt(28), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 				Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(36), Height: core.Pt(4), CornerRadius: 2, Background: p.press}}}},
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				kind := a.phoneSheet.Get()
@@ -82,9 +82,9 @@ func (a *app) phoneSheets(cx *core.Scope, p palette) core.Node {
 
 func (a *app) phoneSheetAction(p palette, id, label string, svg *core.SVG, action func()) core.Node {
 	return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() },
-		Style: core.Style{MinHeight: core.Pt(52), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16,
+		Style: core.Style{MinHeight: core.Pt(52), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16,
 			CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-			icon(svg, 22, p.muted), core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}},
+			icon(svg, 22, p.muted), core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}},
 		}}
 }
 
@@ -107,7 +107,7 @@ func (a *app) phoneQueue(cx *core.Scope, p palette) core.Node {
 		order, _ := a.pl.PlayOrder()
 		tracks := a.pl.Queue()
 		list := new(core.Ref)
-		heading := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexShrink: 0}, Children: []core.Node{
+		heading := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexShrink: core.NoShrink}, Children: []core.Node{
 			core.Text{Content: i18n.T("Queue") + fmt.Sprintf(" · %d", len(order)), Style: core.Style{FlexGrow: 1, FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: p.text}},
 			a.phoneIcon(p, "phone-queue-current", i18n.T("Current song"), lucideVolume, p.accent, func() {
 				if at := current.Get(); at >= 0 {
@@ -146,7 +146,7 @@ func (a *app) phoneQueue(cx *core.Scope, p palette) core.Node {
 						}
 						return base.Button{TestID: fmt.Sprintf("phone-queue-%d", index), Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.cancelFocusResume(); a.pl.Jump(index); a.heartbeat() },
 							Style: core.Style{Height: core.Pt(phoneTwoLineHeight(cx, phoneFontSong)), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-								a.cover(p, tr.Album.ImageURL, 44, 8), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
+								a.cover(p, tr.Album.ImageURL, 44, 8), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 									core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong}, StyleFunc: func() core.Style { return core.Style{Color: color()} }},
 									core.Text{Content: phoneTrackSubtitle(tr), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
 								}}, core.Icon{SVGFunc: func() *core.SVG {
@@ -193,7 +193,7 @@ func (a *app) phoneActions(cx *core.Scope, p palette, kind string) core.Node {
 	} else {
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Edges{Top: 8, Bottom: 16}, Borders: core.Edges{Bottom: 1}, BorderColor: p.hairline}, Children: []core.Node{
 			a.cover(p, tr.Album.ImageURL, 52, 10),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 				core.Text{Content: tr.Name, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}},
 				core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FontSize: phoneFontBody, Color: p.muted}},
 			}},

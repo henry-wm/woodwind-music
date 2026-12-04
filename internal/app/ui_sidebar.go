@@ -76,7 +76,7 @@ func (a *app) sourceRow(p palette, top, left core.Points) core.Node {
 	}
 	row := core.Group{
 		core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{
-			FontSize: 12.5, FontWeight: core.FontWeightSemibold, FlexShrink: 1, MinWidth: core.Pt(0)}},
+			FontSize: 12.5, FontWeight: core.FontWeightSemibold, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}},
 		icon(lucide.ChevronsUpDown(), 11, p.faint),
 	}
 	var items []core.Node
@@ -112,10 +112,10 @@ func sourceMenuOption(p palette, id, label string, checked func() bool, selectSo
 			Padding: core.Symmetric(0, 8), Gap: 8, CornerRadius: 7,
 			Hover: &core.Style{Background: p.press}, Focus: &core.Style{Background: p.press}},
 		Indicator: icon(lucideCheck, 14, p.text),
-		IndicatorStyle: core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: 0, Opacity: core.Alpha(0),
+		IndicatorStyle: core.Style{Width: core.Pt(14), Height: core.Pt(14), FlexShrink: core.NoShrink, Opacity: core.Alpha(0),
 			Checked: &core.Style{Opacity: core.Alpha(1)}},
 		Children: []core.Node{core.Text{Content: label, MaxLines: 1,
-			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, Color: p.text}}},
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: p.text}}},
 	}
 }
 
@@ -143,7 +143,7 @@ func (a *app) navItem(p palette, id string, svg *core.SVG, label string, selecte
 	}
 	children = append(children,
 		icon(svg, 17, fg),
-		core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: p.text}},
+		core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: p.text}},
 	)
 	if selected && p.crestSVG != nil {
 		children = append(children, core.Icon{
@@ -151,7 +151,7 @@ func (a *app) navItem(p palette, id string, svg *core.SVG, label string, selecte
 			Style: core.Style{
 				Width:         core.Pt(14),
 				Height:        core.Pt(14),
-				FlexShrink:    0,
+				FlexShrink:    core.NoShrink,
 				Color:         p.accent,
 				Opacity:       core.Alpha(0.88),
 				PointerEvents: core.PointerEventsNone,

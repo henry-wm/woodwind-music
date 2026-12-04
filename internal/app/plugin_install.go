@@ -856,7 +856,7 @@ func (a *app) pluginHeaderActions(pal palette) core.Node {
 		a.pluginInstallMenu(pal, side),
 	)
 	return core.View{
-		Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: 0},
+		Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
 		Children: children,
 	}
 }
@@ -979,7 +979,7 @@ func (a *app) pluginFeedsGroup() settingsGroupDef {
 							OnSubmit:    func(string) { a.subscribePluginFeed() },
 							Style: core.Style{
 								FlexGrow:     1,
-								FlexShrink:   1,
+								FlexShrink:   core.Shrink(1),
 								MinWidth:     core.Pt(0),
 								Height:       core.Pt(inputHeight),
 								Padding:      core.Symmetric(0, 10),

@@ -129,7 +129,7 @@ func songIndexViewportFor(p palette, render func(*core.Scope, *songIndexViewport
 				v.onScroll(e)
 			}
 		})
-		return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+		return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
 			render(cx, v),
 			v.index(p),
 		}}

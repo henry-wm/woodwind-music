@@ -23,7 +23,7 @@ func (s musicSearchField) Render(*core.Scope) core.Node {
 		fill = p.surface
 	}
 	input.NoAutoCorrect = true
-	input.Style = core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(30), FontSize: 13,
+	input.Style = core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(30), FontSize: 13,
 		Background: core.Transparent, Color: p.text, PlaceholderColor: p.faint}
 
 	return core.View{Ref: s.anchor, TestID: s.testID, OnPress: func(core.PressEvent) { input.Ref.Focus() },
@@ -37,7 +37,7 @@ func (s musicSearchField) Render(*core.Scope) core.Node {
 			core.Show{When: func() bool { return input.Value() != "" }, Then: func(*core.Scope) core.Node {
 				return base.Button{TestID: s.clearID, Label: i18n.T("Clear Search"), NoFocus: true,
 					OnPress: func(core.PressEvent) { s.onClear() },
-					Style: core.Style{Width: core.Pt(24), Height: core.Pt(28), FlexShrink: 0, CornerRadius: 6,
+					Style: core.Style{Width: core.Pt(24), Height: core.Pt(28), FlexShrink: core.NoShrink, CornerRadius: 6,
 						AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Hover: &core.Style{Background: p.hover},
 						Active: &core.Style{Background: p.press}},
 					Children: []core.Node{icon(lucideX, 14, p.muted)}}

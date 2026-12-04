@@ -44,7 +44,7 @@ func (a *app) phoneBrowseSection(p palette, sec music.Section, pageID string, in
 		}
 		body = append(body, base.Button{Label: link.Title, OnPress: func(core.PressEvent) { a.open(route{page: pageBrowse, id: link.Page}) }, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(76), Padding: core.Symmetric(8, 0), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 			core.Text{Content: fmt.Sprintf("%02d", i+1), Style: core.Style{Width: core.Pt(23), FontSize: phoneFontCaption, Color: p.faint}}, leading,
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 				core.Text{Content: link.Title, MaxLines: 2, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}}, core.Text{Content: link.Subtitle, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
 			}}, icon(lucideChevronRight, 17, p.faint),
 		}})
@@ -69,7 +69,7 @@ func (a *app) phoneSearchHistory(p palette) core.Node {
 		for _, q := range a.set.SearchHistory {
 			query := q
 			chips = append(chips, base.Button{Label: query, OnPress: func(core.PressEvent) { a.search(query) }, Style: core.Style{MinHeight: core.Pt(48), MaxWidth: core.Pct(100), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7, Padding: core.Symmetric(8, 13), CornerRadius: 12, Background: p.sidebar, Active: &core.Style{Background: p.press}}, Children: []core.Node{
-				icon(lucide.Clock3(), 15, p.muted), core.Text{Content: query, MaxLines: 1, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}},
+				icon(lucide.Clock3(), 15, p.muted), core.Text{Content: query, MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}},
 			}})
 		}
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 8}, Children: chips})

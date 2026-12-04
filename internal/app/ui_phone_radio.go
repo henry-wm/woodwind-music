@@ -35,11 +35,11 @@ func (a *app) phoneRadioPage(cx *core.Scope, p palette, d *extraData, r route) c
 					}
 					a.bump()
 				},
-				Style:    core.Style{MinHeight: core.Pt(48), FlexShrink: 0, Padding: core.Symmetric(8, 14), CornerRadius: 16, Background: bg, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+				Style:    core.Style{MinHeight: core.Pt(48), FlexShrink: core.NoShrink, Padding: core.Symmetric(8, 14), CornerRadius: 16, Background: bg, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 				Children: []core.Node{text(st.Name, phoneFontBody, core.FontWeightMedium, fg)},
 			})
 		}
-		body = append(body, core.Scroll{TestID: "station-switch", Horizontal: true, HideIndicator: true, Style: core.Style{Height: core.Pt(48), FlexShrink: 0, Margin: core.Edges{Bottom: 8}}, Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, Gap: 4}, Children: tabs}}})
+		body = append(body, core.Scroll{TestID: "station-switch", Horizontal: true, HideIndicator: true, Style: core.Style{Height: core.Pt(48), FlexShrink: core.NoShrink, Margin: core.Edges{Bottom: 8}}, Children: []core.Node{core.View{Style: core.Style{Direction: core.Row, Gap: 4}, Children: tabs}}})
 	}
 	st := d.stations[d.stationAt]
 	src, _, _ := radioParts(a.pl.Radio())
@@ -92,12 +92,12 @@ func (a *app) phoneRadioPage(cx *core.Scope, p palette, d *extraData, r route) c
 		}
 	}
 	stage := []core.Node{
-		base.Button{TestID: "radio-cover", Label: i18n.T("Now Playing"), Disabled: func() bool { return tr == nil }, OnPress: func(core.PressEvent) { a.openNowPlaying() }, Style: core.Style{Width: core.Pt(coverSize), Height: core.Pt(coverSize), FlexShrink: 0, CornerRadius: 18}, Children: []core.Node{a.cover(ink, art, coverSize, 18)}},
+		base.Button{TestID: "radio-cover", Label: i18n.T("Now Playing"), Disabled: func() bool { return tr == nil }, OnPress: func(core.PressEvent) { a.openNowPlaying() }, Style: core.Style{Width: core.Pt(coverSize), Height: core.Pt(coverSize), FlexShrink: core.NoShrink, CornerRadius: 18}, Children: []core.Node{a.cover(ink, art, coverSize, 18)}},
 		core.View{Style: core.Style{Width: core.Pct(100), Gap: 5, AlignItems: core.AlignCenter}, Children: []core.Node{
 			core.Text{TestID: "radio-title", Content: title, MaxLines: 2, Style: core.Style{Width: core.Pct(100), TextAlign: core.TextAlignCenter, FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: white, LineHeightMultiple: 1.2}},
 			core.Text{Content: by, MaxLines: 1, Style: core.Style{Width: core.Pct(100), TextAlign: core.TextAlignCenter, FontSize: phoneFontCaption, Color: ink.muted}},
 		}},
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 24, FlexShrink: 0}, Children: controls},
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 24, FlexShrink: core.NoShrink}, Children: controls},
 	}
 	if tr != nil && (a.pl.Loading() || a.pl.Err() != "") {
 		status := i18n.T("Buffering…")

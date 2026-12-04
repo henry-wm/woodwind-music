@@ -358,7 +358,7 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool, opti
 		style.Position, style.Top = core.Sticky, core.Pt(0)
 	}
 	return core.View{Ref: b.controlsRef, TestID: "song-list-controls", Style: style, PointerEvents: core.PointerEventsBoxNone, Children: []core.Node{
-		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 			musicSearchField{p: p, testID: "song-list-search-box", clearID: "song-list-search-clear",
 				onClear: func() { setQuery(""); ref.Focus() },
 				input: core.Input{Ref: ref, TestID: "song-list-search", Label: i18n.T("Filter songs"), Placeholder: i18n.T("Name, pinyin or initials"),
@@ -379,7 +379,7 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool, opti
 					resetList()
 				}
 			},
-			RootStyle: core.Style{FlexShrink: 0},
+			RootStyle: core.Style{FlexShrink: core.NoShrink},
 			Style: core.Style{Height: core.Pt(36), JustifyContent: core.JustifyCenter, BorderWidth: 1, BorderColor: p.hairline,
 				CornerRadius: 9, Background: p.sidebar, Hover: &core.Style{Background: p.press},
 				FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}},

@@ -35,7 +35,7 @@ func (a *app) nowPlayingView(cx *core.Scope, p palette) core.Node {
 			})
 		},
 	}
-	topbar := core.View{Style: core.Style{Height: core.Pt(40), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+	topbar := core.View{Style: core.Style{Height: core.Pt(40), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn}, Children: []core.Node{
 			base.Button{Label: i18n.T("Close"), TestID: "np-close", OnPress: func(core.PressEvent) { a.closeNowPlaying() },
 				Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), Direction: core.Row, AlignItems: core.AlignCenter,
@@ -130,13 +130,13 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color) core.N
 	sideWidth := max(coverSize, 280)
 	direction := core.Row
 	coverPal := palette{sidebar: core.RGBA(0xffffff, 0.08), faint: core.RGBA(0xffffff, 0.3), hover: core.RGBA(0xffffff, 0.08)}
-	side := core.View{TestID: "np-controls", Style: core.Style{Width: core.Pt(sideWidth), FlexShrink: 0,
+	side := core.View{TestID: "np-controls", Style: core.Style{Width: core.Pt(sideWidth), FlexShrink: core.NoShrink,
 		Direction: core.Column, JustifyContent: core.JustifyCenter}, Children: []core.Node{
-		core.View{TestID: "np-cover", Style: core.Style{Width: core.Pt(coverSize), Height: core.Pt(coverSize), FlexShrink: 0, CornerRadius: 12,
+		core.View{TestID: "np-cover", Style: core.Style{Width: core.Pt(coverSize), Height: core.Pt(coverSize), FlexShrink: core.NoShrink, CornerRadius: 12,
 			ShadowColor: core.RGBA(0x000000, 0.4), ShadowRadius: 22, ShadowOffset: core.Point{Y: 10}},
 			Children: []core.Node{a.cover(coverPal, tr.Album.ImageURL, coverSize, 12)}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Margin: core.Edges{Top: 36, Bottom: 18}}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Direction: core.Column, Gap: 4}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Direction: core.Column, Gap: 4}, Children: []core.Node{
 				a.radioChip(),
 				core.Text{TestID: "np-title", Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: 22, FontWeight: core.FontWeightBold, LetterSpacing: -0.3, Color: white}},
 				core.Text{Spans: a.artistSpans(palette{white: white}, *tr, 15, core.RGBA(0xffffff, 0.6)), MaxLines: 1,
@@ -186,7 +186,7 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color) core.N
 				ThumbStyle:     core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, Background: white}},
 		}},
 	}}
-	pane := core.View{TestID: "np-pane", Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column},
+	pane := core.View{TestID: "np-pane", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
 			idx := a.normalizeNowPlayingPane(tr, a.npPane.Get())
 			switch idx {
@@ -201,9 +201,9 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color) core.N
 				return a.lyricsPane(cx, white)
 			}
 		})}}
-	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-		core.View{Style: core.Style{Height: core.Pt(28), FlexShrink: 0, Padding: core.Symmetric(0, pad)}, Children: []core.Node{a.paneTabs(nil, white)}},
-		core.View{TestID: "np-body", Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: direction, Gap: gap,
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		core.View{Style: core.Style{Height: core.Pt(28), FlexShrink: core.NoShrink, Padding: core.Symmetric(0, pad)}, Children: []core.Node{a.paneTabs(nil, white)}},
+		core.View{TestID: "np-body", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Direction: direction, Gap: gap,
 			Padding: core.Edges{Top: 8, Right: pad, Bottom: 44, Left: pad}}, Children: []core.Node{side, pane}},
 	}}
 }

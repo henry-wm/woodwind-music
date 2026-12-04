@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +83,36 @@ func TestMergeKeepsAndroidResourceTableStored(t *testing.T) {
 	}
 	if len(seen) != 6 || seen["META-INF/OLD.SF"] {
 		t.Fatalf("entries: %v", seen)
+	}
+}
+
+func TestStageBackdropFrameworkSource(t *testing.T) {
+	command := exec.CommandContext(t.Context(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/nsgo-dev/nsgo")
+	out, err := command.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(strings.TrimSpace(string(out)), "internal", "platform", "android", "java", "dev", "oneo", "nsgo", "Backdrop.java")
+	staged, err := stagePlaybackFrameworkSource(source, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if staged == source {
+		t.Fatal("expected a staged copy of Backdrop.java")
+	}
+	code, err := os.ReadFile(staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []string{"ArrayList<RenderNode>", "discardDisplayList()", "state.segment(", "state.blur("} {
+		if strings.Contains(string(code), old) {
+			t.Errorf("staged backdrop still contains %q", old)
+		}
+	}
+	if got := strings.Count(string(code), "State.newSegment("); got != 7 {
+		t.Errorf("found %d segment allocation sites, want 7", got)
+	}
+	if !strings.Contains(string(code), "State.newBlur(bw, bh)") {
+		t.Error("staged backdrop did not switch to fresh blur allocations")
 	}
 }

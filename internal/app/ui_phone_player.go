@@ -33,7 +33,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 	white := core.RGB(0xffffff)
 	ink := palette{bg: core.RGB(0x202024), text: white, muted: core.RGBA(0xffffff, 0.6), faint: core.RGBA(0xffffff, 0.3),
 		sidebar: core.RGBA(0xffffff, 0.1), hover: core.RGBA(0xffffff, 0.1), press: core.RGBA(0xffffff, 0.16), accent: white, onAccent: p.bg}
-	sideStyle := core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+	sideStyle := core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 		CornerRadius: 24, Active: &core.Style{Background: ink.press}}
 	fade, slide := core.NewAnimatedValue(cx, 1), core.NewAnimatedValue(cx, 0)
 	if !cx.Env().ReduceMotion() {
@@ -60,9 +60,9 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 			if e.Phase == core.GestureEnded && (e.Translation.Y > 70 || e.Velocity.Y > 800) {
 				a.closeNowPlaying()
 			}
-		}, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(56), FlexShrink: 0, Padding: core.Symmetric(0, 12)}, Children: []core.Node{
+		}, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Height: core.Pt(56), FlexShrink: core.NoShrink, Padding: core.Symmetric(0, 12)}, Children: []core.Node{
 			a.phoneIcon(ink, "np-close", i18n.T("Close"), lucideChevronDown, white, a.closeNowPlaying),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), AlignItems: core.AlignCenter}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), AlignItems: core.AlignCenter}, Children: []core.Node{
 				text(i18n.T("Now Playing"), 10.5, core.FontWeightMedium, ink.muted),
 				core.Text{ContentFunc: func() string {
 					a.playRev.Get()
@@ -90,8 +90,8 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 			}
 			safe, size := cx.Env().SafeArea(), cx.Env().Window()
 			coverSize := min(size.Width-safe.Left-safe.Right-64, max(100, size.Height-safe.Top-safe.Bottom-350-core.Points(max(0, cx.Env().FontScale()-1))*100), 340)
-			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: 24, Right: 24, Bottom: 8}, Direction: core.Column}, Children: []core.Node{
-				core.View{TestID: "phone-player-stage", Style: core.Style{FlexGrow: 1, FlexShrink: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Overflow: core.Hidden}, Children: []core.Node{
+			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Edges{Left: 24, Right: 24, Bottom: 8}, Direction: core.Column}, Children: []core.Node{
+				core.View{TestID: "phone-player-stage", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Overflow: core.Hidden}, Children: []core.Node{
 					core.Show{When: lyrics.Get, Then: func(cx *core.Scope) core.Node { return a.lyricsPane(cx, white) }, Else: func(cx *core.Scope) core.Node {
 						return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 							PanActivation: core.PanActivation{ActiveOffsetX: 24, FailOffsetY: 16}, OnPan: func(e core.PanEvent) {
@@ -105,13 +105,13 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 							}}
 					}},
 				}},
-				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: 0}, StyleFunc: func() core.Style {
+				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: core.NoShrink}, StyleFunc: func() core.Style {
 					if lyrics.Get() {
 						return core.Style{Padding: core.Edges{Top: 4, Bottom: 4}}
 					}
 					return core.Style{Padding: core.Edges{Top: 8, Bottom: 10}}
 				}, Children: []core.Node{
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
 						a.radioChip(),
 						core.Text{TestID: "np-title", Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: white}},
 						core.Show{When: func() bool { return !lyrics.Get() }, Then: func(*core.Scope) core.Node {
@@ -119,15 +119,15 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 						}},
 					}},
 					core.Show{When: func() bool { return a.canLikeTrack(*tr) }, Then: func(*core.Scope) core.Node {
-						return a.npLikeButton(p, *tr, 23, core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: 0, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: ink.press}})
+						return a.npLikeButton(p, *tr, 23, core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: ink.press}})
 					}},
 				}},
 				a.phoneProgress(ink),
-				core.View{Style: core.Style{Direction: core.Row, JustifyContent: core.JustifySpaceBetween, FlexShrink: 0}, Children: []core.Node{
+				core.View{Style: core.Style{Direction: core.Row, JustifyContent: core.JustifySpaceBetween, FlexShrink: core.NoShrink}, Children: []core.Node{
 					core.Text{ContentFunc: func() string { a.tick.Get(); return clock(a.pl.Position()) }, Style: core.Style{FontSize: 10.5, Color: ink.muted}},
 					core.Text{ContentFunc: func() string { a.tick.Get(); return clock(a.pl.Duration()) }, Style: core.Style{FontSize: 10.5, Color: ink.muted}},
 				}},
-				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, FlexShrink: 0}, StyleFunc: func() core.Style {
+				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, FlexShrink: core.NoShrink}, StyleFunc: func() core.Style {
 					if lyrics.Get() {
 						return core.Style{Padding: core.Symmetric(4, 0)}
 					}
@@ -142,7 +142,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 						OnPress:  func(core.PressEvent) { a.openPhoneSheet("playback-options") },
 						Children: []core.Node{a.playbackOptionsFace("np-playback-options", 23, white, p.accent)}},
 				}},
-				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, FlexShrink: 0}, Children: []core.Node{
+				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, FlexShrink: core.NoShrink}, Children: []core.Node{
 					base.Button{TestID: "phone-toggle-lyrics", Label: i18n.T("Lyrics"), OnPress: func(core.PressEvent) { lyrics.Update(func(v bool) bool { return !v }) },
 						Style: core.Style{Height: core.Pt(48), MinWidth: core.Pt(86), Padding: core.Symmetric(0, 12), CornerRadius: 16, Background: ink.hover, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 7}, Children: []core.Node{icon(lucideMic, 17, ink.muted),
 							core.Text{ContentFunc: func() string {
@@ -160,7 +160,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 							a.openPhoneSheet("info")
 						}
 
-					}, Style: core.Style{MinWidth: core.Pt(48), MinHeight: core.Pt(48), FlexShrink: 1, AlignItems: core.AlignEnd, JustifyContent: core.JustifyCenter}, Children: []core.Node{
+					}, Style: core.Style{MinWidth: core.Pt(48), MinHeight: core.Pt(48), FlexShrink: core.Shrink(1), AlignItems: core.AlignEnd, JustifyContent: core.JustifyCenter}, Children: []core.Node{
 						core.Text{TestID: "np-status", ContentFunc: func() string {
 							a.tick.Get()
 							if a.pl.Err() != "" {
@@ -215,7 +215,7 @@ func (tp phoneThemedProgress) Render(cx *core.Scope) core.Node {
 			a.pl.Seek(time.Duration(v.End * float64(time.Second)))
 		},
 		ValueText:      func(v float64) string { return clock(time.Duration(v * float64(time.Second))) },
-		Style:          core.Style{Height: core.Pt(36), FlexShrink: 0}, TrackStyle: core.Style{Height: core.Pt(36)},
+		Style:          core.Style{Height: core.Pt(36), FlexShrink: core.NoShrink}, TrackStyle: core.Style{Height: core.Pt(36)},
 		IndicatorStyle: core.Style{Height: core.Pt(3), Margin: core.Edges{Top: 16}, CornerRadius: 2, Background: p.faint},
 		RangeStyle:     core.Style{Height: core.Pt(3), CornerRadius: 2, Background: p.text},
 		ThumbStyle:     thumbStyle,
@@ -251,7 +251,7 @@ func (tp phoneThemedProgress) Render(cx *core.Scope) core.Node {
 		Children: []core.Node{icon(thumbSVG, 18, p.text)},
 	}
 	return core.View{
-		Style:    core.Style{Height: core.Pt(36), FlexShrink: 0, Width: core.Pct(100)},
+		Style:    core.Style{Height: core.Pt(36), FlexShrink: core.NoShrink, Width: core.Pct(100)},
 		Children: []core.Node{slider, thumb},
 	}
 }

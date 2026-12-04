@@ -226,8 +226,8 @@ func (s storedScreen) Render(cx *core.Scope) core.Node {
 
 func (s storedScreen) renderDesktop(cx *core.Scope, searchRef *core.Ref) core.Node {
 	a, p := s.a, s.p
-	return core.View{TestID: "stored-page", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-		core.View{Style: core.Style{FlexShrink: 0, Direction: core.Column, Gap: 12,
+	return core.View{TestID: "stored-page", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		core.View{Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Column, Gap: 12,
 			Padding: core.Edges{Top: 14, Right: pagePad + 4, Bottom: 12, Left: pagePad + 4},
 			Borders: core.Edges{Bottom: 1}, BorderColor: p.hairline}, Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -241,7 +241,7 @@ func (s storedScreen) renderDesktop(cx *core.Scope, searchRef *core.Ref) core.No
 				core.View{StyleFunc: func() core.Style {
 					a.rev.Get()
 					st := core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6,
-						FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}
+						FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 					if a.diskUI.tasks {
 						st.Display = core.DisplayNone
 					}
@@ -290,8 +290,8 @@ func (s storedScreen) renderDesktop(cx *core.Scope, searchRef *core.Ref) core.No
 
 func (s storedScreen) renderPhone(cx *core.Scope, searchRef *core.Ref) core.Node {
 	a, p := s.a, s.p
-	return core.View{TestID: "stored-page", Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-		core.View{TestID: "stored-filter-bar", Style: core.Style{FlexShrink: 0, Direction: core.Column, Gap: 8,
+	return core.View{TestID: "stored-page", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		core.View{TestID: "stored-filter-bar", Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Column, Gap: 8,
 			Padding: core.Edges{Top: 4, Right: 16, Bottom: 8, Left: 16},
 			Borders: core.Edges{Bottom: 1}, BorderColor: p.hairline}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
@@ -334,7 +334,7 @@ func (s storedScreen) renderPhone(cx *core.Scope, searchRef *core.Ref) core.Node
 }
 
 func (a *app) storedSearchField(p palette, ref *core.Ref, phone bool) core.Node {
-	layout := core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}
+	layout := core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 	if !phone {
 		layout.FlexBasis, layout.MinWidth, layout.MaxWidth = core.Pt(120), core.Pt(120), core.Pt(200)
 	}
@@ -418,7 +418,7 @@ func (a *app) storedDesktopActions(p palette) core.Node {
 		u.resetBrowse()
 		a.bump()
 	}))
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: 0}, Children: actions}
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink}, Children: actions}
 }
 
 func (a *app) storedBarButton(p palette, id string, svg *core.SVG, label string, active, disabled bool, onPress func()) core.Node {
@@ -430,7 +430,7 @@ func (a *app) storedBarButton(p palette, id string, svg *core.SVG, label string,
 		fg = p.accent
 		hoverBg = p.accent.Faded(0.16)
 	}
-	style := core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 10), Gap: 5, FlexShrink: 0,
+	style := core.Style{Height: core.Pt(32), Padding: core.Symmetric(0, 10), Gap: 5, FlexShrink: core.NoShrink,
 		Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 		CornerRadius: 8, Background: bg, BorderWidth: 1, BorderColor: border, Color: fg}
 	if disabled {
@@ -507,7 +507,7 @@ func (a *app) storedDesktopConditions(p palette) core.Node {
 			Children: []core.Node{text(it.label, 12.5, weight, fg)},
 		})
 	}
-	scopeBar := core.View{Style: core.Style{Height: core.Pt(32), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter,
+	scopeBar := core.View{Style: core.Style{Height: core.Pt(32), FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter,
 		Gap: 2, Padding: core.All(2), Background: p.hover, BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 8},
 		Children: segments}
 
@@ -548,7 +548,7 @@ func (a *app) storedPhoneBarActions(p palette) core.Node {
 			bg, fg = p.accent.Faded(0.14), p.accent
 		}
 		style := core.Style{Height: core.Pt(38), MinWidth: core.Pt(38), Padding: core.Symmetric(0, 10), Gap: 4,
-			FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+			FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 			CornerRadius: 10, Background: bg, BorderWidth: 1, BorderColor: p.hairline}
 		if disabled {
 			style.Opacity = core.Alpha(0.45)
@@ -608,7 +608,7 @@ func (a *app) storedPhoneConditions(p palette) core.Node {
 		chips = append(chips, base.Button{
 			TestID: "stored-tab-" + it.value, Label: it.label, Selected: func() bool { return selected },
 			OnPress: func(core.PressEvent) { u.mode = it.value; u.tasks = false; u.group = ""; u.resetBrowse(); a.bump() },
-			Style: core.Style{Height: core.Pt(32), FlexShrink: 0, Padding: core.Symmetric(0, 12), CornerRadius: 999,
+			Style: core.Style{Height: core.Pt(32), FlexShrink: core.NoShrink, Padding: core.Symmetric(0, 12), CornerRadius: 999,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Background: bg, BorderWidth: 1, BorderColor: border, Active: &core.Style{Background: p.press}},
 			Children: []core.Node{text(it.label, phoneFontBody, weight, fg)},
@@ -630,12 +630,12 @@ func (a *app) storedPhoneConditions(p palette) core.Node {
 				u.query.Set("")
 				a.bump()
 			},
-			Style: core.Style{Height: core.Pt(32), FlexShrink: 0, Padding: core.Symmetric(0, 10), Gap: 4,
+			Style: core.Style{Height: core.Pt(32), FlexShrink: core.NoShrink, Padding: core.Symmetric(0, 10), Gap: 4,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				CornerRadius: 999, Background: p.hover, Active: &core.Style{Background: p.press}},
 			Children: []core.Node{icon(lucideRotateCcw, 12, p.muted), text(i18n.T("Reset"), phoneFontBody, core.FontWeightMedium, p.muted)}})
 	}
-	return core.Scroll{Horizontal: true, HideIndicator: true, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+	return core.Scroll{Horizontal: true, HideIndicator: true, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: chips},
 	}}
 }
@@ -717,7 +717,7 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 				}
 			}
 		},
-		RootStyle: core.Style{FlexShrink: 0},
+		RootStyle: core.Style{FlexShrink: core.NoShrink},
 		Style: core.Style{Height: core.Pt(height), JustifyContent: core.JustifyCenter, BorderWidth: 1, BorderColor: border, CornerRadius: radius,
 			Background: bg, Hover: &core.Style{Background: p.press},
 			FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}},
@@ -796,7 +796,7 @@ func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
 					Style: core.Style{Height: core.Pt(34), Padding: core.Symmetric(0, 10), Gap: 4, Direction: core.Row,
 						AlignItems: core.AlignCenter, CornerRadius: 999, Background: p.sidebar, Active: &core.Style{Background: p.press}},
 					Children: []core.Node{icon(lucideChevronLeft, 15, p.text), text(i18n.T("Back"), phoneFontBody, core.FontWeightMedium, p.text)}},
-				core.Text{Content: groupName, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0),
+				core.Text{Content: groupName, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 					FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}},
 			}})
 		}
@@ -1068,7 +1068,7 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 			TestID: "stored-select-" + r.ID, Label: i18n.Tf("Select %s", savedName(r)),
 			Selected: func() bool { return a.diskUI.selected[r.ID] },
 			OnPress:  func(core.PressEvent) { a.toggleStoredSelection(r.ID) },
-			Style: core.Style{Width: core.Pt(26), Height: core.Pt(32), FlexShrink: 0,
+			Style: core.Style{Width: core.Pt(26), Height: core.Pt(32), FlexShrink: core.NoShrink,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 6},
 			Children: []core.Node{icon(checkIcon, 16, checkColor)},
 		}
@@ -1094,7 +1094,7 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 			return core.Style{Display: core.DisplayNone,
 				GroupStyle: &core.GroupStyle{Name: trackRowGroup, Hover: &core.Style{Display: hovered}}}
 		}
-		playChildren = append(playChildren, core.View{Style: core.Style{Width: core.Pt(26), FlexShrink: 0, Direction: core.Row,
+		playChildren = append(playChildren, core.View{Style: core.Style{Width: core.Pt(26), FlexShrink: core.NoShrink, Direction: core.Row,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{
 			core.View{StyleFunc: number, Children: []core.Node{core.Show{When: func() bool { a.playRev.Get(); return isCurrent() },
 				Then: func(*core.Scope) core.Node { return icon(lucideVolume, 14, p.accent) },
@@ -1103,8 +1103,8 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 		}})
 	}
 	playChildren = append(playChildren,
-		core.View{Style: core.Style{Width: core.Pt(38), FlexShrink: 0}, Children: []core.Node{a.cover(p, tr.Album.ImageURL, 38, 6)}},
-		core.View{Style: core.Style{FlexGrow: 3, FlexBasis: core.Pt(0), FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: []core.Node{
+		core.View{Style: core.Style{Width: core.Pt(38), FlexShrink: core.NoShrink}, Children: []core.Node{a.cover(p, tr.Album.ImageURL, 38, 6)}},
+		core.View{Style: core.Style{FlexGrow: 3, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: []core.Node{
 			core.Text{Content: savedName(r), MaxLines: 1, StyleFunc: func() core.Style {
 				a.playRev.Get()
 				c := p.text
@@ -1118,15 +1118,15 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 	)
 	if showAlbum {
 		playChildren = append(playChildren, core.Text{Content: r.Track.Album.Name, MaxLines: 1,
-			Style: core.Style{FlexGrow: 2, FlexBasis: core.Pt(0), FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}})
+			Style: core.Style{FlexGrow: 2, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}})
 	}
 	if r.Pinned() {
-		playChildren = append(playChildren, core.View{Style: core.Style{FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter,
+		playChildren = append(playChildren, core.View{Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter,
 			Gap: 4, Padding: core.Symmetric(2, 7), CornerRadius: 999, Background: p.accent.Faded(0.10)},
 			Children: []core.Node{icon(lucidePin, 10.5, p.accent), text(i18n.T("Keep Offline"), 11, core.FontWeightMedium, p.accent)}})
 	}
 	playChildren = append(playChildren, core.Text{Content: clock(tr.Length()),
-		Style: core.Style{Width: core.Pt(44), FlexShrink: 0, TextAlign: core.TextAlignEnd, FontSize: 12.5, Color: p.faint}})
+		Style: core.Style{Width: core.Pt(44), FlexShrink: core.NoShrink, TextAlign: core.TextAlignEnd, FontSize: 12.5, Color: p.faint}})
 
 	playBtn := base.Button{
 		TestID: "stored-play-" + r.ID, Label: savedName(r),
@@ -1137,7 +1137,7 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 			}
 			a.playTracks(tracks, index)
 		},
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(54),
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(54),
 			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14},
 		Children: playChildren,
 	}
@@ -1151,7 +1151,7 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 		rowChildren = append(rowChildren, base.Menu{
 			TestID: "stored-more-" + r.ID, Label: i18n.T("More"),
 			Trigger: icon(lucideMore, 16, p.muted),
-			Style: core.Style{Width: core.Pt(30), Height: core.Pt(30), FlexShrink: 0,
+			Style: core.Style{Width: core.Pt(30), Height: core.Pt(30), FlexShrink: core.NoShrink,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				CornerRadius: 8, Hover: &core.Style{Background: p.press}},
 			PopupStyle: core.Style{Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
@@ -1209,7 +1209,7 @@ func (a *app) storedPhoneRow(p palette, records []offline.Record, tracks []music
 			TestID: "stored-select-" + r.ID, Label: i18n.Tf("Select %s", savedName(r)),
 			Selected: func() bool { return a.diskUI.selected[r.ID] },
 			OnPress:  func(core.PressEvent) { a.toggleStoredSelection(r.ID) },
-			Style: core.Style{Width: core.Pt(38), Height: core.Pt(48), FlexShrink: 0,
+			Style: core.Style{Width: core.Pt(38), Height: core.Pt(48), FlexShrink: core.NoShrink,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 10},
 			Children: []core.Node{icon(checkIcon, 20, checkColor)},
 		})
@@ -1224,12 +1224,12 @@ func (a *app) storedPhoneRow(p palette, records []offline.Record, tracks []music
 			}
 			a.playTracks(tracks, index)
 		},
-		Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(height),
+		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height),
 			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 0),
 			CornerRadius: 10, Active: &core.Style{Background: p.hover}},
 		Children: []core.Node{
 			a.cover(p, tr.Album.ImageURL, 44, 9),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
 				core.Text{Content: savedName(r), MaxLines: 1, StyleFunc: func() core.Style {
 					a.playRev.Get()
 					color := p.text
@@ -1320,7 +1320,7 @@ func (a *app) storedInfo(p palette, r offline.Record) core.Node {
 	}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 			a.cover(p, tr.Album.ImageURL, 44, 8),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.Text{Content: savedName(r), MaxLines: 1, Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: p.text}},
 				core.Text{Content: r.Track.ArtistNames() + " · " + r.Track.Album.Name, MaxLines: 1, Style: core.Style{FontSize: 12.5, Color: p.muted}},
 			}},
@@ -1412,9 +1412,9 @@ func (a *app) storedTasks(p palette, phone bool) core.Node {
 			Gap: 12, Padding: core.Symmetric(12, 14), Margin: core.Edges{Left: inset, Right: inset, Bottom: 8},
 			CornerRadius: 10, Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
 		}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(180), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(180), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 				a.cover(p, t.Track.Album.ImageURL, 40, 8),
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 5}, Children: meta},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: meta},
 			}},
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 6}, Children: actions},
 		}})
@@ -1463,7 +1463,7 @@ func (a *app) storedScroll(p palette, children ...core.Node) core.Scroll {
 	scroll := a.pageScroll(p, children...).(core.Scroll)
 	scroll.TestID = "stored-scroll"
 	// Both the page and this viewport must shrink below the list's intrinsic height.
-	scroll.Style.FlexShrink = 1
+	scroll.Style.FlexShrink = core.Shrink(1)
 	scroll.ContentOffset = a.diskUI.offset
 	scroll.OnScroll = func(e core.ScrollEvent) { a.diskUI.offset = e.Offset }
 	scroll.OnScrollEnd = scroll.OnScroll

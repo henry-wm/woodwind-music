@@ -68,11 +68,11 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 				}
 			}
 		},
-		RootStyle: core.Style{FlexShrink: 0}.Merge(s.Style),
+		RootStyle: core.Style{FlexShrink: core.NoShrink}.Merge(s.Style),
 		Style:     fieldStyle,
 		Trigger: core.View{Style: core.Style{FlexGrow: 1, Direction: core.Row, AlignItems: core.AlignCenter,
 			Padding: core.Symmetric(0, 9), Gap: 8}, Children: []core.Node{
-			core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, Color: valueColor, TextAlign: align}},
+			core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: valueColor, TextAlign: align}},
 			icon(lucideChevronDown, 11, p.muted),
 		}},
 		PopupStyle: core.Style{Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 8,
@@ -116,7 +116,7 @@ func (s settingsSwitch) Render(cx *core.Scope) core.Node {
 		minHeight = 48
 	}
 	return base.Switch{Checked: s.Checked, OnChange: s.OnChange, Disabled: s.Disabled, Label: s.Label, TestID: s.TestID,
-		Style: core.Style{MinHeight: core.Pt(minHeight), JustifyContent: core.JustifyCenter, FlexShrink: 0, Padding: core.Symmetric(4, 0),
+		Style: core.Style{MinHeight: core.Pt(minHeight), JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink, Padding: core.Symmetric(4, 0),
 			FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, 0.25), CornerRadius: 12}},
 		TrackStyle: core.Style{Width: core.Pt(32), Height: core.Pt(18), Padding: core.All(2), CornerRadius: 9,
 			Background: p.press, Checked: &core.Style{Background: p.accent},

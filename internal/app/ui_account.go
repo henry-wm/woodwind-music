@@ -111,9 +111,9 @@ func (a *app) signOutSource(src music.Source) {
 func (a *app) accountAvatar(p palette, account *music.Account, size core.Points) core.Node {
 	if account.ImageURL != "" {
 		return a.sourceImage(core.Image{TestID: "account-avatar", Source: imageSource(account.ImageURL), ResizeMode: core.Cover,
-			Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0, CornerRadius: size / 2, Overflow: core.Hidden, Background: p.press}})
+			Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink, CornerRadius: size / 2, Overflow: core.Hidden, Background: p.press}})
 	}
-	return core.View{Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: 0,
+	return core.View{Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink,
 		CornerRadius: size / 2, Background: p.press, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Children: []core.Node{icon(lucideUser, size*0.54, p.muted)}}
 }
@@ -147,13 +147,13 @@ func (a *app) accountRow(p palette) core.Node {
 				AlignItems: core.AlignCenter, CornerRadius: 10, Hover: &core.Style{Background: p.hover}, Active: &core.Style{Background: p.press}},
 			Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(26), Height: core.Pt(26), AlignItems: core.AlignCenter,
 				JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(glyph, 15, p.muted)}},
-				core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.muted}}}}
+				core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.muted}}}}
 	}
 	account := a.account
 	row := core.View{Style: core.Style{Height: core.Pt(a.headingSize(40, 48)), Direction: core.Row, AlignItems: core.AlignCenter,
 		Padding: core.Symmetric(0, 8), Gap: 10, CornerRadius: 10, Hover: &core.Style{Background: p.hover}}, Children: []core.Node{
 		a.accountAvatar(p, account, 26),
-		core.Text{TestID: "account-name", Content: account.Name, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1,
+		core.Text{TestID: "account-name", Content: account.Name, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1),
 			MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p.text}},
 		icon(lucide.ChevronsUpDown(), 13, p.faint),
 	}}

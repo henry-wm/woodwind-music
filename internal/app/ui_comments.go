@@ -289,7 +289,7 @@ func (a *app) hotCommentCard(cm *music.Comment, fontSize, maxWidth core.Points, 
 		meta = append(meta, a.coverRound(avatarPal, cm.AvatarURL, 22))
 	}
 	meta = append(meta, core.Text{Content: cm.Author, MaxLines: 1,
-		Style: core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, Color: core.RGBA(0xffffff, 0.65)}})
+		Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: core.RGBA(0xffffff, 0.65)}})
 	if cm.Likes > 0 {
 		meta = append(meta, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Margin: core.Edges{Left: 6}},
 			Children: []core.Node{
@@ -335,7 +335,7 @@ func (a *app) commentsPane(cx *core.Scope, p palette, tr *music.Track, white cor
 				OnChange:       func(v string) { a.npComments.draft = v; draft.Set(v) },
 				OnSubmit:       func(string) { a.postNPComment(draft) },
 				SubmitBehavior: core.SubmitBehaviorSubmit,
-				Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Height: core.Pt(36), Padding: core.Symmetric(0, 12),
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(36), Padding: core.Symmetric(0, 12),
 					CornerRadius: 10, Background: core.RGBA(0xffffff, 0.1), Color: white, PlaceholderColor: core.RGBA(0xffffff, 0.45), FontSize: 13.5}},
 			base.Button{TestID: "np-comment-send", Label: i18n.T("Post"), Disabled: disabled,
 				OnPress: func(core.PressEvent) { a.postNPComment(draft) },
@@ -401,7 +401,7 @@ func (a *app) commentsPane(cx *core.Scope, p palette, tr *music.Track, white cor
 				var col []core.Node
 				col = append(col,
 					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-						core.Text{Content: cm.Author, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: core.RGBA(0xffffff, 0.65)}},
+						core.Text{Content: cm.Author, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: core.RGBA(0xffffff, 0.65)}},
 						likeNode,
 					}},
 					core.Text{Content: music.FormatCommentText(cm.Text), Style: core.Style{FontSize: 14.5, LineHeightMultiple: 1.55, Color: core.RGBA(0xffffff, 0.92)}},
@@ -411,7 +411,7 @@ func (a *app) commentsPane(cx *core.Scope, p palette, tr *music.Track, white cor
 				}
 				rows = append(rows, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 12, Padding: core.Symmetric(12, 10), CornerRadius: 12}, Children: []core.Node{
 					a.coverRound(avatarPal, cm.AvatarURL, 34),
-					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 5}, Children: col},
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 5}, Children: col},
 				}})
 			}
 			var foot core.Node

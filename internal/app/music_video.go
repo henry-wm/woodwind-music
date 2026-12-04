@@ -120,7 +120,7 @@ func (a *app) trackMVButton(p palette, track func() music.Track, testID string, 
 			if compact {
 				return nil
 			}
-			return core.View{TestID: testID + "-placeholder", Style: core.Style{Width: width, Height: height, FlexShrink: 0}}
+			return core.View{TestID: testID + "-placeholder", Style: core.Style{Width: width, Height: height, FlexShrink: core.NoShrink}}
 		}
 		src := a.mvSource(t)
 		if src == nil {
@@ -133,7 +133,7 @@ func (a *app) trackMVButton(p palette, track func() music.Track, testID string, 
 		}
 		return base.Button{TestID: testID, Label: i18n.Tf("Play MV for %s", t.Name),
 			OnPress: func(core.PressEvent) { a.openMV(t, src, id) },
-			Style: core.Style{Width: width, Height: height, FlexShrink: 0, CornerRadius: radius,
+			Style: core.Style{Width: width, Height: height, FlexShrink: core.NoShrink, CornerRadius: radius,
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Hover: &core.Style{Background: hoverBg}, Active: &core.Style{Background: p.press}},
 			Children: []core.Node{core.Icon{SVG: mvPlayIcon, Style: core.Style{Width: core.Pt(iconW), Height: core.Pt(iconH), Color: p.muted}}}}
@@ -274,7 +274,7 @@ func (a *app) mvControls(p palette, r *mvPlayback) core.Node {
 				Disabled:       func() bool { return r.progress.Get().duration <= 0 },
 				OnChangeEnd:    func(v base.SliderValue) { r.seek(time.Duration(v.End * float64(time.Second))) },
 				ValueText:      func(v float64) string { return clock(time.Duration(v * float64(time.Second))) },
-				Style:          core.Style{Height: core.Pt(40), FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+				Style:          core.Style{Height: core.Pt(40), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				TrackStyle:     core.Style{Height: core.Pt(40)},
 				IndicatorStyle: core.Style{Height: core.Pt(4), Margin: core.Edges{Top: 18}, CornerRadius: 2, Background: p.press},
 				RangeStyle:     core.Style{Height: core.Pt(4), CornerRadius: 2, Background: p.accent},
@@ -308,9 +308,9 @@ func (a *app) mvView() core.Node {
 			Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(4, 12)}, Children: []core.Node{
 					a.phoneIcon(p, "mv-close", i18n.T("Close"), lucideX, p.text, func() { a.closeMV(true) }),
-					core.Text{Content: r.track.Name, MaxLines: 1, Style: core.Style{MinWidth: core.Pt(0), FlexShrink: 1, FontSize: 16, FontWeight: core.FontWeightMedium, Color: p.text}},
+					core.Text{Content: r.track.Name, MaxLines: 1, Style: core.Style{MinWidth: core.Pt(0), FlexShrink: core.Shrink(1), FontSize: 16, FontWeight: core.FontWeightMedium, Color: p.text}},
 				}},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinHeight: core.Pt(0), Background: core.RGB(0x000000),
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Background: core.RGB(0x000000),
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{
 					core.Dynamic(func(*core.Scope) core.Node {
 						source := r.source.Get()

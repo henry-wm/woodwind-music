@@ -167,7 +167,7 @@ func themeOptionCard(p palette, testID, title, subtitle string, preview core.Nod
 		Children: []core.Node{
 			core.View{
 				Style: core.Style{
-					Height: core.Pt(72), FlexShrink: 0, Background: p.hover,
+					Height: core.Pt(72), FlexShrink: core.NoShrink, Background: p.hover,
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				},
 				Children: previewChildren,
@@ -271,7 +271,7 @@ func (a *app) themeFrostControl(cx *core.Scope, p palette, backdropActive, phone
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, Gap: 10},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Column, Gap: 2, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)},
+						Style: core.Style{Direction: core.Column, Gap: 2, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						Children: []core.Node{
 							text(i18n.T("Frosted Glass"), 12.5, core.FontWeightSemibold, p.text),
 							core.Text{Content: sub, Style: core.Style{FontSize: 11.5, Color: p.muted}},
@@ -284,7 +284,7 @@ func (a *app) themeFrostControl(cx *core.Scope, p palette, backdropActive, phone
 							Background:   p.hover,
 							BorderWidth:  0.5,
 							BorderColor:  p.hairline,
-							FlexShrink:   0,
+							FlexShrink:   core.NoShrink,
 						},
 						Children: []core.Node{core.Text{
 							TestID:      "settings-theme-frost-value",

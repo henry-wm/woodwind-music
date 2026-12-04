@@ -429,7 +429,7 @@ func (a *app) wallView(cx *core.Scope, p palette, white core.Color) core.Node {
 		TestID: "wall-view",
 		Style: core.Style{
 			FlexGrow:   1,
-			FlexShrink: 1,
+			FlexShrink: core.Shrink(1),
 			FlexBasis:  core.Pt(0),
 			MinHeight:  core.Pt(0),
 			Position:   core.Relative,
@@ -477,7 +477,7 @@ func (a *app) wallSongHeader(cx *core.Scope, p palette, tr *music.Track, top, h 
 		Style: core.Style{
 			Width:        core.Pt(coverSize),
 			Height:       core.Pt(coverSize),
-			FlexShrink:   0,
+			FlexShrink:   core.NoShrink,
 			CornerRadius: 16,
 			ShadowColor:  core.RGBA(0x000000, 0.55),
 			ShadowRadius: 24,
@@ -517,7 +517,7 @@ func (a *app) wallSongHeader(cx *core.Scope, p palette, tr *music.Track, top, h 
 	})
 
 	info := core.View{
-		Style: core.Style{Width: core.Pt(440), FlexShrink: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 4},
+		Style: core.Style{Width: core.Pt(440), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 4},
 		Children: []core.Node{
 			a.radioChip(),
 			core.View{
@@ -527,7 +527,7 @@ func (a *app) wallSongHeader(cx *core.Scope, p palette, tr *music.Track, top, h 
 						TestID:   "wall-title",
 						Content:  tr.Name,
 						MaxLines: 1,
-						Style:    core.Style{FlexShrink: 1, MinWidth: core.Pt(0), FontSize: 24, FontWeight: core.FontWeightBold, LetterSpacing: -0.4, Color: white},
+						Style:    core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 24, FontWeight: core.FontWeightBold, LetterSpacing: -0.4, Color: white},
 					},
 					a.npLikeButton(p, *tr, 20, core.Style{Width: core.Pt(30), Height: core.Pt(30), Direction: core.Row, AlignItems: core.AlignCenter,
 						JustifyContent: core.JustifyCenter, CornerRadius: 15, Hover: &core.Style{Background: core.RGBA(0xffffff, 0.1)}}),
