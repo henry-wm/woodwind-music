@@ -235,6 +235,7 @@ var zhCN = map[string]string{
 	"Back":                               "返回",
 	"Bring All to Front":                 "前置全部窗口",
 	"Buffering…":                         "正在缓冲…",
+	"Long press to play or pause":        "长按播放或暂停",
 	"Cache":                              "缓存",
 	"Cancel":                             "取消",
 	"Change Repeat Mode":                 "切换循环模式",

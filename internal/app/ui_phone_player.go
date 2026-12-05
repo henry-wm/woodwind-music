@@ -119,7 +119,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 				}, Children: []core.Node{
 					a.playbackModeButton("np-playback-mode", 23, white, sideStyle),
 					a.phoneIcon(ink, "np-previous", i18n.T("Previous"), lucidePrev, white, a.pl.Prev),
-					a.phonePlayButton(ink, "np-play-pause", true),
+					a.phonePlayButton(ink, "np-play-pause"),
 					a.phoneIcon(ink, "np-next", i18n.T("Next"), lucideNext, white, a.pl.Next),
 					base.Button{TestID: "np-playback-options", LabelFunc: a.playbackOptionsLabel, Style: sideStyle,
 						Expanded: func() bool { return a.phoneSheet.Get() == "playback-options" },
@@ -135,6 +135,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 								}
 								return i18n.T("Lyrics")
 							}, Style: core.Style{FontSize: phoneFontBody, Color: ink.muted}}}},
+					a.phoneIcon(ink, "np-queue", i18n.T("Up Next"), lucideList, ink.muted, func() { a.openPhoneSheet("queue") }),
 					base.Button{TestID: "np-details", Label: i18n.T("Details"), OnPress: func(core.PressEvent) {
 						if err := a.pl.Err(); err != "" {
 							a.phoneMessage = err

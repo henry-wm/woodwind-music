@@ -1062,7 +1062,7 @@ func (a *app) searchHeader(p palette, r route) core.Node {
 			}
 		}
 		tabs = append(tabs, base.Button{TestID: "search-tab-" + string(kind), Label: i18n.T(k.label), OnPress: func(core.PressEvent) {
-			a.open(route{page: pageSearch, query: r.query, kind: kind})
+			a.showSearchRoute(route{page: pageSearch, query: r.query, kind: kind})
 		}, Style: tabStyle,
 			Children: []core.Node{text(i18n.T(k.label), 13, core.FontWeightSemibold, fg)}})
 	}

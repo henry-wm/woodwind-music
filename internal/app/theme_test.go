@@ -245,15 +245,15 @@ func TestThemeSwitchingDesktopMobileAndPersistence(t *testing.T) {
 		t.Fatalf("expected persisted frost level 0, got %d", persisted.frostLevel())
 	}
 
-	// Resize to mobile layout and verify portrait backdrop + mini-progress-thumb + frost sync.
+	// Verify that the seasonal theme also applies to the phone player and backdrop.
+	a.post(func() { reviewTrack(a); a.closeNowPlaying() })
+	ui.Settle()
 	ui.Resize(390, 844)
 	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Query("id:phone-navigation")) > 0 })
 	if len(ui.Query("id:theme-backdrop")) == 0 {
 		t.Fatal("mobile layout should mount theme-backdrop")
 	}
-	if len(ui.Query("id:mini-progress-thumb")) == 0 {
-		t.Fatal("mobile mini player should render mini-progress-thumb under seasonal theme")
-	}
+	ui.Find("id:phone-navigation >> id:phone-disc-progress")
 	a.post(func() { a.setThemeFrost(85) })
 	ui.WaitUntil(2*time.Second, func() bool { return a.palette(a.cx).frostLevel == 85 })
 	if len(a.palette(a.cx).frostFilters(22)) == 0 {

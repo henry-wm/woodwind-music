@@ -122,7 +122,7 @@ func TestPlayPauseKeepsArtworkMounted(t *testing.T) {
 				return a.pl.Playing() && !a.pl.Loading() && lyricsLoaded && a.tintDone[first]
 			})
 
-			checkToggle := func(button string, daily bool, covers ...string) {
+			checkToggle := func(button string, press func(string), daily bool, covers ...string) {
 				t.Helper()
 				before := make([][]*nsgotest.View, len(covers))
 				for i, selector := range covers {
@@ -132,7 +132,7 @@ func TestPlayPauseKeepsArtworkMounted(t *testing.T) {
 					}
 				}
 				for _, playing := range []bool{false, true} {
-					ui.Press(button)
+					press(button)
 					if a.pl.Playing() != playing {
 						t.Fatalf("%s did not change playback to %v", button, playing)
 					}
@@ -152,10 +152,14 @@ func TestPlayPauseKeepsArtworkMounted(t *testing.T) {
 					}
 				}
 			}
-			checkToggle("id:play-pause", true, "id:bar-open", "id:daily")
+			if layout.os == core.OSAndroid {
+				checkToggle("id:bar-open", ui.LongPress, true, "id:bar-open", "id:daily")
+			} else {
+				checkToggle("id:play-pause", ui.Press, true, "id:bar-open", "id:daily")
+			}
 			ui.Press("id:bar-open")
 			ui.Advance(time.Second)
-			checkToggle(layout.fullButton, false, "id:np-cover")
+			checkToggle(layout.fullButton, ui.Press, false, "id:np-cover")
 			a.post(a.pl.Next)
 			ui.WaitUntil(3*time.Second, func() bool {
 				images := artworkViews(ui.Find("id:np-cover"))

@@ -48,15 +48,11 @@ func (a *app) phoneRadioPage(cx *core.Scope, p palette, d *extraData, r route) c
 		tr = a.pl.Current()
 	}
 	safe, size := cx.Env().SafeArea(), cx.Env().Window()
-	mini := core.Points(66)
-	if tr != nil {
-		mini = 0
-	}
 	channel := core.Points(0)
 	if len(d.stations) > 1 {
 		channel = 56
 	}
-	coverSize := min(size.Width-safe.Left-safe.Right-88, 280, max(88, size.Height-safe.Top-safe.Bottom-64-58-mini-channel-184-core.Points(max(0, cx.Env().FontScale()-1))*92))
+	coverSize := min(size.Width-safe.Left-safe.Right-88, 280, max(88, size.Height-safe.Top-safe.Bottom-64-phoneBottomBarHeight-channel-184-core.Points(max(0, cx.Env().FontScale()-1))*92))
 	white := core.RGB(0xffffff)
 	ink := palette{bg: core.RGB(0x292937), text: white, muted: white.Faded(.65), faint: white.Faded(.3), sidebar: white.Faded(.1), hover: white.Faded(.12), press: white.Faded(.18), accent: white, onAccent: p.bg}
 	title, by, art := i18n.T("Hear something new"), st.Description, ""
@@ -82,7 +78,7 @@ func (a *app) phoneRadioPage(cx *core.Scope, p palette, d *extraData, r route) c
 			}
 			like = base.Button{TestID: "radio-like", Label: i18n.T("Like"), Selected: func() bool { return a.isTrackLiked(*tr) }, OnPress: func(core.PressEvent) { a.toggleTrackLike(*tr) }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: ink.press}}, Children: []core.Node{icon(glyph, 24, white)}}
 		}
-		play := a.phonePlayButton(ink, "radio-play", true)
+		play := a.phonePlayButton(ink, "radio-play")
 		controls = append(controls, like, play, a.phoneIcon(ink, "radio-next", i18n.T("Next"), lucideNext, white, func() { a.cancelFocusResume(); a.pl.Next(); a.heartbeat() }))
 	}
 	deep, rich := nowPlayingColors(core.RGB(0x62556f))

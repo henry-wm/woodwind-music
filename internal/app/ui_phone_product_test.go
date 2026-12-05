@@ -83,7 +83,7 @@ func phoneProductFixture(t *testing.T) (*nsgotest.App, *app) {
 		r := route{page: pageSearch, src: src.Info().ID, query: "晚风", kind: music.SearchTracks}
 		a.searches[r] = &searchData{loaded: true, res: music.SearchResult{Tracks: tracks}}
 		a.route.Set(route{page: pageHome, src: src.Info().ID})
-		a.phoneTabs = [3]phoneTabState{{route: route{page: pageHome, src: src.Info().ID}}, {route: route{page: pageLibrary, src: src.Info().ID}}, {route: route{page: pageSearch, src: src.Info().ID}}}
+		a.phoneTabs = phoneRootTabs(src.Info().ID)
 		a.playRev.Update(func(n int) int { return n + 1 })
 		a.bump()
 	})
@@ -112,7 +112,13 @@ func TestPhoneProductInformationHierarchy(t *testing.T) {
 	ui.Press("id:phone-account")
 	ui.Find("id:open-settings")
 	ui.Back()
-	ui.Press("id:phone-tab-search")
+	ui.Resize(320, 568)
+	ui.SetEnvironment(core.Environment{OS: core.OSAndroid, Locale: "zh-CN", FontScale: 1.5, SafeArea: core.Edges{Top: 24, Bottom: 24}})
+	for _, id := range []string{"phone-sources", "phone-search", "phone-account", "open-settings"} {
+		phoneWithin(t, ui, id, 320, 568)
+	}
+	ui.Press("id:phone-search")
+	phoneWithin(t, ui, "search-input", 320, 568)
 	ui.Find("text:今天想听些什么？")
 	a.post(func() {
 		a.query.Set("晚风")
@@ -148,7 +154,7 @@ func TestPhoneProductShots(t *testing.T) {
 		ui.Press("id:phone-tab-library")
 		ui.Advance(200 * time.Millisecond)
 		ui.Screenshot("product-library-" + suffix)
-		ui.Press("id:phone-tab-search")
+		ui.Press("id:phone-search")
 		ui.Screenshot("product-search-" + suffix)
 		a.post(func() {
 			a.query.Set("晚风")
@@ -163,7 +169,11 @@ func TestPhoneProductShots(t *testing.T) {
 		a.post(func() { a.route.Set(route{page: pageBrowse, id: "charts", src: a.source().Info().ID}); a.bump() })
 		ui.Settle()
 		ui.Screenshot("product-charts-" + suffix)
-		a.post(func() { a.route.Set(route{page: pageHome, src: a.source().Info().ID}); a.phoneTab = 0; a.bump() })
+		a.post(func() {
+			a.route.Set(route{page: pageHome, src: a.source().Info().ID})
+			a.phoneTab = phoneTabDiscover
+			a.bump()
+		})
 		ui.Settle()
 	}
 	a.post(func() { a.cx.SetAppearance(core.AppearanceLight); a.openNowPlaying() })

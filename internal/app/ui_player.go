@@ -28,9 +28,6 @@ func (a *app) displayedTrack(cx *core.Scope) *core.Memo[*music.Track] {
 // playerBar is the strip along the foot: what plays, the transport, its
 // progress and the volume.
 func (a *app) playerBar(cx *core.Scope, p palette) core.Node {
-	if a.phoneLayout(cx) {
-		return a.phonePlayerBar(cx, p)
-	}
 	track := a.displayedTrack(cx)
 	left := core.Dynamic(func(*core.Scope) core.Node { return a.barTrack(p, track.Get()) })
 	controls := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2}, Children: a.transport(cx, "bar-playback-options", p, p.muted, 18)}

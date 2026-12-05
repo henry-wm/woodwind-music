@@ -16,9 +16,22 @@ func (a *app) phoneLayout(cx *core.Scope) bool {
 	return width > 0 && width < 720
 }
 
+const (
+	phoneTabDiscover = iota
+	phoneTabLibrary
+	phoneTabCount
+)
+
 type phoneTabState struct {
 	route            route
 	history, forward []route
+}
+
+func phoneRootTabs(source string) [phoneTabCount]phoneTabState {
+	return [phoneTabCount]phoneTabState{
+		phoneTabDiscover: {route: route{page: pageHome, src: source}},
+		phoneTabLibrary:  {route: route{page: pageLibrary, src: source}},
+	}
 }
 
 // Each primary destination retains its own detail stack and scroll positions.
@@ -43,11 +56,7 @@ func (a *app) phoneView(cx *core.Scope, p palette) core.Node {
 			core.Dynamic(func(cx *core.Scope) core.Node { a.rev.Get(); return a.page(cx, p) }),
 		}},
 		core.Show{When: func() bool { return cx.Env().KeyboardHeight() == 0 }, Then: func(cx *core.Scope) core.Node {
-			return core.Group{core.Show{When: func() bool {
-				a.playRev.Get()
-				src, _, _ := radioParts(a.pl.Radio())
-				return a.route.Get().page != pageStations || src != a.source().Info().ID
-			}, Then: func(cx *core.Scope) core.Node { return a.phonePlayerBar(cx, p) }}, a.phoneNavigation(cx, p)}
+			return a.phoneNavigation(cx, p)
 		}},
 		core.Show{When: a.np.Get, Then: func(cx *core.Scope) core.Node { return a.phoneNowPlaying(cx, p) }},
 		a.fullscreenSettings(),
@@ -62,10 +71,13 @@ func (a *app) phoneIcon(p palette, id, label string, svg *core.SVG, color core.C
 			CornerRadius: 24, Active: &core.Style{Background: p.press}}, Children: []core.Node{icon(svg, 23, color)}}
 }
 
-func (a *app) phoneSourceButton(p palette, id string) core.Node {
+func (a *app) phoneSourceButton(cx *core.Scope, p palette, id string) core.Node {
 	width := core.Points(118)
 	page := a.route.GetUntracked().page
-	if page != pageHome && page != pageLibrary && page != pageSearch {
+	safe := cx.Env().SafeArea()
+	if cx.Env().Window().Width-safe.Left-safe.Right <= 350 {
+		width = 80
+	} else if page != pageHome && page != pageLibrary {
 		width = 88
 	}
 	pillBg := p.surface
@@ -81,13 +93,30 @@ func (a *app) phoneSourceButton(p palette, id string) core.Node {
 }
 
 func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
-	return core.View{TestID: "phone-header", Style: core.Style{FlexShrink: core.NoShrink, ZIndex: 2, Background: p.contentSurfaceBg(), Padding: core.Symmetric(4, 16)}, Children: []core.Node{
-		core.Show{When: func() bool { return a.route.Get().page == pageSearch }, Then: func(*core.Scope) core.Node { return a.phoneSearchField(p) }, Else: func(cx *core.Scope) core.Node {
+	const searchBackWidth = 48
+	safe := cx.Env().SafeArea()
+	padding := core.Points(16)
+	if cx.Env().Window().Width-safe.Left-safe.Right <= 350 {
+		padding = 12
+	}
+	return core.View{TestID: "phone-header", Style: core.Style{FlexShrink: core.NoShrink, ZIndex: 2, Background: p.contentSurfaceBg(), Padding: core.Symmetric(4, padding)}, Children: []core.Node{
+		core.Show{When: func() bool { return a.route.Get().page == pageSearch }, Then: func(cx *core.Scope) core.Node {
+			// Search keeps the same input mounted as its result route changes.
+			fieldWidth := cx.Env().Window().Width - safe.Left - safe.Right - padding*2
+			return core.View{Style: core.Style{MinHeight: core.Pt(52), Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
+				core.Show{When: func() bool { a.route.Get(); return len(a.history) > 0 }, Then: func(*core.Scope) core.Node {
+					return a.phoneIcon(p, "phone-search-back", i18n.T("Back"), lucideChevronLeft, p.text, a.back)
+				}},
+				core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+					phoneSearchBox{a: a, p: p, suggestionWidth: fieldWidth - searchBackWidth},
+				}},
+			}}
+		}, Else: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				a.rev.Get()
 				r := a.route.Get()
 				title := i18n.T("Discover")
-				if a.phoneTab == 1 || r.page == pageLibrary {
+				if a.phoneTab == phoneTabLibrary || r.page == pageLibrary {
 					title = i18n.T("Music Library")
 				}
 				switch r.page {
@@ -118,12 +147,15 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 				if len(a.history) > 0 {
 					children = append(children, a.phoneIcon(p, "phone-back", i18n.T("Back"), lucideChevronLeft, p.text, a.back))
 				}
-				children = append(children, core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontHeader, FontWeight: core.FontWeightSemibold, Color: p.text}})
+				children = append(children, core.Text{Content: title, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontHeader, FontWeight: core.FontWeightSemibold, Color: p.text}})
 				id := "phone-source-switcher"
 				if r.page == pageLibrary {
 					id = "phone-sources"
 				}
-				children = append(children, a.phoneSourceButton(p, id))
+				children = append(children, a.phoneSourceButton(cx, p, id))
+				if r.page == pageHome || r.page == pageLibrary {
+					children = append(children, a.phoneIcon(p, "phone-search", i18n.T("Search"), lucideSearch, p.muted, a.openPhoneSearch))
+				}
 				if a.source() == a.local {
 					if r.page == pageHome {
 						children = append(children, a.phoneIcon(p, "phone-add-folder", i18n.T("Add Folder…"), lucideFolder, p.muted, a.pickFolders))
@@ -144,14 +176,23 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(52), Gap: 6}, Children: children}
 			})
 		}},
+		core.Show{When: func() bool { a.rev.Get(); return a.importing }, Then: func(*core.Scope) core.Node {
+			return core.Text{TestID: "phone-import-status", Content: i18n.T("Importing music…"),
+				Style: core.Style{FontSize: phoneFontCaption, Color: p.muted, Padding: core.Symmetric(4, 0)}}
+		}},
 	}}
 }
 
-func (a *app) phoneSearchField(p palette) core.Node { return phoneSearchBox{a, p} }
+func (a *app) openPhoneSearch() {
+	if a.route.GetUntracked().page != pageSearch {
+		a.open(route{page: pageSearch})
+	}
+}
 
 type phoneSearchBox struct {
-	a *app
-	p palette
+	a               *app
+	p               palette
+	suggestionWidth core.Points
 }
 
 func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
@@ -169,7 +210,12 @@ func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
 	}
 	return core.Group{
 		musicSearchField{p: p, anchor: anchor, testID: "search-box", clearID: "clear-search",
-			onClear: func() { a.query.Set(""); a.open(route{page: pageSearch}); a.searchRef.Focus(); a.searchOpen.Set(true) },
+			onClear: func() {
+				a.query.Set("")
+				a.showSearchRoute(route{page: pageSearch})
+				a.searchRef.Focus()
+				a.searchOpen.Set(true)
+			},
 			input: core.Input{Ref: a.searchRef, TestID: "search-input", Label: i18n.T("Search"), Placeholder: i18n.T("Songs, artists, albums"), Value: a.query.Get,
 				ReturnKeyType: core.ReturnKeySearch, SubmitBehavior: core.SubmitBehaviorSubmit,
 				OnFocus: func() { focused.Set(true); a.searchOpen.Set(true); a.requestSuggestions(a.query.GetUntracked()) }, OnBlur: func() { focused.Set(false); close(); a.dismissSuggestions() },
@@ -179,7 +225,7 @@ func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
 			return focused.Get() && !composing.Get() && a.searchOpen.Get() && len(a.searchSuggestions()) > 0
 		}, Then: func(cx *core.Scope) core.Node {
 			return core.Overlay{Anchor: anchor, TestID: "phone-search-suggestions", Placement: core.PlaceBottom, Align: core.AlignStart, Offset: 6, Margin: 8, OnCancel: close, OnPressOutside: func(core.Point) { close() },
-				Style: core.Style{Width: core.Pt(cx.Env().Window().Width - 32), Background: p.bg, CornerRadius: 14, Padding: core.All(6), ShadowColor: p.cardShade, ShadowRadius: 12},
+				Style: core.Style{Width: core.Pt(s.suggestionWidth), Background: p.bg, CornerRadius: 14, Padding: core.All(6), ShadowColor: p.cardShade, ShadowRadius: 12},
 				Children: []core.Node{core.Dynamic(func(*core.Scope) core.Node {
 					var rows []core.Node
 					for i, item := range a.searchSuggestions() {
@@ -206,156 +252,16 @@ func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *app) phoneNavigation(cx *core.Scope, p palette) core.Node {
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		a.route.Get()
-		a.navigationRev.Get()
-		var tabs []core.Node
-		for i, tab := range []struct {
-			id, label string
-			svg       *core.SVG
-		}{
-			{"phone-tab-home", i18n.T("Discover"), lucideHome}, {"phone-tab-library", i18n.T("Music Library"), lucideList}, {"phone-tab-search", i18n.T("Search"), lucideSearch},
-		} {
-			index := i
-			color := p.muted
-			if i == a.phoneTab {
-				color = p.accent
-			}
-			var tabChildren []core.Node
-			if i == a.phoneTab && p.themed {
-				tabChildren = append(tabChildren, core.View{
-					Style: core.Style{
-						Position:      core.Absolute,
-						Top:           core.Pt(0),
-						Width:         core.Pt(26),
-						Height:        core.Pt(2.5),
-						CornerRadius:  2,
-						Background:    p.accent,
-						Gradients:     p.accentGradient(90),
-						PointerEvents: core.PointerEventsNone,
-					},
-				})
-			}
-			tabChildren = append(tabChildren, icon(tab.svg, 21, color), text(tab.label, 10, core.FontWeightMedium, color))
-			tabs = append(tabs, base.Button{TestID: tab.id, Label: tab.label, Selected: func() bool { return index == a.phoneTab },
-				OnPress: func(core.PressEvent) { a.selectPhoneTab(index) }, Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), Height: core.Pt(58),
-					Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 4, Active: &core.Style{Background: p.hover}},
-				Children: tabChildren})
-		}
-		navBg := p.playerBar
-		if navBg == 0 {
-			navBg = p.bg
-		}
-		return core.View{TestID: "phone-navigation", Style: core.Style{Direction: core.Row, FlexShrink: core.NoShrink, ZIndex: 2, Background: navBg, BackdropFilters: p.frostFilters(22), Borders: core.Edges{Top: 1}, BorderColor: p.hairline}, Children: tabs}
-	})
-}
-
-func (a *app) phonePlayerBar(cx *core.Scope, p palette) core.Node {
-	track := a.displayedTrack(cx)
-	return core.View{TestID: "player-bar", Style: core.Style{FlexShrink: core.NoShrink, ZIndex: 2, Padding: core.Edges{Top: 3, Left: 12, Right: 12, Bottom: 3}, Background: p.contentSurfaceBg()}, Children: []core.Node{
-		core.View{Style: core.Style{CornerRadius: 16, Background: p.sidebar, BackdropFilters: p.frostFilters(22), BorderWidth: 0.75, BorderColor: p.hairline, Overflow: core.Hidden}, Children: []core.Node{
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				tr := track.Get()
-				title, art := i18n.T("Not Playing"), ""
-				if tr != nil {
-					title, art = tr.Name, tr.Album.ImageURL
-				}
-				return core.View{Style: core.Style{Height: core.Pt(60), Direction: core.Row, AlignItems: core.AlignCenter, Padding: core.Symmetric(0, 8), Gap: 2}, Children: []core.Node{
-					base.Button{TestID: "bar-open", Label: i18n.T("Now Playing"), OnPress: func(core.PressEvent) {
-						if tr != nil {
-							if err := a.pl.Err(); err != "" {
-								a.phoneMessage = err
-								a.openPhoneSheet("playback-error")
-							} else {
-								a.openNowPlaying()
-							}
-						}
-					}, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(56), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-						a.cover(p, art, 40, 10), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
-							core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: phoneFontBody, FontWeight: core.FontWeightMedium, Color: p.text}},
-							core.Text{TestID: "playback-status", ContentFunc: func() string {
-								a.tick.Get()
-								a.rev.Get()
-								if a.pl.Err() != "" {
-									return i18n.T("Playback unavailable")
-								}
-								if a.importing {
-									return i18n.T("Importing music…")
-								}
-								if a.pl.Loading() {
-									return i18n.T("Buffering…")
-								}
-								if tr != nil {
-									label := tr.ArtistNames()
-									if tr.Source != "" && tr.Source != a.source().Info().ID {
-										if src := a.sourceByID(tr.Source); src != nil {
-											label += " · " + src.Info().Name
-										}
-									}
-									return label
-								}
-								return i18n.T("Choose a song to start listening")
-							}, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: p.muted}},
-						}},
-					}}, a.phonePlayButton(p, "play-pause", false), a.phoneIcon(p, "bar-queue", i18n.T("Up Next"), lucideList, p.muted, func() { a.openPhoneSheet("queue") }),
-				}}
-			}),
-			core.View{TestID: "mini-progress", StyleFunc: func() core.Style {
-				a.tick.Get()
-				percent := float32(0)
-				if d := a.pl.Duration(); d > 0 {
-					percent = float32(a.pl.Position()) / float32(d) * 100
-				}
-				s := core.Style{Position: core.Absolute, Left: core.Pt(0), Bottom: core.Pt(0), Width: core.Pct(min(100, max(0, percent))), Height: core.Pt(2.5), Background: p.accent.Faded(.85)}
-				if p.themed {
-					s.Gradients = p.accentGradient(90)
-				}
-				return s
-			}},
-			core.Show{When: func() bool { return p.themed && p.thumbSVG != nil }, Then: func(*core.Scope) core.Node {
-				return core.View{
-					TestID:        "mini-progress-thumb",
-					PointerEvents: core.PointerEventsNone,
-					StyleFunc: func() core.Style {
-						a.tick.Get()
-						percent := float32(0)
-						if d := a.pl.Duration(); d > 0 {
-							percent = float32(a.pl.Position()) / float32(d) * 100
-						}
-						return core.Style{
-							Position:       core.Absolute,
-							Left:           core.Pct(min(97, max(3, percent))),
-							Bottom:         core.Pt(-2),
-							Width:          core.Pt(11),
-							Height:         core.Pt(11),
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Transform:      core.Transform{TranslateXPercent: -50},
-							PointerEvents:  core.PointerEventsNone,
-						}
-					},
-					Children: []core.Node{icon(p.thumbSVG, 11, p.accent)},
-				}
-			}},
-		}},
-	}}
-}
-
-func (a *app) phonePlayButton(p palette, id string, large bool) core.Node {
-	side, glyph, bg, fg := core.Points(48), core.Points(24), core.Color(0), p.text
-	if large {
-		side, glyph, bg, fg = 68, 32, p.text, p.bg
-	}
+func (a *app) phonePlayButton(p palette, id string) core.Node {
 	return base.Button{TestID: id, Label: i18n.T("Play/Pause"), Disabled: func() bool { return a.pl.Current() == nil }, OnPress: func(core.PressEvent) { a.toggle() },
-		Style: core.Style{Width: core.Pt(side), Height: core.Pt(side), FlexShrink: core.NoShrink, CornerRadius: side / 2, Background: bg,
+		Style: core.Style{Width: core.Pt(68), Height: core.Pt(68), FlexShrink: core.NoShrink, CornerRadius: 34, Background: p.text,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.6)}}, Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
 			a.playRev.Get()
 			if a.pl.Playing() {
 				return lucidePause
 			}
 			return lucidePlay
-		}, Style: core.Style{Width: core.Pt(glyph), Height: core.Pt(glyph), Color: fg}}}}
+		}, Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), Color: p.bg}}}}
 }
 
 func (a *app) phoneTrackRow(p palette, tracks []music.Track, i int, playlist string) core.Node {

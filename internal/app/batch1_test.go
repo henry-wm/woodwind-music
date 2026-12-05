@@ -190,11 +190,9 @@ func TestSearchSuggestDesktopAndPhone(t *testing.T) {
 		return phoneApp.view(cx)
 	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{Locale: "en", OS: core.OSAndroid, Idiom: core.IdiomPhone}))
 
-	phoneApp.post(func() {
-		phoneApp.switchSource("mock")
-		phoneApp.selectPhoneTab(2)
-	})
+	phoneApp.post(func() { phoneApp.switchSource("mock") })
 	phoneUI.Settle()
+	phoneUI.Press("id:phone-search")
 	phoneUI.Type("id:search-input", "sora")
 	phoneUI.WaitUntil(2*time.Second, func() bool {
 		return phoneUI.Exists(`text:"sora live"`) && phoneUI.Exists(`text:"sora acoustic"`)

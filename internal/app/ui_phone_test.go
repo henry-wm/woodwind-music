@@ -41,7 +41,9 @@ func TestPhoneNavigationAndSearch(t *testing.T) {
 	ui.Press("id:phone-songs")
 	ui.WaitUntil(time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
 	libraryRoute := a.route.GetUntracked()
-	ui.Press("id:phone-tab-search")
+	ui.Press("id:phone-tab-home")
+	ui.Press("id:phone-search")
+	ui.Find("id:phone-search-back")
 	ui.Focus("id:search-input")
 	input := ui.Find("id:search-input").ID
 	ui.Type("id:search-input", "春日影")
@@ -67,44 +69,73 @@ func TestPhoneNavigationAndSearch(t *testing.T) {
 	if a.settingsInMain {
 		t.Fatal("Back did not close phone settings")
 	}
-	ui.Press("id:phone-tab-search")
+	ui.Press("id:phone-search")
+	ui.Focus("id:search-input")
+	ui.Type("id:search-input", "晚风")
+	ui.Submit("id:search-input")
+	ui.Find("id:phone-search-back")
+	ui.Press("id:phone-search-back")
+	if a.route.GetUntracked().page != pageLibrary {
+		t.Fatal("search did not return to the library after submitting a query")
+	}
+	ui.Press("id:phone-tab-home")
 	if a.route.GetUntracked() != searchRoute || ui.Find("id:search-input").Text != "春日影" {
-		t.Fatal("search tab did not restore its query and result")
+		t.Fatal("discovery stack did not restore its search query and result")
 	}
 	ui.Press("id:clear-search")
 	if a.route.GetUntracked().page != pageSearch || a.query.GetUntracked() != "" {
 		t.Fatal("clear left the Search destination")
 	}
 	ui.SetEnvironment(core.Environment{OS: core.OSAndroid, Locale: "zh-CN", SafeArea: core.Edges{Top: 24, Bottom: 24}, KeyboardHeight: 300})
-	if ui.Exists("id:phone-navigation") || ui.Exists("id:player-bar") {
+	if ui.Exists("id:phone-navigation") || ui.Exists("id:bar-open") {
 		t.Fatal("bottom chrome covers the keyboard")
 	}
 	ui.SetEnvironment(core.Environment{OS: core.OSAndroid, Locale: "zh-CN", SafeArea: core.Edges{Top: 24, Bottom: 24}})
 	ui.Find("id:phone-navigation")
+	if ui.Exists("id:phone-search-suggestions") {
+		ui.Back()
+		if a.route.GetUntracked().page != pageSearch {
+			t.Fatal("system Back left search while dismissing suggestions")
+		}
+	}
+	ui.Back()
+	if a.route.GetUntracked().page != pageHome {
+		t.Fatal("system Back did not return to discovery from search")
+	}
+	ui.Key("mod+f")
+	if !ui.Find("id:search-input").Focused {
+		t.Fatal("search shortcut did not focus the phone field")
+	}
 }
 
 func TestPhonePlayerAndSheets(t *testing.T) {
 	ui, a := startPhone(t)
+	ui.Find("id:phone-disc-cover")
+	if ui.Exists("id:phone-disc-progress") || ui.Exists("id:player-bar") || ui.Exists("id:phone-tab-search") {
+		t.Fatal("an empty player should show only its placeholder in the bottom navigation")
+	}
 	a.post(func() { reviewTrack(a); a.closeNowPlaying() })
 	ui.Settle()
-	ui.Press("id:bar-queue")
-	ui.Find("id:phone-queue")
-	ui.Back()
 	for _, size := range []core.Size{{Width: 320, Height: 568}, {Width: 390, Height: 844}, {Width: 430, Height: 932}} {
 		ui.Resize(size.Width, size.Height)
-		for _, id := range []string{"phone-header", "player-bar", "phone-navigation", "play-pause", "bar-queue"} {
+		for _, id := range []string{"phone-header", "phone-navigation", "phone-tab-home", "bar-open", "phone-disc-progress", "phone-tab-library"} {
 			phoneWithin(t, ui, id, size.Width, size.Height)
 		}
-		if ui.Find("id:player-bar").Frame.Size.Height > 68 {
-			t.Fatal("mini player grew into desktop controls")
+		left, disc, right := reviewBounds(ui.Find("id:phone-tab-home")), reviewBounds(ui.Find("id:bar-open")), reviewBounds(ui.Find("id:phone-tab-library"))
+		nav, content := reviewBounds(ui.Find("id:phone-navigation")), reviewBounds(ui.Find("id:app-content"))
+		if disc.Origin.X+disc.Size.Width/2 != size.Width/2 || left.Origin.X+left.Size.Width > disc.Origin.X || disc.Origin.X+disc.Size.Width > right.Origin.X {
+			t.Fatalf("bottom navigation did not center the player between the tabs: %v %v %v", left, disc, right)
+		}
+		if nav.Size.Height != phoneBottomBarHeight || content.Origin.Y+content.Size.Height != nav.Origin.Y || disc.Origin.Y >= left.Origin.Y {
+			t.Fatalf("bottom navigation did not reserve a single row for the raised disc: %v %v %v", nav, content, disc)
 		}
 		ui.Press("id:bar-open")
-		for _, id := range []string{"np-close", "np-cover", "np-title", "np-play-pause", "np-playback-options", "progress"} {
+		for _, id := range []string{"np-close", "np-cover", "np-title", "np-play-pause", "np-playback-options", "np-queue", "progress"} {
 			phoneWithin(t, ui, id, size.Width, size.Height)
 		}
 		ui.Press("id:np-cover")
 		phoneWithin(t, ui, "lyrics-list", size.Width, size.Height)
-		pressPlaybackOption(ui, "np-playback-options", "queue")
+		ui.Press("id:np-queue")
 		ui.Find("id:phone-queue")
 		ui.Key("escape")
 		if a.phoneSheet.GetUntracked() != "" || !a.nowPlaying {
@@ -270,7 +301,7 @@ func TestPhoneLargeLibrary(t *testing.T) {
 		tracks[i] = music.Track{ID: fmt.Sprintf("large-%d", i), Name: fmt.Sprintf("Song %d", i)}
 	}
 	a.post(func() {
-		a.phoneTab = 1
+		a.phoneTab = phoneTabLibrary
 		a.route.Set(route{page: pageBrowse, id: "songs"})
 		a.browses["songs"] = &browseData{browse: &music.Browse{Title: "Songs", Sections: []music.Section{{Tracks: tracks}}}}
 		a.bump()

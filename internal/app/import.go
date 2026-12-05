@@ -13,7 +13,9 @@ import (
 func (a *app) importFolders(dirs []core.Directory) {
 	a.importing = true
 	a.bump()
-	a.say(i18n.T("Importing music…"))
+	if !a.phoneLayout(a.cx) {
+		a.say(i18n.T("Importing music…"))
+	}
 	ctx := a.cx.Context()
 	go func() {
 		var imported []string

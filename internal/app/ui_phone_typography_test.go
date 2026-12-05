@@ -60,7 +60,7 @@ func TestPhoneTypographyAcrossPages(t *testing.T) {
 							t.Errorf("%s oversized overlay %q: %g", name, v.Text, v.TextStyle.Font.Size)
 						}
 					}
-					for _, id := range []string{"play-pause", "bar-queue", "phone-tab-home"} {
+					for _, id := range []string{"bar-open", "np-queue", "phone-tab-home", "phone-tab-library", "phone-search", "phone-search-back"} {
 						if ui.Exists("id:" + id) {
 							b := ui.Find("id:" + id).Frame.Size
 							if b.Height < 48 || b.Width < 48 {

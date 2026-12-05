@@ -191,8 +191,8 @@ func (a *app) switchSource(id string) {
 	}
 	a.activateSource(id)
 	a.history, a.forward = nil, nil
-	a.phoneTabs = [3]phoneTabState{{route: route{page: pageHome, src: id}}, {route: route{page: pageLibrary, src: id}}, {route: route{page: pageSearch, src: id}}}
-	a.phoneTab = 0
+	a.phoneTabs = phoneRootTabs(id)
+	a.phoneTab = phoneTabDiscover
 	a.show(route{page: pageHome, src: id})
 }
 

@@ -364,7 +364,7 @@ type app struct {
 	queueAt           int
 	scroll            map[string]core.Points
 	phoneTab          int
-	phoneTabs         [3]phoneTabState
+	phoneTabs         [phoneTabCount]phoneTabState
 	phoneSheet        *core.Signal[string]
 	phoneLyrics       *core.Signal[bool]
 	phoneQueueOffset  core.Point
@@ -429,7 +429,7 @@ func newApp(cx *core.Scope) *app {
 		toast:            core.NewSignal(cx, ""),
 		phoneSheet:       core.NewSignal(cx, ""),
 		phoneLyrics:      core.NewSignal(cx, false),
-		phoneTabs:        [3]phoneTabState{{route: route{page: pageHome}}, {route: route{page: pageLibrary}}, {route: route{page: pageSearch}}},
+		phoneTabs:        phoneRootTabs(""),
 		artRev:           core.NewSignal(cx, 0),
 		dailyHover:       core.NewSignal(cx, false),
 		dailyTick:        core.NewSignal(cx, 0),
@@ -964,9 +964,13 @@ func (a *app) show(r route) {
 	a.closeNowPlaying()
 	a.phoneSheet.Set("")
 	a.searchOpen.Set(false)
-	if r.page == pageSearch && r.query != "" {
-		a.query.Set(r.query)
-		a.lastSearch = r
+	if r.page == pageSearch {
+		if r.query != "" || a.phoneLayout(a.cx) {
+			a.query.Set(r.query)
+		}
+		if r.query != "" {
+			a.lastSearch = r
+		}
 	}
 	a.route.Set(r)
 	a.reloadPage(r)
@@ -1316,14 +1320,30 @@ func (a *app) search(q string) {
 		kind = r.kind
 	}
 	r := route{page: pageSearch, query: q, kind: kind}
+	if current := a.route.GetUntracked(); current.page == pageSearch && a.phoneLayout(a.cx) {
+		r.src = current.src
+	}
 	a.lastSearch = r
 	a.rememberSearch(q)
 	if r == a.route.GetUntracked() {
 		a.loadSearch(r, true)
 		a.bump()
 	} else {
-		a.open(r)
+		a.showSearchRoute(r)
 	}
+}
+
+// On phones, queries and categories belong to the same search destination.
+func (a *app) showSearchRoute(r route) {
+	if a.phoneLayout(a.cx) && a.route.GetUntracked().page == pageSearch {
+		r.src = a.route.GetUntracked().src
+		if r != a.route.GetUntracked() {
+			a.forward = nil
+			a.show(r)
+		}
+		return
+	}
+	a.open(r)
 }
 
 const searchHistoryLimit = 20
@@ -1617,8 +1637,12 @@ func (a *app) searchFieldFocus(cx *core.Scope) {
 		return
 	}
 	if a.phoneLayout(cx) {
-		a.selectPhoneTab(2)
-		a.searchRef.Focus()
+		a.openPhoneSearch()
+		a.post(func() {
+			if a.route.GetUntracked().page == pageSearch {
+				a.searchRef.Focus()
+			}
+		})
 		return
 	}
 	if a.route.GetUntracked().page != pageSearch {

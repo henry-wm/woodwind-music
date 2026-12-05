@@ -56,7 +56,7 @@ func TestMusicSearchFieldStyleAcrossPages(t *testing.T) {
 			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: platform}))
 			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy && !a.likedBusy })
 			if platform == core.OSAndroid {
-				ui.Press("id:phone-tab-search")
+				ui.Press("id:phone-search")
 			}
 			type appearance struct {
 				box, input, clear      nsgotest.ViewStyle

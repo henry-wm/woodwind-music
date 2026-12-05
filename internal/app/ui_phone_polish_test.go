@@ -232,7 +232,7 @@ func TestPhoneSearchSuggestionsRespectComposition(t *testing.T) {
 	ui, a := startPhone(t)
 	a.post(func() { a.set.SearchHistory = []string{"春日影", "春风"} })
 	ui.Settle()
-	ui.Press("id:phone-tab-search")
+	ui.Press("id:phone-search")
 	ui.Focus("id:search-input")
 	ui.Compose("id:search-input", "chun")
 	ui.Submit("id:search-input")
@@ -317,8 +317,9 @@ func TestPhoneRadioSmallScreenControlsVisible(t *testing.T) {
 		for _, id := range []string{"radio-like", "radio-play", "radio-next"} {
 			phoneWithin(t, ui, id, size.Width, size.Height)
 		}
+		ui.Find("id:phone-navigation >> id:bar-open")
 		if ui.Exists("id:player-bar") {
-			t.Fatal("FM duplicates its transport in the mini player")
+			t.Fatal("FM still has a separate player row")
 		}
 		a.post(a.exitRadio)
 		ui.Settle()
@@ -350,7 +351,7 @@ func TestPhonePolishShots(t *testing.T) {
 	ui.Screenshot("polish-lyrics-small")
 	a.post(func() { a.closeNowPlaying(); a.active = a.local; a.route.Set(route{page: pageHome}); a.bump() })
 	ui.Settle()
-	ui.Press("id:phone-tab-search")
+	ui.Press("id:phone-search")
 	ui.Focus("id:search-input")
 	ui.Type("id:search-input", strings.Repeat("风", 2))
 	ui.Screenshot("polish-search-suggestions")
