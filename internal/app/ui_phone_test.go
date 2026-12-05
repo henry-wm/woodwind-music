@@ -250,7 +250,7 @@ func TestPhoneShots(t *testing.T) {
 			albums = append(albums, music.Album{ID: fmt.Sprint(i), Name: []string{"风与木的诗", "午后随想", "雨后的森林", "静静聆听"}[i%4], ImageURL: art, Artists: []music.Artist{{Name: "木听风"}}})
 		}
 		a.home = &music.Browse{Sections: []music.Section{{Title: "最近播放", Tracks: tracks}, {Title: "专辑", Albums: albums, MorePage: "albums"}}}
-		a.bump()
+		a.homeChanged()
 	})
 	ui.Settle()
 	ui.Advance(time.Second)

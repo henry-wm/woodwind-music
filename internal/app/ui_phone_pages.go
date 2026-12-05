@@ -14,37 +14,32 @@ import (
 // All sources share the phone's editorial layout. The source supplies content,
 // while the app keeps navigation, density and listening controls consistent.
 func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
-	if a.home == nil && a.homeErr == "" && a.homeBusy {
-		return a.phoneSkeleton(p, true)
-	}
-	if a.home == nil || len(a.home.Sections) == 0 {
-		if a.homeErr != "" {
-			return a.pageScroll(p, a.phoneNotice(p, "phone-home-retry", i18n.T("Couldn't refresh your music"), a.homeErr, a.reload))
-		}
-		return a.emptyHome(p)
-	}
 	body := []core.Node{core.View{Style: core.Style{Margin: core.Edges{Top: 2, Bottom: 10}}, Children: []core.Node{
 		text(i18n.Today(a.localTime()), phoneFontCaption, core.FontWeightNormal, p.muted),
 	}}}
-	if a.homeErr != "" {
-		body = append(body, a.phoneNotice(p, "phone-home-retry", i18n.T("Couldn't refresh your music"), a.homeErr, a.reload))
-	}
-	featured := -1
-	for i, sec := range a.home.Sections {
-		if len(sec.Tracks) == 0 {
-			continue
+	errorMessage := core.NewMemo(cx, func() string {
+		a.homeRev.Get()
+		return a.homeErr
+	})
+	featured := core.NewMemoFunc(cx, func() homeSectionRow {
+		a.homeRev.Get()
+		at := phoneFeaturedSection(a.home)
+		if at < 0 {
+			return homeSectionRow{index: -1}
 		}
-		if featured < 0 {
-			featured = i
+		return homeSectionRow{section: a.home.Sections[at], index: at}
+	}, samePhoneHomeRow)
+	body = append(body, core.Dynamic(func(*core.Scope) core.Node {
+		if message := errorMessage.Get(); message != "" {
+			return a.phoneNotice(p, "phone-home-retry", i18n.T("Couldn't refresh your music"), message, a.reloadHome)
 		}
-		if sec.MorePage == "daily" {
-			featured = i
-			break
+		return core.Group{}
+	}), core.Dynamic(func(cx *core.Scope) core.Node {
+		if row := featured.Get(); row.index >= 0 {
+			return a.phoneFeature(cx, p, row.section, row.index)
 		}
-	}
-	if featured >= 0 {
-		body = append(body, a.phoneFeature(cx, p, a.home.Sections[featured], featured))
-	}
+		return core.Group{}
+	}))
 	if shortcuts := a.phoneDiscoveryShortcuts(p); len(shortcuts) > 0 {
 		shortcutStyle := core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 14, Bottom: 8}}
 		if p.hasBackdrop() {
@@ -57,24 +52,15 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		}
 		body = append(body, core.View{TestID: "phone-discovery-shortcuts", Style: shortcutStyle, Children: shortcuts})
 	}
-	if featured >= 0 {
-		body = append(body, a.phoneHomeSection(p, a.home.Sections[featured], featured, 3)...)
-	}
-	var recentSections []int
-	for i, sec := range a.home.Sections {
-		if i == featured {
-			continue
+	body = append(body, a.homeRows(true, func(_ *core.Scope, r homeSectionRow) core.Node {
+		sec := r.section
+		if r.recentRail {
+			return core.Group{a.phoneSectionHeading(p, sec.Title, func() {
+				a.openPhoneSection("", r.index, sec.MorePage)
+			}), a.phoneRecentRail(p, sec.Tracks)}
 		}
-		if sec.MorePage == "recent" {
-			recentSections = append(recentSections, i)
-			continue
-		}
-		body = append(body, a.phoneHomeSection(p, sec, i, 3)...)
-	}
-	for _, i := range recentSections {
-		sec := a.home.Sections[i]
-		body = append(body, a.phoneSectionHeading(p, sec.Title, func() { a.openPhoneSection("", i, sec.MorePage) }), a.phoneRecentRail(p, sec.Tracks))
-	}
+		return core.Group(a.phoneHomeSection(p, sec, r.index, 3))
+	}))
 
 	return a.pageScroll(p, body...)
 }

@@ -95,9 +95,9 @@ func (a *app) signOutSource(src music.Source) {
 				a.say(err.Error())
 			} else {
 				a.setAccount(src, nil)
-				delete(a.sourceHomes, src.Info().ID)
+				a.forgetSourceHome(src.Info().ID)
 				if a.source() == src {
-					a.home, a.mine, a.liked, a.recent = nil, nil, nil, nil
+					a.mine, a.liked = nil, nil
 					a.likedNewestFirst = false
 					a.likedSet = map[string]bool{}
 					a.reload()

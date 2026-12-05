@@ -311,7 +311,7 @@ func (a *app) trackRows(p palette, rows func() *songRows, options songListOption
 					return core.Group{}
 				}
 				r := a.trackRow(p, list, i, options.covers, options.album, false, false)
-				return ui.ContextMenu{Trigger: r, Children: a.trackMenu(list[i], options.playlist, originalIndex(i))}
+				return ui.ContextMenu{Trigger: r, Children: a.liveTrackMenu(list[i], options.playlist, originalIndex(i))}
 			})
 		},
 	}

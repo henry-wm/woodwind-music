@@ -53,7 +53,7 @@ func (a *app) phoneView(cx *core.Scope, p palette) core.Node {
 		a.themeBackdropLayer(p),
 		a.phoneHeader(cx, p),
 		core.View{TestID: "app-content", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), MinWidth: core.Pt(0), Background: p.contentSurfaceBg(), ZIndex: 1, Overflow: core.Hidden}, Children: []core.Node{
-			core.Dynamic(func(cx *core.Scope) core.Node { a.rev.Get(); return a.page(cx, p) }),
+			a.pageBody(p),
 		}},
 		core.Show{When: func() bool { return cx.Env().KeyboardHeight() == 0 }, Then: func(cx *core.Scope) core.Node {
 			return a.phoneNavigation(cx, p)

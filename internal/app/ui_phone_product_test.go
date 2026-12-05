@@ -69,7 +69,7 @@ func phoneProductFixture(t *testing.T) (*nsgotest.App, *app) {
 		}}
 		a.mine = lists
 		a.liked = tracks
-		a.recent = tracks
+		a.homeChanged()
 		a.likedSet = map[string]bool{"light": true}
 		a.browses["daily"] = &browseData{browse: &music.Browse{Title: "每日推荐", Sections: []music.Section{{Tracks: tracks}}}}
 		a.browses["charts"] = &browseData{browse: &music.Browse{Title: "排行榜", Sections: []music.Section{{Links: []music.Link{{Title: "飙升榜", Subtitle: "每天更新 · 发现正在流行的音乐", ImageURL: cover(3), Page: "rank"}, {Title: "TOP 500", Subtitle: "这些好歌值得反复聆听", ImageURL: cover(4), Page: "rank"}}}}}}

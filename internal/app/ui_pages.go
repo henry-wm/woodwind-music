@@ -25,10 +25,7 @@ func (a *app) page(cx *core.Scope, p palette) core.Node {
 	case pageStored:
 		return a.storedPage(cx, p)
 	case pageHome:
-		if a.phoneLayout(cx) {
-			return a.phoneHome(cx, p)
-		}
-		return a.homePage(cx, p)
+		return a.homeView(p)
 	case pageStations:
 		return a.stationsPage(cx, p, r)
 	case pageShows, pageShow, pageComments, pageSavedAlbums:
@@ -116,31 +113,42 @@ func greeting(now time.Time) string {
 	}
 }
 
-// homePage is what the library played lately, its Albums and its
-// Playlists; with nothing yet, how to add music.
 func (a *app) homePage(cx *core.Scope, p palette) core.Node {
-	if a.home == nil && a.homeBusy {
-		return a.emptyNote(p, i18n.T("Looking for music…"), i18n.T("Songs will show here as they're found."))
-	}
-	if a.home == nil || len(a.home.Sections) == 0 {
-		return a.emptyHome(p)
-	}
-	var body []core.Node
-	title, sub := greeting(a.localTime()), i18n.Today(a.localTime())
-	if a.source() != a.local {
-		title, sub = a.home.Title, a.home.Subtitle
-		if title == "" {
-			title = a.sourceName()
+	type heading struct{ title, subtitle, description string }
+	header := core.NewMemo(cx, func() heading {
+		a.homeRev.Get()
+		if !hasHome(a.home) {
+			return heading{}
 		}
-	}
-	body = append(body, a.titleBlock(p, title, sub))
-	if a.home.Description != "" {
-		body = append(body, text(a.home.Description, 14, core.FontWeightNormal, p.muted))
-	}
-	for i, sec := range a.home.Sections {
-		body = append(body, a.browseSection(p, sec, "", i)...)
-	}
-	return a.pageScroll(p, body...)
+		title, sub := greeting(a.localTime()), i18n.Today(a.localTime())
+		if a.source() != a.local {
+			title, sub = a.home.Title, a.home.Subtitle
+			if title == "" {
+				title = a.sourceName()
+			}
+		}
+		return heading{title, sub, a.home.Description}
+	})
+	scroller := a.pageScroll(p,
+		core.Dynamic(func(*core.Scope) core.Node {
+			h := header.Get()
+			body := core.Group{a.titleBlock(p, h.title, h.subtitle)}
+			if h.description != "" {
+				body = append(body, text(h.description, 14, core.FontWeightNormal, p.muted))
+			}
+			return body
+		}),
+		a.homeRows(false, func(_ *core.Scope, r homeSectionRow) core.Node {
+			return core.Group(a.browseSection(p, r.section, "", r.index))
+		}),
+	).(core.Scroll)
+	key := "desktop:" + phoneScrollKey(a.route.GetUntracked())
+	scroller.TestID = "desktop-home-scroll"
+	scroller.ContentOffset = core.Point{Y: a.scroll[key]}
+	scroller.OnScroll = func(e core.ScrollEvent) { a.scroll[key] = e.Offset.Y }
+	scroller.OnScrollEnd = scroller.OnScroll
+	scroller.ScrollEventThrottle = 64 * time.Millisecond
+	return scroller
 }
 
 // emptyHome invites the listener to add a folder.
@@ -501,6 +509,15 @@ func artistsOf(list []music.Artist) string {
 		names[i] = ar.Name
 	}
 	return strings.Join(names, ", ")
+}
+
+// Build the menu in its popup scope so library changes leave the song row mounted.
+func (a *app) liveTrackMenu(tr music.Track, playlist string, index int) []core.Node {
+	return []core.Node{core.Dynamic(func(*core.Scope) core.Node {
+		a.rev.Get()
+		a.diskRev.Get()
+		return core.Group(a.trackMenu(tr, playlist, index))
+	})}
 }
 
 // trackMenu is what a track's menu offers.

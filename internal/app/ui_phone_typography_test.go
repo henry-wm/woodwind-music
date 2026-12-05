@@ -27,6 +27,7 @@ func TestPhoneTypographyAcrossPages(t *testing.T) {
 				section := music.Section{Title: "最近播放", Tracks: []music.Track{track}, Albums: []music.Album{album}, Artists: track.Artists, Playlists: []music.Playlist{list}}
 				a.post(func() {
 					a.home = &music.Browse{Sections: []music.Section{section}}
+					a.homeChanged()
 					a.mine = []music.Playlist{list}
 					a.liked = []music.Track{track}
 					a.albums[album.ID] = &albumData{album: &music.AlbumPage{Album: album, Tracks: []music.Track{track}}}

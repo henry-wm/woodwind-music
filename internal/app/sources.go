@@ -158,10 +158,10 @@ func (a *app) activateSource(id string) {
 	a.set.Source = id
 	a.set.save()
 	a.reloadGen++
-	a.home, a.homeErr, a.recent, a.mine, a.liked = nil, "", nil, nil, nil
+	a.home, a.homeErr, a.homeIdentity, a.mine, a.liked = nil, "", "", nil, nil
 	a.likedNewestFirst = false
 	if cached, ok := a.sourceHomes[id]; ok {
-		a.home, a.recent, a.mine, a.liked = cached.home, cached.recent, cached.mine, cached.liked
+		a.home, a.homeIdentity, a.mine, a.liked = cached.home, cached.identity, cached.mine, cached.liked
 		a.likedNewestFirst = cached.likedNewestFirst
 	}
 	a.account = a.accountState(src).account
@@ -238,10 +238,12 @@ func (a *app) signInSource(src music.Source) {
 				a.say(err.Error())
 			} else if a.sourceByID(src.Info().ID) == src {
 				a.setAccount(src, account)
+				a.forgetSourceHome(src.Info().ID)
 				if a.source() != src {
 					a.switchSource(src.Info().ID)
+				} else {
+					a.reload()
 				}
-				a.reload()
 			}
 			a.bump()
 		})
@@ -255,7 +257,7 @@ func (a *app) sourceEmpty(p palette) core.Node {
 		msg = i18n.T("Nothing here")
 	}
 	return a.pageScroll(p, a.titleBlock(p, a.sourceName(), msg),
-		a.settingsAction(p, i18n.T("Refresh"), "source-refresh", false, a.reload),
+		a.settingsAction(p, i18n.T("Refresh"), "source-refresh", false, a.reloadHome),
 		a.settingsAction(p, i18n.T("Settings"), "source-settings", false, func() { a.settingsPage = "plugins"; a.openSettings() }))
 }
 

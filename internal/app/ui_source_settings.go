@@ -760,10 +760,15 @@ func (a *app) savePluginSetting(p *plugin.Plugin, key, value string, done func(e
 				done(err)
 			}
 			if err != nil {
+				if a.source() == p && p.HomeCacheIdentity() != a.homeIdentity {
+					a.forgetSourceHome(id)
+					a.reloadHome()
+				}
 				a.say(i18n.Tf("Couldn't keep the setting: %s", err.Error()))
 				a.bump()
 				return
 			}
+			a.forgetSourceHome(p.Info().ID)
 			if a.source() == p {
 				a.reload()
 			}

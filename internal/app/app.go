@@ -326,13 +326,16 @@ type app struct {
 	scrolled route
 
 	home          *music.Browse
+	homeRev       *core.Signal[int]
+	homeGen       int
+	homeIdentity  string
+	homeCache     homeDiskCache
 	homeBusy      bool
 	homeErr       string
 	playlistsBusy bool
 	playlistsErr  string
 	likedBusy     bool
 	sourceHomes   map[string]sourceHomeSnapshot
-	recent        []music.Track
 	mine          []music.Playlist
 	liked         []music.Track
 	likedSet      map[string]bool
@@ -407,6 +410,7 @@ func newApp(cx *core.Scope) *app {
 		dataDir:          dir,
 		set:              loadSettings(dir),
 		rev:              core.NewSignal(cx, 0),
+		homeRev:          core.NewSignal(cx, 0),
 		themeRev:         core.NewSignal(cx, 0),
 		playRev:          core.NewSignal(cx, 0),
 		mv:               core.NewSignal[*mvPlayback](cx, nil),
@@ -629,17 +633,18 @@ func (a *app) applyLanguage() {
 	i18n.SetLanguage(code)
 	if a.navigationRev != nil {
 		a.navigationRev.Update(func(n int) int { return n + 1 })
+		a.homeChanged()
 	}
 }
 
-// reload reads what the sidebar and Home show: the playlists, the liked
-// songs, what played lately and Home.
+// reload refreshes Home and the sidebar's collections independently.
 func (a *app) reload() {
-	a.homeBusy, a.playlistsBusy, a.likedBusy = true, true, true
-	a.homeErr, a.playlistsErr = "", ""
+	a.playlistsBusy, a.likedBusy = true, true
+	a.playlistsErr = ""
 	a.reloadGen++
 	gen, src := a.reloadGen, a.source()
-	pending := 4
+	a.reloadHome()
+	pending := 2
 	// Each source request can await network independently on the JS event loop.
 	// Publish partial answers immediately; retain old answers on transient errors.
 	publish := func(update func()) {
@@ -650,7 +655,6 @@ func (a *app) reload() {
 			update()
 			pending--
 			if pending == 0 {
-				a.homeBusy = false
 				a.playlists = map[string]*playlistData{}
 				a.albums = map[string]*albumData{}
 				a.artists = map[string]*artistData{}
@@ -662,15 +666,6 @@ func (a *app) reload() {
 			a.bump()
 		})
 	}
-	go func() {
-		home, err := src.Home()
-		publish(func() {
-			if err == nil {
-				a.home = home
-			}
-			a.homeErr = sourceLoadError(err)
-		})
-	}()
 	go func() {
 		lists, err := src.Playlists()
 		publish(func() {
@@ -699,14 +694,6 @@ func (a *app) reload() {
 			a.trackLikes[src.Info().ID] = a.likedSet
 			for _, tr := range a.liked {
 				a.likedSet[tr.ID] = true
-			}
-		})
-	}()
-	go func() {
-		tracks, err := src.Recent()
-		publish(func() {
-			if err == nil {
-				a.recent = tracks
 			}
 		})
 	}()
@@ -1461,7 +1448,7 @@ func (a *app) view(cx *core.Scope) core.Node {
 						a.route.Get()
 						return a.pageTop(cx, p, top)
 					}),
-					core.Dynamic(func(cx *core.Scope) core.Node { a.rev.Get(); return a.page(cx, p) }),
+					a.pageBody(p),
 				}},
 				a.playerBar(cx, p),
 			}},

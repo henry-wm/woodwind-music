@@ -21,6 +21,7 @@
 package plugin
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -155,12 +156,13 @@ func (e *NeedsNewerApp) Error() string {
 // Plugin is a music.Source in JavaScript. It starts on first use, and again on
 // the next use after it got stuck.
 type Plugin struct {
-	manifest Manifest
-	dir      string // where plugin.json is
-	data     string // the plugin's own data, and ours about it
-	mod      *moejs.Module
-	exports  map[string]bool
-	locales  map[string]map[string]string // by language, the English to what it is in it
+	manifest       Manifest
+	dir            string // where plugin.json is
+	data           string // the plugin's own data, and ours about it
+	mod            *moejs.Module
+	homeSourceHash [32]byte
+	exports        map[string]bool
+	locales        map[string]map[string]string // by language, the English to what it is in it
 
 	// starting is held while the plugin starts, and by Close, so one start
 	// runs at a time and none outlives a Close. It isn't mu: the module's top
@@ -232,18 +234,20 @@ func Load(dir, dataDir string) (*Plugin, error) {
 	if strings.HasSuffix(m.Main, ".ts") {
 		compile = moejs.CompileTS
 	}
-	mod, err := compile(m.Main, kugouLibrarySource(m.ID, string(source)))
+	script := kugouLibrarySource(m.ID, kugouHomeSource(m.ID, string(source)))
+	mod, err := compile(m.Main, script)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
 	}
 	p := &Plugin{
-		manifest: m,
-		dir:      dir,
-		data:     filepath.Join(dataDir, m.ID),
-		mod:      mod,
-		exports:  map[string]bool{},
-		settings: map[string]string{},
-		storage:  map[string]json.RawMessage{},
+		manifest:       m,
+		dir:            dir,
+		data:           filepath.Join(dataDir, m.ID),
+		mod:            mod,
+		homeSourceHash: sha256.Sum256(source),
+		exports:        map[string]bool{},
+		settings:       map[string]string{},
+		storage:        map[string]json.RawMessage{},
 	}
 	for _, name := range mod.Exports() {
 		p.exports[name] = true

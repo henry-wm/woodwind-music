@@ -564,6 +564,7 @@ func (a *app) languageControl(p palette) core.Node {
 			a.cx.SetLocale(v)
 		}
 		a.applyLanguage()
+		a.reloadHome()
 		a.menu(a.cx)
 		a.bump()
 	}, TestID: "settings-language", Label: i18n.T("Language"), Style: core.Style{Width: core.Pt(170)}}

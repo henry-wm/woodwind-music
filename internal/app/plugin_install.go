@@ -271,7 +271,9 @@ func (a *app) adoptInstalledPlugin(p *plugin.Plugin) {
 			break
 		}
 	}
-	if !replaced {
+	if replaced {
+		a.forgetSourceHome(id)
+	} else {
 		a.plugins = append(a.plugins, p)
 	}
 	if a.pluginEnabled(id) {
@@ -297,7 +299,7 @@ func (a *app) removePlugin(id string) {
 			delete(a.sources.items, id)
 			a.sources.Unlock()
 			delete(a.accounts, id)
-			delete(a.sourceHomes, id)
+			a.forgetSourceHome(id)
 			delete(a.set.PluginUpdates, id)
 			a.set.DisabledPlugins = slices.DeleteFunc(slices.Clone(a.set.DisabledPlugins), func(s string) bool { return s == id })
 			a.set.save()

@@ -294,7 +294,7 @@ func (a *app) dailyPicks(tracks []music.Track) core.Node {
 						a.artistLine(palette{white: white}, tr, 11.5, white.Faded(0.6)),
 					}},
 			}}
-		rows = append(rows, ui.ContextMenu{Trigger: row, Children: a.trackMenu(tr, "", -1)})
+		rows = append(rows, ui.ContextMenu{Trigger: row, Children: a.liveTrackMenu(tr, "", -1)})
 	}
 	return core.View{Style: core.Style{Width: core.Pt(236), FlexShrink: core.NoShrink, Direction: core.Column, Gap: 2}, Children: rows}
 }

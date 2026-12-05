@@ -627,7 +627,7 @@ func TestThemeSwitchFromSettingsDialog(t *testing.T) {
 				},
 			},
 		}
-		a.bump()
+		a.homeChanged()
 	})
 	ui.Settle()
 

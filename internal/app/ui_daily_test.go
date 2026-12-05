@@ -57,7 +57,7 @@ func dailyReviewLayout(t *testing.T, width core.Points, osType core.OS) (*app, *
 	a.post(func() {
 		a.local.OnChange(nil)
 		a.home = &music.Browse{Sections: []music.Section{{Title: "Recently Played", Tracks: tracks}}}
-		a.bump()
+		a.homeChanged()
 	})
 	view.Settle()
 	t.Cleanup(func() { a.post(a.pl.Clear); view.Settle() })
@@ -107,10 +107,13 @@ func TestPlayPauseKeepsArtworkMounted(t *testing.T) {
 			first := music.FileURL(writeTestPNG(t, dir, "first.png", color.RGBA{R: 230, A: 255}))
 			second := music.FileURL(writeTestPNG(t, dir, "second.png", color.RGBA{B: 230, A: 255}))
 			a.post(func() {
+				tracks = slices.Clone(tracks)
 				tracks[0].Album.ImageURL, tracks[1].Album.ImageURL = first, second
-				a.home.Sections[0].MorePage = "daily"
+				section := a.home.Sections[0]
+				section.MorePage, section.Tracks = "daily", tracks
+				a.home = &music.Browse{Sections: []music.Section{section}}
+				a.homeChanged()
 				a.playTracks(tracks, 0)
-				a.bump()
 			})
 			if layout.os == core.OSAndroid {
 				ui.WaitUntil(3*time.Second, func() bool { return a.video.request.GetUntracked() != nil })
