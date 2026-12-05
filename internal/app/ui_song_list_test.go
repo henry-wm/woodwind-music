@@ -303,3 +303,47 @@ func TestSongListAdditionTimesKeepLegacyOrderAndOriginalIndices(t *testing.T) {
 		t.Fatal("a source that explicitly provides newest-first order was reordered")
 	}
 }
+
+func TestSongSortPopupClearsTriggerInSeasonalTheme(t *testing.T) {
+	for _, platform := range []core.OS{core.OSMacOS, core.OSAndroid} {
+		t.Run(string(platform), func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+			width := core.Points(1180)
+			if platform == core.OSAndroid {
+				width = 390
+			}
+			tracks := favoriteTracks(30)
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a := newApp(cx)
+				a.set.Theme = string(themeAutumn)
+				cx.SetAppearance(core.AppearanceDark)
+				p := a.palette(cx)
+				return a.songPageScroll(p, a.trackList(p, tracks, songListOptions{}))
+			}, nsgotest.Size(width, 600), nsgotest.Environment(core.Environment{Locale: "zh-CN", OS: platform}))
+			for i, current := range []string{"original", "pinyin"} {
+				ui.Press("id:song-list-sort")
+				trigger := reviewBounds(ui.Find("id:song-list-sort"))
+				first := reviewBounds(ui.Find("id:song-list-sort-original"))
+				if first.Origin.Y < trigger.Origin.Y+trigger.Size.Height+4 {
+					t.Fatalf("sort options overlap the trigger: first=%+v trigger=%+v", first, trigger)
+				}
+				panel := ui.Find("role:menu")
+				if popup := reviewBounds(panel); popup.Origin.Y < trigger.Origin.Y+trigger.Size.Height+4 {
+					t.Fatalf("sort popup overlaps the trigger: popup=%+v trigger=%+v", popup, trigger)
+				}
+				if _, _, _, alpha := panel.Style.Background.Components(); alpha != 1 {
+					t.Fatalf("sort menu background opacity = %v, want 1", alpha)
+				}
+				if !ui.Find("id:song-list-sort-" + current).Props.Checked {
+					t.Fatalf("sort menu does not mark %q as selected", current)
+				}
+				if i == 0 {
+					ui.Press("id:song-list-sort-pinyin")
+					if ui.Exists("role:menu") {
+						t.Fatal("sort menu stayed open after selection")
+					}
+				}
+			}
+		})
+	}
+}

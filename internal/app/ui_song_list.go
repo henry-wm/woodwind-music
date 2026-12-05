@@ -347,11 +347,30 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool, opti
 			resetList()
 		}
 	}
-	modes := options.sortOptions()
-	items := make([]base.SelectItem, len(modes))
-	for i, sort := range modes {
-		items[i] = base.SelectItem{Value: string(sort), Title: options.sortLabel(sort)}
+	choices := options.sortOptions()
+	items := make([]core.Node, 0, len(choices))
+	for _, sort := range choices {
+		label := options.sortLabel(sort)
+		items = append(items, base.MenuItem{
+			TestID: "song-list-sort-" + string(sort), Label: label, Role: core.RoleMenuItemRadio,
+			Checked: func() bool { return b.sort.Get() == sort },
+			OnSelect: func() {
+				if b.sort.GetUntracked() != sort {
+					b.saveSort(sort)
+					b.sort.Set(sort)
+					resetList()
+				}
+			},
+			Style: core.Style{MinHeight: core.Pt(40), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7,
+				Padding: core.Symmetric(4, 8), CornerRadius: 6,
+				Hover: &core.Style{Background: p.hover}, Focus: &core.Style{Background: p.hover}},
+			Indicator: icon(lucideCheck, 12, p.accent),
+			IndicatorStyle: core.Style{Width: core.Pt(12), Height: core.Pt(12), FlexShrink: core.NoShrink,
+				Opacity: core.Alpha(0), Checked: &core.Style{Opacity: core.Alpha(1)}},
+			Children: []core.Node{text(label, 13, core.FontWeightNormal, p.text)},
+		})
 	}
+	title := func() string { return options.sortLabel(b.sort.Get()) }
 	style := core.Style{Width: core.Pct(100), MaxWidth: core.Pt(500), Padding: core.Symmetric(6, 0),
 		Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}
 	if sticky {
@@ -364,45 +383,21 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool, opti
 				input: core.Input{Ref: ref, TestID: "song-list-search", Label: i18n.T("Filter songs"), Placeholder: i18n.T("Name, pinyin or initials"),
 					Value: b.query.Get, OnChange: setQuery}},
 		}},
-		base.Select{
-			Label: i18n.T("Sort"), TestID: "song-list-sort",
-			Items: func() []base.SelectItem { return items },
-			Value: func() *string { value := string(b.sort.Get()); return &value },
-			OnChange: func(value *string) {
-				if value == nil {
-					return
-				}
-				sort := songSort(*value)
-				if slices.Contains(modes, sort) && b.sort.GetUntracked() != sort {
-					b.saveSort(sort)
-					b.sort.Set(sort)
-					resetList()
-				}
-			},
-			RootStyle: core.Style{FlexShrink: core.NoShrink},
-			Style: core.Style{Height: core.Pt(36), JustifyContent: core.JustifyCenter, BorderWidth: 1, BorderColor: p.hairline,
-				CornerRadius: 9, Background: p.sidebar, Hover: &core.Style{Background: p.press},
-				FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}},
-			Trigger: core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Padding: core.Symmetric(0, 9), Gap: 6}, Children: []core.Node{
-				core.Text{TestID: "song-list-sort-label", ContentFunc: func() string { return options.sortLabel(b.sort.Get()) },
+		base.Menu{
+			TestID: "song-list-sort", LabelFunc: func() string { return i18n.T("Sort") + " · " + title() },
+			Placement: core.PlaceBottom, Align: core.AlignEnd, Offset: 6, Margin: 8,
+			Style: core.Style{Height: core.Pt(36), FlexShrink: core.NoShrink, JustifyContent: core.JustifyCenter,
+				BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 9, Background: p.sidebar,
+				Hover: &core.Style{Background: p.press}, FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}},
+			Trigger: core.View{Style: core.Style{FlexGrow: 1, Direction: core.Row, AlignItems: core.AlignCenter, Padding: core.Symmetric(0, 9), Gap: 6}, Children: []core.Node{
+				core.Text{TestID: "song-list-sort-label", ContentFunc: title,
 					Style: core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.text}},
 				icon(lucideChevronDown, 11, p.muted),
 			}},
-			PopupStyle: core.Style{MinWidth: core.Pt(150), Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
-				CornerRadius: 10, Padding: core.All(4)},
-			ItemStyle: core.Style{MinHeight: core.Pt(40), JustifyContent: core.JustifyCenter, Padding: core.Symmetric(4, 8),
-				CornerRadius: 6, Focus: &core.Style{Background: p.hover}, Color: p.text},
-			RenderItem: func(e base.SelectEntry) core.Node {
-				sort := modes[e.Index]
-				return core.View{TestID: "song-list-sort-" + string(sort), Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 7}, Children: []core.Node{
-					core.View{Style: core.Style{Width: core.Pt(12)}, Children: []core.Node{
-						core.Show{When: func() bool { return b.sort.Get() == sort }, Then: func(*core.Scope) core.Node {
-							return icon(lucideCheck, 12, p.accent)
-						}},
-					}},
-					text(e.Title, 13, core.FontWeightNormal, p.text),
-				}}
-			},
+			PopupStyle: core.Style{MinWidth: core.Pt(150), Direction: core.Column, Background: ui.Alpha(p.popupBg, 1),
+				BorderWidth: 1, BorderColor: p.popupBorder, CornerRadius: 10, Padding: core.All(4),
+				ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}},
+			Children: items,
 		},
 	}}
 }
