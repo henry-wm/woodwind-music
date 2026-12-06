@@ -97,6 +97,9 @@ func TestPhoneProductInformationHierarchy(t *testing.T) {
 	if label := ui.Find("id:daily").Props.Label; label != "每日推荐" {
 		t.Fatalf("history displaced recommendations: %q", label)
 	}
+	if ui.Exists("id:phone-discovery-shortcuts") {
+		t.Fatal("discover page should not repeat plugin shortcuts below the hero card")
+	}
 	hero := reviewBounds(ui.Find("id:daily"))
 	if hero.Size.Height > 195 {
 		t.Fatalf("feature dominates the phone: %+v", hero)

@@ -78,6 +78,9 @@ func TestAndroidImportAndNativePlayback(t *testing.T) {
 	if angle() == 0 {
 		t.Fatal("the disc did not rotate during playback")
 	}
+	if app.Exists("id:phone-disc-paused") {
+		t.Fatal("paused indicator shown while playing")
+	}
 	app.LongPress("id:bar-open")
 	if a.nowPlaying {
 		t.Fatal("holding the disc also opened Now Playing")
@@ -85,6 +88,7 @@ func TestAndroidImportAndNativePlayback(t *testing.T) {
 	if !video.Video.Paused || a.pl.Playing() {
 		t.Fatal("pause did not reach core.Video")
 	}
+	app.Find("id:phone-disc-paused")
 	pausedAngle := angle()
 	app.Advance(300 * time.Millisecond)
 	if angle() != pausedAngle {
@@ -111,6 +115,9 @@ func TestAndroidImportAndNativePlayback(t *testing.T) {
 		t.Fatalf("volume: %+v", video.Video)
 	}
 	app.LongPress("id:bar-open")
+	if app.Exists("id:phone-disc-paused") {
+		t.Fatal("paused indicator remained after resuming playback")
+	}
 	// Opening lyrics and changing the appearance must retain the same player.
 	beforeTick := a.tick.GetUntracked()
 	app.Advance(600 * time.Millisecond)

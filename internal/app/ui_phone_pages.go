@@ -40,18 +40,6 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		}
 		return core.Group{}
 	}))
-	if shortcuts := a.phoneDiscoveryShortcuts(p); len(shortcuts) > 0 {
-		shortcutStyle := core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 14, Bottom: 8}}
-		if p.hasBackdrop() {
-			shortcutStyle.Background = p.trayBg
-			shortcutStyle.BorderWidth = 0.75
-			shortcutStyle.BorderColor = p.trayBorder
-			shortcutStyle.CornerRadius = 16
-			shortcutStyle.Padding = core.Symmetric(4, 4)
-			shortcutStyle.BackdropFilters = p.frostFilters(14)
-		}
-		body = append(body, core.View{TestID: "phone-discovery-shortcuts", Style: shortcutStyle, Children: shortcuts})
-	}
 	body = append(body, a.homeRows(true, func(_ *core.Scope, r homeSectionRow) core.Node {
 		sec := r.section
 		if r.recentRail {
@@ -249,24 +237,6 @@ func phoneNavRoute(item music.NavItem) (route, string) {
 	default:
 		return route{page: pageBrowse, id: item.Page}, "browse"
 	}
-}
-func (a *app) phoneDiscoveryShortcuts(p palette) []core.Node {
-	var result []core.Node
-	for i, item := range a.phoneNavigationItems() {
-		target, cap := phoneNavRoute(item)
-		if !a.can(cap) || cap == "home" || cap == "liked" || cap == "savedAlbums" || cap == "shows" || item.Page == "recent" || item.Page == "cloud" {
-			continue
-		}
-		label := item.Title
-		if label == "" {
-			label = i18n.T("Radio")
-		}
-		result = append(result, a.phoneShortcut(p, fmt.Sprintf("source-nav-%d", i), label, sourceNavIcon(item.Icon, target.page), func() { a.open(target) }))
-		if len(result) == 3 {
-			break
-		}
-	}
-	return result
 }
 func (a *app) phoneShortcut(p palette, id, label string, svg *core.SVG, action func()) core.Node {
 	tileStyle := core.Style{Width: core.Pt(34), Height: core.Pt(30), CornerRadius: 10, Background: p.accent.Faded(.07), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
