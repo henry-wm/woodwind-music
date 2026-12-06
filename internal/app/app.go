@@ -93,20 +93,20 @@ type route struct {
 
 // settings are the app's own, kept in settings.json in its data directory.
 type settings struct {
-	Source            string                      `json:"source,omitempty"`
-	Language          string                      `json:"language"`
-	Appearance        string                      `json:"appearance"`
-	Theme             string                      `json:"theme,omitempty"`
-	ThemeFrost        *int                        `json:"themeFrost,omitempty"`
-	UseCustomBackdrop bool                        `json:"useCustomBackdrop,omitempty"`
-	Volume            float64                     `json:"volume"`
-	ReplayGain        player.ReplayGainMode       `json:"replayGain"`
-	Crossfade         int                         `json:"crossfadeSeconds,omitempty"`
-	Equalizer         map[string]equalizerProfile `json:"equalizer,omitempty"`
-	Quality           string                      `json:"quality"`
-	CacheMB           int                         `json:"cacheMB"`
-	CacheDisabled     bool                        `json:"cacheDisabled,omitempty"`
-	OfflineMobile     bool                        `json:"offlineMobile,omitempty"`
+	Source            string                `json:"source,omitempty"`
+	Language          string                `json:"language"`
+	Appearance        string                `json:"appearance"`
+	Theme             string                `json:"theme,omitempty"`
+	ThemeFrost        *int                  `json:"themeFrost,omitempty"`
+	UseCustomBackdrop bool                  `json:"useCustomBackdrop,omitempty"`
+	Volume            float64               `json:"volume"`
+	ReplayGain        player.ReplayGainMode `json:"replayGain"`
+	Crossfade         int                   `json:"crossfadeSeconds,omitempty"`
+	Equalizer         equalizerProfile      `json:"equalizerProfile,omitzero"`
+	Quality           string                `json:"quality"`
+	CacheMB           int                   `json:"cacheMB"`
+	CacheDisabled     bool                  `json:"cacheDisabled,omitempty"`
+	OfflineMobile     bool                  `json:"offlineMobile,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
 
@@ -149,10 +149,14 @@ func loadSettings(dir string) settings {
 	if b, err := os.ReadFile(s.path); err == nil {
 		saved := struct {
 			*settings
-			LegacyNormalize *bool                 `json:"normalize"`
-			ReplayGain      player.ReplayGainMode `json:"replayGain"`
+			LegacyNormalize *bool                       `json:"normalize"`
+			LegacyEqualizer map[string]equalizerProfile `json:"equalizer"`
+			ReplayGain      player.ReplayGainMode       `json:"replayGain"`
 		}{settings: &s}
 		_ = json.Unmarshal(b, &saved)
+		if s.Equalizer.Preset == "" {
+			s.Equalizer = migrateEqualizer(saved.LegacyEqualizer)
+		}
 		switch saved.ReplayGain {
 		case player.ReplayGainOff, player.ReplayGainTrack, player.ReplayGainAlbum:
 			s.ReplayGain = saved.ReplayGain
@@ -276,7 +280,6 @@ type app struct {
 	pl           *player.Player
 	video        *videoOutput
 	sequence     *sequenceOutput
-	audioRoute   string
 	mv           *core.Signal[*mvPlayback]
 	mvRev        *core.Signal[int]
 	mvLookups    map[string]*mvLookup
@@ -490,9 +493,7 @@ func newApp(cx *core.Scope) *app {
 		a.pl.Prefetch = true
 	}
 	a.sequence, _ = a.pl.Native.(*sequenceOutput)
-	if a.sequence != nil {
-		a.setupAudioRoute()
-	}
+	a.applyEqualizer(a.equalizerProfile().Gains)
 	a.pl.Source = a.sourceByID
 	a.pl.CompleteLocal = a.completeLocalTrack
 	a.pl.Failed = func(id string, err error) {

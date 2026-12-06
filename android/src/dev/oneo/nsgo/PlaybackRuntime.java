@@ -3,7 +3,6 @@ package dev.oneo.nsgo;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.MutableContextWrapper;
-import android.media.AudioDeviceInfo;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -26,11 +25,6 @@ final class PlaybackRuntime {
             context = new MutableContextWrapper(host);
             view = new NsgoView(context) {
                 @Override protected boolean managesAudioOutputFocus() { return false; }
-                @Override protected void onAudioOutputRouteChanged(AudioDeviceInfo route) {
-                    String address = route.getAddress();
-                    String name = route.getProductName().toString();
-                    send("playback.audioRoute", route.getType() + ":" + (address.isEmpty() ? name : address));
-                }
             };
             view.setBackgroundVideoPlaybackEnabled(true);
             view.setParams(Map.of("music.android", true, "music.saf", true, "music.timeZone", TimeZone.getDefault().getID()));

@@ -13,35 +13,29 @@ type frameworkEdit struct {
 }
 
 // NSGo v0.5.0 includes native background video playback support, while the
-// packaged host still owns audio focus for PCM and receives its routed device.
+// packaged host still owns audio focus for PCM.
 func stagePlaybackFrameworkSource(source, stage string) (string, error) {
 	name := filepath.Base(source)
 	var edits []frameworkEdit
 	switch name {
 	case "NsgoView.java":
 		edits = []frameworkEdit{
-			{"new AudioOutput(context.getApplicationContext(), this::write)", "new AudioOutput(context.getApplicationContext(), this::write, managesAudioOutputFocus(), this::onAudioOutputRouteChanged)", 1},
+			{"new AudioOutput(context.getApplicationContext(), this::write)", "new AudioOutput(context.getApplicationContext(), this::write, managesAudioOutputFocus())", 1},
 			{"    private void pauseHiddenVideos() {", `    protected boolean managesAudioOutputFocus() { return true; }
-    protected void onAudioOutputRouteChanged(android.media.AudioDeviceInfo route) {}
 
     private void pauseHiddenVideos() {`, 1},
 		}
 	case "AudioOutput.java":
 		edits = []frameworkEdit{
 			{"    private final Writer out;", `    private final Writer out;
-    private final boolean managesFocus;
-    private final java.util.function.Consumer<AudioDeviceInfo> routeChanged;`, 1},
-			{"    AudioOutput(Context context, Writer out) {", `    AudioOutput(Context context, Writer out, boolean managesFocus, java.util.function.Consumer<AudioDeviceInfo> routeChanged) {
-        this.managesFocus = managesFocus;
-        this.routeChanged = routeChanged;`, 1},
+    private final boolean managesFocus;`, 1},
+			{"    AudioOutput(Context context, Writer out) {", `    AudioOutput(Context context, Writer out, boolean managesFocus) {
+        this.managesFocus = managesFocus;`, 1},
 			{"        private void requestFocus(int gen) {", `        private void requestFocus(int gen) {
             if (!managesFocus) return;`, 1},
 			{"            if (!hearsNoisy) {", "            if (managesFocus && !hearsNoisy) {", 1},
-			{"                routedDeviceId = routed.getId();", `                routedDeviceId = routed.getId();
-                mainHandler.post(() -> routeChanged.accept(routed));`, 1},
-			{"                    int devId = dev.getId();", `                    int devId = dev.getId();
-                    routeChanged.accept(dev);`, 1},
-			{"                        scheduleInterrupt(generation, \"audio output route changed\", false);", "                        if (managesFocus) scheduleInterrupt(generation, \"audio output route changed\", false);", 2},
+			{"AudioDeviceInfo routed = track.getRoutedDevice();", "AudioDeviceInfo routed = managesFocus ? track.getRoutedDevice() : null;", 1},
+			{"if (track != null && routingListener == null)", "if (managesFocus && track != null && routingListener == null)", 1},
 		}
 	case "Backdrop.java":
 		edits = backdropFrameworkEdits

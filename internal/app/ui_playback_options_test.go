@@ -81,7 +81,7 @@ func TestPlaybackOptionsAudioAdjustmentsAcrossLayouts(t *testing.T) {
 				t.Fatalf("equalizer summary is %q", got)
 			}
 			saved := loadSettings(a.dir)
-			profile := saved.Equalizer[a.audioRoute]
+			profile := saved.Equalizer
 			if saved.Crossfade != 4 || profile.Preset != "custom" || profile.Gains[0] != 7 || profile.Gains[9] != gain {
 				t.Fatalf("audio options were not applied and saved: crossfade=%d, equalizer=%+v", saved.Crossfade, a.equalizerProfile())
 			}

@@ -28,21 +28,34 @@ var equalizerPresets = []struct {
 	{"custom", "Custom", pcmplay.Gains{}},
 }
 
-func (a *app) equalizerProfile() equalizerProfile {
-	if p, ok := a.set.Equalizer[a.audioRoute]; ok {
-		return p
+// migrateEqualizer keeps the old default, or a profile shared by all saved
+// devices. Conflicting device profiles have no single default.
+func migrateEqualizer(profiles map[string]equalizerProfile) equalizerProfile {
+	if profile := profiles[""]; profile.Preset != "" {
+		return profile
 	}
-	if p, ok := a.set.Equalizer[""]; ok {
-		return p
+	var selected equalizerProfile
+	for _, profile := range profiles {
+		if profile.Preset == "" {
+			continue
+		}
+		if selected.Preset != "" && selected != profile {
+			return equalizerProfile{}
+		}
+		selected = profile
+	}
+	return selected
+}
+
+func (a *app) equalizerProfile() equalizerProfile {
+	if profile := a.set.Equalizer; profile.Preset != "" {
+		return profile
 	}
 	return equalizerProfile{Preset: "flat"}
 }
 
 func (a *app) setEqualizerProfile(profile equalizerProfile) {
-	if a.set.Equalizer == nil {
-		a.set.Equalizer = make(map[string]equalizerProfile)
-	}
-	a.set.Equalizer[a.audioRoute] = profile
+	a.set.Equalizer = profile
 	a.applyEqualizer(profile.Gains)
 	a.set.save()
 	a.bump()
@@ -52,28 +65,6 @@ func (a *app) applyEqualizer(gains pcmplay.Gains) {
 	if a.sequence != nil {
 		a.sequence.setEqualizer(gains)
 	}
-}
-
-func (a *app) setupAudioRoute() {
-	update := func(route string) {
-		if route == a.audioRoute {
-			return
-		}
-		a.audioRoute = route
-		a.applyEqualizer(a.equalizerProfile().Gains)
-		a.bump()
-	}
-	if a.cx.Env().OS() == core.OSAndroid {
-		a.cx.OnHostEvent("playback.audioRoute", func(data any) {
-			if route, ok := data.(string); ok {
-				update(route)
-			}
-		})
-	} else {
-		a.sequence.onRoute = func() { update(defaultAudioRoute()) }
-		a.audioRoute = defaultAudioRoute()
-	}
-	a.applyEqualizer(a.equalizerProfile().Gains)
 }
 
 func crossfadeLabel(seconds int) string {
@@ -112,7 +103,7 @@ func (a *app) equalizerSettings() settingsGroupDef {
 
 func (a *app) equalizerRows(touch bool, width core.Length, idPrefix string) []settingsRowDef {
 	rows := []settingsRowDef{{
-		label: i18n.T("Equalizer Preset"), sub: i18n.T("Use a 10-band equalizer profile for the current output"),
+		label: i18n.T("Equalizer Preset"), sub: i18n.T("Use a 10-band equalizer profile for playback"),
 		control: func(p palette) core.Node { return a.equalizerPresetChoice(p, touch, idPrefix+"-equalizer-preset") },
 	}}
 	for band, hz := range pcmplay.Frequencies {

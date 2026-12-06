@@ -641,7 +641,7 @@ var zhCN = map[string]string{
 	"%d s":             "%d 秒",
 	"Equalizer":        "均衡器",
 	"Equalizer Preset": "均衡器预设",
-	"Use a 10-band equalizer profile for the current output": "为当前输出设备使用独立的 10 段均衡器设置",
+	"Use a 10-band equalizer profile for playback": "为音乐播放使用 10 段均衡器",
 	"Flat":         "平直",
 	"Bass Boost":   "低音增强",
 	"Vocal":        "人声",

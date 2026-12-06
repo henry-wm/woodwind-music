@@ -25,8 +25,6 @@ type sequenceOutput struct {
 	level                        float64
 	stop                         func() bool
 	paused, usingLegacy, running bool
-	nextRouteCheck               time.Time
-	onRoute                      func()
 }
 
 type sequenceTrack struct {
@@ -317,10 +315,6 @@ func (o *sequenceOutput) tick() {
 	if o.paused && !o.running || o.sink == nil {
 		return
 	}
-	if o.onRoute != nil && !o.cx.Now().Before(o.nextRouteCheck) {
-		o.nextRouteCheck = o.cx.Now().Add(2 * time.Second)
-		o.onRoute()
-	}
 	frame, _ := o.sink.Position()
 	if q := o.queued; q != nil && q.pcm.EnterFrame() > 0 && frame >= q.pcm.EnterFrame() {
 		o.current, o.queued = q, nil
@@ -361,9 +355,6 @@ func (o *sequenceOutput) openSink() {
 	sink, err := audio.NewOutput(o.cx, audio.OutputConfig{SampleRate: pcmplay.Rate, Channels: 2,
 		Render: o.mixer.Render, OnInterrupt: func(err error) {
 			o.running = false
-			if o.onRoute != nil {
-				o.onRoute()
-			}
 			if o.sink != nil {
 				frame, _ := o.sink.Position()
 				o.mixer.Rewind(frame)
@@ -373,9 +364,6 @@ func (o *sequenceOutput) openSink() {
 	})
 	if err == nil {
 		o.sink = sink
-		if o.onRoute != nil {
-			o.onRoute()
-		}
 	}
 }
 
