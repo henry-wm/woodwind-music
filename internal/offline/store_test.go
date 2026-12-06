@@ -22,10 +22,11 @@ import (
 
 type testSource struct {
 	music.Source
-	url    string
-	calls  atomic.Int32
-	lyrics atomic.Int32
-	bad    bool
+	url      string
+	calls    atomic.Int32
+	lyrics   atomic.Int32
+	bad      bool
+	onStream func(int32)
 }
 
 func TestWaitingNetworkResumesWithoutDownloadingTwice(t *testing.T) {
@@ -148,7 +149,10 @@ func (s *testSource) Info() music.Info {
 }
 func (s *testSource) Can(name string) bool { return name == "lyrics" || name == "stream" }
 func (s *testSource) Stream(id, q string) (*music.Stream, error) {
-	s.calls.Add(1)
+	call := s.calls.Add(1)
+	if s.onStream != nil {
+		s.onStream(call)
+	}
 	return &music.Stream{URL: s.url, Type: "mp3", Quality: "high", Headers: map[string]string{"Authorization": "secret"}}, nil
 }
 func (s *testSource) Lyrics(id string) (*music.Lyrics, error) {
@@ -308,6 +312,50 @@ func TestTransferSharesPlaybackAndPin(t *testing.T) {
 	r, _ := s.Get(tr)
 	if !r.Pinned() || requests.Load() != 1 || src.calls.Load() != 1 {
 		t.Fatalf("not shared/pinned: %+v, calls %d/%d", r, requests.Load(), src.calls.Load())
+	}
+}
+
+func TestAcquireRestartsCancelledTransfer(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "source.mp3")
+	if err := os.WriteFile(path, audio(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := store(t, dir)
+	started, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	src := &testSource{url: music.FileURL(path), onStream: func(call int32) {
+		if call == 1 {
+			close(started)
+			<-release
+		}
+	}}
+	s.SetSource(func(string) music.Source { return src })
+	tr := track()
+	first, err := s.Acquire(tr, "high")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first transfer did not start")
+	}
+	first.Close()
+
+	// The cancelled job cannot finish until the first source call returns.
+	second, err := s.Acquire(tr, "high")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if first.j == second.j {
+		t.Fatal("acquired the cancelled transfer again")
+	}
+	wait(t, second)
+	if !s.Has(tr) || src.calls.Load() != 2 {
+		t.Fatalf("replacement transfer did not save the track, stream calls: %d", src.calls.Load())
 	}
 }
 

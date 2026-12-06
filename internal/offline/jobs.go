@@ -136,7 +136,9 @@ func (h *Handle) Close() error {
 		s.mu.Lock()
 		j.refs--
 		last := j.refs == 0
-		cancel := last && !j.pin
+		if last && !j.pin {
+			j.cancel()
+		}
 		finished := false
 		select {
 		case <-j.finished:
@@ -144,9 +146,6 @@ func (h *Handle) Close() error {
 		default:
 		}
 		s.mu.Unlock()
-		if cancel {
-			j.cancel()
-		}
 		if last && finished {
 			s.dispose(j)
 		}
@@ -303,7 +302,9 @@ func (s *Store) startLocked(t music.Track, q string, pin, allowMetered bool) *jo
 		id = Key(t.Source, t.ID)
 	}
 	key := id + "/" + q
-	if j := s.jobs[key]; j != nil {
+	// Cancellation is visible under the store lock before another consumer
+	// can take a reference. The old job may still be finishing asynchronously.
+	if j := s.jobs[key]; j != nil && j.ctx.Err() == nil {
 		if pin {
 			j.pin = true
 			if task := s.tasks[j.key]; task != nil {
@@ -343,7 +344,7 @@ func (s *Store) saveTasks() {
 }
 func (s *Store) taskState(j *job, state string, err error) {
 	s.mu.Lock()
-	if t := s.tasks[j.key]; t != nil {
+	if t := s.tasks[j.key]; t != nil && s.jobs[j.key] == j {
 		t.State = state
 		t.Error = ""
 		if err != nil {
@@ -519,7 +520,7 @@ func (s *Store) run(j *job) {
 			}
 			if time.Since(lastNotify) > 200*time.Millisecond {
 				s.mu.Lock()
-				if t := s.tasks[j.key]; t != nil {
+				if t := s.tasks[j.key]; t != nil && s.jobs[j.key] == j {
 					t.Received = received
 					t.Total = expected
 				}
@@ -598,7 +599,7 @@ func (s *Store) run(j *job) {
 		j.rel = dest
 		// Clear/delete can invalidate a transfer while publication waits for the lock.
 		keep = j.pin || (s.enabled && j.generation == s.generation)
-		if keep && !s.closed && !s.blocked[j.track.Source] {
+		if keep && !s.closed && !s.blocked[j.track.Source] && j.ctx.Err() == nil {
 			r := s.record(j.track, src.Info().Name)
 			next := clone(r)
 			v := Variant{Hash: hex.EncodeToString(digest.Sum(nil)), Path: dest, Stream: cleanStream(j.info), Pinned: j.pin, Created: time.Now().UnixMilli()}
@@ -643,7 +644,7 @@ func (s *Store) run(j *job) {
 	j.info.Size = size
 	j.mu.Unlock()
 	s.mu.Lock()
-	if task := s.tasks[j.key]; task != nil && j.pin {
+	if task := s.tasks[j.key]; task != nil && j.pin && s.jobs[j.key] == j {
 		task.State = "saved"
 		task.Received = size
 		task.Total = size
@@ -717,14 +718,13 @@ func (s *Store) Retry(id string, allow bool) error {
 }
 func (s *Store) Pause(id string) {
 	s.mu.Lock()
-	var cancel context.CancelFunc
 	for key, t := range s.tasks {
 		if t.ID == id {
 			t.State = "paused"
 			if j := s.jobs[key]; j != nil {
 				j.pin = false
 				if j.refs == 0 {
-					cancel = j.cancel
+					j.cancel()
 				}
 			}
 			s.saveTasks()
@@ -732,9 +732,6 @@ func (s *Store) Pause(id string) {
 		}
 	}
 	s.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
 	s.notify()
 }
 func (s *Store) Cancel(id string) {
@@ -750,13 +747,12 @@ func (s *Store) Cancel(id string) {
 	s.mu.Unlock()
 	s.notify()
 }
-func (s *Store) cancelRecordLocked(id string) []*job {
-	var out []*job
+func (s *Store) cancelRecordLocked(id string) {
 	for _, j := range s.jobs {
 		if j.id == id {
 			j.pin = false
 			j.generation = ^uint64(0)
-			out = append(out, j)
+			j.cancel()
 		}
 	}
 	for k, t := range s.tasks {
@@ -765,21 +761,16 @@ func (s *Store) cancelRecordLocked(id string) []*job {
 		}
 	}
 	s.saveTasks()
-	return out
 }
 func (s *Store) RemoveSource(id string) {
 	s.mu.Lock()
 	s.blocked[id] = true
-	var jobs []*job
 	for _, j := range s.jobs {
 		if j.track.Source == id {
-			jobs = append(jobs, j)
+			j.cancel()
 		}
 	}
 	s.mu.Unlock()
-	for _, j := range jobs {
-		j.cancel()
-	}
 	s.notify()
 }
 func (s *Store) AllowSource(id string) { s.mu.Lock(); delete(s.blocked, id); s.mu.Unlock() }

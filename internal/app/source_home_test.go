@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -84,9 +83,8 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			source := strings.ReplaceAll(string(fixture), "  await details;\n", "")
 			write("plugins/"+id+"/plugin.json", `{"id":"kugou-lite","name":"Fixture"}`)
-			write("plugins/"+id+"/index.js", source)
+			write("plugins/"+id+"/index.js", string(fixture))
 			write("settings.json", `{"source":"kugou-lite","language":"en"}`)
 			const storage = "plugin-data/" + id + "/storage.json"
 			write(storage, `{"auth":{"token":"test-only","userid":42}}`)

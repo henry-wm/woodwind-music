@@ -11,11 +11,11 @@ export function signOut() { host.storage.remove("auth"); }
 export function allowDetails() { releaseDetails(); }
 export async function recent() {
   recentCalls++;
-  await details;
+  if (host.storage.get("holdDetails")) await details;
   return [{ id: "history", name: "Online history " + recentCalls }];
 }
 async function claimVip() {
-  await details;
+  if (host.storage.get("holdDetails")) await details;
   return "VIP";
 }
 async function dailyTracks() {

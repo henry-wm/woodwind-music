@@ -496,13 +496,12 @@ func (s *Store) SetPinned(id string, pinned bool) error {
 		return err
 	}
 	*r = next
-	var cancel []func()
 	if !pinned {
 		for _, j := range s.jobs {
 			if j.id == id {
 				j.pin = false
 				if j.refs == 0 {
-					cancel = append(cancel, j.cancel)
+					j.cancel()
 				}
 			}
 		}
@@ -514,9 +513,6 @@ func (s *Store) SetPinned(id string, pinned bool) error {
 		s.saveTasks()
 	}
 	s.mu.Unlock()
-	for _, fn := range cancel {
-		fn()
-	}
 	s.notify()
 	return nil
 }
@@ -556,11 +552,8 @@ func (s *Store) Delete(id string) error {
 	if r != nil {
 		err = s.deleteRecord(r)
 	}
-	jobs := s.cancelRecordLocked(id)
+	s.cancelRecordLocked(id)
 	s.mu.Unlock()
-	for _, j := range jobs {
-		j.cancel()
-	}
 	s.notify()
 	return err
 }

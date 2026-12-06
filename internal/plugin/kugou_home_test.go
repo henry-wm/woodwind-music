@@ -29,7 +29,7 @@ async function markSections(sections) {
 	if err := os.Mkdir(accountDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(accountDir, "storage.json"), []byte(`{"auth":{"token":"fixture","userid":42},"std:auth":{"token":"fixture","userid":43}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(accountDir, "storage.json"), []byte(`{"holdDetails":true,"auth":{"token":"fixture","userid":42},"std:auth":{"token":"fixture","userid":43}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p, err := Load(dir, data)
@@ -110,9 +110,6 @@ func TestKugouHomeReportsAnIncompleteRefresh(t *testing.T) {
 	}
 	source := strings.Replace(string(src), `if (host.storage.get("offline"))`, `if (true)`, 1)
 	p := load(t, `{"id":"kugou-lite"}`, source)
-	if err := p.call("allowDetails", nil, nil); err != nil {
-		t.Fatal(err)
-	}
 	page, err := p.HomeWithPreview(func(*music.Browse) {})
 	if !errors.Is(err, music.ErrUnavailable) || len(page.Sections) != 2 {
 		t.Fatalf("expected a partial result and an error, got %+v, %v", page, err)
