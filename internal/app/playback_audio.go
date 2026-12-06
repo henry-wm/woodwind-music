@@ -17,15 +17,16 @@ import (
 // audioOutput uses NSGo's long-form player and stream adapter across desktop
 // and Android. Each track owns its player and fade timer.
 type audioOutput struct {
-	cx      *core.Scope
-	track   *core.Scope
-	current *audio.Player
-	input   *audiostream.Input
-	volume  float64
-	speed   float64
-	level   float64
-	paused  bool
-	stop    func() bool
+	cx         *core.Scope
+	track      *core.Scope
+	current    *audio.Player
+	input      *audiostream.Input
+	volume     float64
+	speed      float64
+	level      float64
+	paused     bool
+	wasPlaying bool
+	stop       func() bool
 }
 
 func newAudioOutput(cx *core.Scope) *audioOutput {
@@ -33,14 +34,14 @@ func newAudioOutput(cx *core.Scope) *audioOutput {
 }
 
 func (o *audioOutput) Open(source string, paused bool, events player.NativeEvents) {
-	o.OpenFallbackStream(music.Stream{URL: source}, paused, events)
+	o.OpenFallbackStream(music.Stream{URL: source}, 0, paused, events)
 }
 
 func (o *audioOutput) OpenWithHeaders(source string, headers map[string]string, paused bool, events player.NativeEvents) {
-	o.OpenFallbackStream(music.Stream{URL: source, Headers: headers}, paused, events)
+	o.OpenFallbackStream(music.Stream{URL: source, Headers: headers}, 0, paused, events)
 }
 
-func (o *audioOutput) OpenFallbackStream(st music.Stream, paused bool, events player.NativeEvents) {
+func (o *audioOutput) OpenFallbackStream(st music.Stream, at time.Duration, paused bool, events player.NativeEvents) {
 	o.Close()
 	o.cx.Run(func() { o.track = o.cx.Child() })
 	src := audio.Source{URI: st.URL}
@@ -65,22 +66,59 @@ func (o *audioOutput) OpenFallbackStream(st music.Stream, paused bool, events pl
 		o.input = input
 		src = input.Source
 	}
-	o.current = audio.NewPlayer(o.track, src, audio.PlayerOptions{
+	var p *audio.Player
+	p = audio.NewPlayer(o.track, src, audio.PlayerOptions{
 		ProgressInterval: 200 * time.Millisecond,
 		OnLoad:           events.Loaded,
-		OnProgress:       events.Progress,
-		OnBuffer:         events.Buffer,
-		OnEnd:            events.Ended,
-		OnError:          events.Error,
+		OnProgress: func(pos, dur time.Duration) {
+			if events.Progress != nil {
+				events.Progress(pos, dur)
+			}
+			if o.current != p || o.paused || o.stop != nil || !o.wasPlaying {
+				return
+			}
+			if p.State() == audio.PlayerPaused {
+				o.wasPlaying = false
+				if dur > 0 && pos >= dur-500*time.Millisecond {
+					if events.Ended != nil {
+						events.Ended()
+					}
+				} else {
+					o.paused = true
+					if events.Interrupted != nil {
+						events.Interrupted()
+					}
+				}
+			}
+		},
+		OnBuffer: events.Buffer,
+		OnEnd:    events.Ended,
+		OnError:  events.Error,
 	})
-	o.level, o.paused = 1, paused
+	o.current = p
+	o.level, o.paused, o.wasPlaying = 1, paused, false
 	o.applyVolume()
 	o.current.SetRate(float32(o.speed))
+	if at > 0 {
+		o.current.Seek(at)
+	}
 	if paused {
 		o.current.Preload()
 	} else {
-		o.current.Play(nil)
+		o.playCurrent()
 	}
+}
+
+func (o *audioOutput) playCurrent() {
+	p := o.current
+	if p == nil {
+		return
+	}
+	p.Play(func(err error) {
+		if err == nil && o.current == p && !o.paused {
+			o.wasPlaying = true
+		}
+	})
 }
 
 func needsStreamAdapter(osName core.OS, st music.Stream) bool {
@@ -116,6 +154,9 @@ func (o *audioOutput) SetPaused(paused bool) {
 		return
 	}
 	o.paused = paused
+	if paused {
+		o.wasPlaying = false
+	}
 	o.cancelFade()
 	if o.cx.Env().OS() == core.OSAndroid {
 		if paused {
@@ -123,7 +164,7 @@ func (o *audioOutput) SetPaused(paused bool) {
 		} else {
 			o.level = 1
 			o.applyVolume()
-			p.Play(nil)
+			o.playCurrent()
 		}
 		return
 	}
@@ -139,7 +180,7 @@ func (o *audioOutput) SetPaused(paused bool) {
 		o.level = 0
 		o.applyVolume()
 	}
-	p.Play(nil)
+	o.playCurrent()
 	o.fade(1, 260*time.Millisecond, nil)
 }
 
@@ -207,6 +248,7 @@ func (o *audioOutput) Seek(position time.Duration) {
 
 func (o *audioOutput) Close() {
 	o.cancelFade()
+	o.wasPlaying = false
 	if o.track != nil {
 		o.track.Dispose()
 		o.track, o.current = nil, nil

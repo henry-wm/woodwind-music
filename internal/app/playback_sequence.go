@@ -25,10 +25,19 @@ import (
 
 const pcmRate = 48000
 
+type pcmSink interface {
+	Start() error
+	Pause()
+	Close()
+	Position() (int64, time.Time)
+}
+
 type sequenceOutput struct {
 	cx                           *core.Scope
 	legacy                       player.NativeOutput
-	sink                         *audio.Output
+	sink                         pcmSink
+	openSinkFn                   func(audio.OutputConfig) (pcmSink, error)
+	openSrcFn                    func(context.Context, music.Stream, int) (sequence.Source, error)
 	mixer                        sequence.Mixer
 	current, queued              *sequenceTrack
 	overlap                      time.Duration
@@ -103,17 +112,33 @@ func (o *sequenceOutput) fallback(at time.Duration) {
 	o.legacy.SetSpeed(o.speed)
 	o.legacy.SetVolume(min(1, max(0, o.volume*o.gain)))
 	events := t.events
+	streams, seeksOnOpen := o.legacy.(interface {
+		OpenFallbackStream(music.Stream, time.Duration, bool, player.NativeEvents)
+	})
 	if at > 0 {
 		loaded := events.Loaded
+		ended := events.Ended
 		events.Loaded = func(d time.Duration) {
-			o.legacy.Seek(at)
-			loaded(d)
+			if !o.paused && d > 0 && at >= d-100*time.Millisecond {
+				if loaded != nil {
+					loaded(d)
+				}
+				o.legacy.SetPaused(true)
+				if ended != nil {
+					ended()
+				}
+				return
+			}
+			if !seeksOnOpen {
+				o.legacy.Seek(at)
+			}
+			if loaded != nil {
+				loaded(d)
+			}
 		}
 	}
-	if streams, ok := o.legacy.(interface {
-		OpenFallbackStream(music.Stream, bool, player.NativeEvents)
-	}); ok {
-		streams.OpenFallbackStream(t.stream, o.paused, events)
+	if seeksOnOpen {
+		streams.OpenFallbackStream(t.stream, at, o.paused, events)
 	} else if headers, ok := o.legacy.(interface {
 		OpenWithHeaders(string, map[string]string, bool, player.NativeEvents)
 	}); ok {
@@ -328,13 +353,20 @@ func (o *sequenceOutput) tick() {
 	if t == nil || o.usingLegacy {
 		return
 	}
-	if err := t.err(); err != nil {
+	if err := t.prepareErr(); err != nil {
 		o.fallback(o.position())
 		return
 	}
-	if q := o.queued; q != nil && q.err() != nil {
-		o.clearQueued()
-		o.configure()
+	if q := o.queued; q != nil {
+		if q.prepareErr() != nil {
+			o.clearQueued()
+			o.configure()
+		} else if qt := q.track(); qt != nil {
+			if qerr := qt.Err(); qerr != nil && !errors.Is(qerr, io.ErrUnexpectedEOF) {
+				o.clearQueued()
+				o.configure()
+			}
+		}
 	}
 	if !t.ready.Load() {
 		o.schedule()
@@ -389,6 +421,12 @@ func (o *sequenceOutput) tick() {
 	}
 	cur := t.track()
 	if cur != nil {
+		decodeErr := cur.Err()
+		if decodeErr != nil && o.queued != nil && !t.isTailEOF(decodeErr, t.positionAt(frame)) {
+			// A mid-track decode failure must fall back rather than jump to the next track.
+			o.clearQueued()
+			o.configure()
+		}
 		if end := cur.EndFrame(); end > 0 && frame >= end-1 {
 			var nextEntered int64
 			if q := o.queued; q != nil {
@@ -397,12 +435,28 @@ func (o *sequenceOutput) tick() {
 				}
 			}
 			if nextEntered == 0 {
+				if decodeErr != nil && !t.isTailEOF(decodeErr, t.positionAt(end)) {
+					o.fallback(t.positionAt(end))
+					return
+				}
 				o.fadeOut = nil
 				o.pausePCM()
 				t.ended = true
 				t.events.Ended()
 				return
 			}
+		}
+		if decodeErr != nil && cur.EnteredFrame() == 0 && t.stationary >= 2 {
+			// Decoder exited before producing any audio frame, so EndFrame will never be set.
+			if !o.paused && t.startAt > 0 && t.isTailEOF(decodeErr, t.startAt) {
+				o.fadeOut = nil
+				o.pausePCM()
+				t.ended = true
+				t.events.Ended()
+				return
+			}
+			o.fallback(o.position())
+			return
 		}
 	}
 	pos := t.positionAt(frame)
@@ -420,14 +474,21 @@ func (o *sequenceOutput) tick() {
 }
 
 func (o *sequenceOutput) openSink() {
-	sink, err := audio.NewOutput(o.cx, audio.OutputConfig{
+	cfg := audio.OutputConfig{
 		SampleRate: pcmRate,
 		Channels:   2,
 		Render:     o.mixer.Render,
 		OnInterrupt: func(error) {
 			o.handleInterrupt()
 		},
-	})
+	}
+	if o.openSinkFn != nil {
+		if sink, err := o.openSinkFn(cfg); err == nil {
+			o.sink = sink
+		}
+		return
+	}
+	sink, err := audio.NewOutput(o.cx, cfg)
 	if err == nil {
 		o.sink = sink
 	}
@@ -509,8 +570,12 @@ func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain float6
 	t.failure.Store(nil)
 
 	stream := t.stream
+	openSrc := o.openSrcFn
+	if openSrc == nil {
+		openSrc = openSequenceSource
+	}
 	go func() {
-		src, err := openSequenceSource(ctx, stream, effectiveRate)
+		src, err := openSrc(ctx, stream, effectiveRate)
 		if err != nil {
 			if ctx.Err() == nil {
 				t.failure.Store(&err)
@@ -550,14 +615,32 @@ func (t *sequenceTrack) track() *sequence.Track {
 	return t.pcm
 }
 
-func (t *sequenceTrack) err() error {
+func (t *sequenceTrack) prepareErr() error {
 	if err := t.failure.Load(); err != nil {
 		return *err
 	}
-	if tr := t.track(); tr != nil {
-		return tr.Err()
-	}
 	return nil
+}
+
+func (t *sequenceTrack) tailWindow() time.Duration {
+	t.mu.Lock()
+	rate := t.effectiveRate
+	t.mu.Unlock()
+	if rate <= 0 {
+		rate = pcmRate
+	}
+	// sequence.Track reads ahead by 32768 output frames (~0.68s at 48 kHz, longer at
+	// faster speeds). Allow extra slack for container/header length rounding.
+	lookahead := time.Duration(float64(32768) / float64(rate) * float64(time.Second))
+	return lookahead + 2*time.Second
+}
+
+func (t *sequenceTrack) isTailEOF(err error, pos time.Duration) bool {
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		return false
+	}
+	dur := t.knownDuration()
+	return dur <= 0 || pos+t.tailWindow() >= dur
 }
 
 func (t *sequenceTrack) close() {
