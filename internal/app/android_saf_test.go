@@ -55,20 +55,16 @@ func testAndroidSAFLibrary(t *testing.T, existing bool) {
 		}
 	}
 
-	host := core.NewHost()
-	if err := host.SetParams(map[string]any{"music.android": true}); err != nil {
-		t.Fatal(err)
-	}
-	host.Handle("playback.update", func(call *core.HostCall) { call.Resolve(nil) })
 	var revoked bool
 
 	var a *app
 	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a = newApp(cx)
+		a.pl.Native = newAudioOutput(cx)
 		return a.view(cx)
 	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{
-		OS: core.OSAndroid, SafeArea: core.Edges{Top: 24, Bottom: 24},
-	}), nsgotest.Host(host))
+		OS: core.OSAndroid, Audio: true, SafeArea: core.Edges{Top: 24, Bottom: 24},
+	}))
 
 	ui.PickDirectories = func(opts nsgotest.DirectoryPick) []core.Directory {
 		if !opts.Persist {
@@ -110,18 +106,18 @@ func testAndroidSAFLibrary(t *testing.T, existing bool) {
 		ui.Settle()
 	}
 
-	// Playback streams the content:// URI directly through core.Video and loads
-	// .lrc lyrics on demand from the SAF folder without copying files.
-	ui.WaitUntil(2*time.Second, func() bool { return ui.Exists(fmt.Sprintf("label:%q", track.Name)) })
-	ui.Press(fmt.Sprintf("label:%q", track.Name))
-	ui.WaitUntil(2*time.Second, func() bool { return a.video.request.GetUntracked() != nil })
-	video := ui.FindMounted("id:android-audio")
+	// Playback streams the content:// URI directly through NSGo's audio.Player
+	// and loads .lrc lyrics on demand from the SAF folder without copying files.
 	wantURI, err := dir.MediaURI("Haruhikage.wav")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if video.Video.Paused || video.Video.Source != wantURI {
-		t.Fatalf("expected direct content:// playback source, got %+v", video.Video)
+	ui.AudioDurations = map[string]time.Duration{wantURI: time.Minute}
+	ui.WaitUntil(2*time.Second, func() bool { return ui.Exists(fmt.Sprintf("label:%q", track.Name)) })
+	ui.Press(fmt.Sprintf("label:%q", track.Name))
+	ui.WaitUntil(2*time.Second, func() bool { return len(ui.Players) == 1 && ui.Players[0].Playing })
+	if !ui.Players[0].Playing || ui.Players[0].Source.URI != wantURI {
+		t.Fatalf("expected direct content:// playback source, got %+v", ui.Players[0])
 	}
 	ui.WaitUntil(2*time.Second, func() bool {
 		lines, loaded := a.pl.Lyrics()

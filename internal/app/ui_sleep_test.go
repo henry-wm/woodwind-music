@@ -98,13 +98,12 @@ func TestSleepTimerExpirySavesAndCancelsFocusResume(t *testing.T) {
 	}, nsgotest.Size(390, 844))
 	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy })
 	a.post(func() {
-		a.androidMedia = &androidMedia{resumeTrack: a.focusTrack()}
 		a.radioStarting = "pending station"
 		a.pl.SleepAfter(time.Millisecond)
 	})
 	ui.WaitUntil(time.Second, func() bool { return a.toast.GetUntracked() == i18n.T("Sleep timer ended. Playback paused.") })
-	if a.pl.Playing() || a.androidMedia.resumeTrack != "" || a.radioStarting != "" {
-		t.Fatal("sleep left playback or automatic resumption active")
+	if a.pl.Playing() || a.radioStarting != "" {
+		t.Fatal("sleep left playback or radio startup active")
 	}
 	data, err := os.ReadFile(a.sessionPath())
 	if err != nil {

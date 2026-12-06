@@ -32,10 +32,10 @@ const appName = "wood wind music"
 // Run runs the app until it quits, its music playing on in the menu bar
 // when its window closes.
 func Run() error {
-	if err := nowplaying.Initialize(); err != nil {
+	if err := initPlatform(); err != nil {
 		log.Printf("desktop integration: %v", err)
 	}
-	defer nowplaying.Shutdown()
+	defer shutdownPlatform()
 	nsgo.Run(func(cx *core.Scope) {
 		desktop.SetShutdownMode(cx, desktop.ShutdownOnExplicit)
 		a := newApp(cx)
@@ -274,17 +274,15 @@ type app struct {
 	radioStarting       string
 	radioRequest        int
 
-	local        *local.Source
-	saf          *androidSAFStore
-	pickingSAF   bool
-	pl           *player.Player
-	video        *videoOutput
-	sequence     *sequenceOutput
-	mv           *core.Signal[*mvPlayback]
-	mvRev        *core.Signal[int]
-	mvLookups    map[string]*mvLookup
-	importing    bool
-	androidMedia *androidMedia
+	local      *local.Source
+	saf        *androidSAFStore
+	pickingSAF bool
+	pl         *player.Player
+	sequence   *sequenceOutput
+	mv         *core.Signal[*mvPlayback]
+	mvRev      *core.Signal[int]
+	mvLookups  map[string]*mvLookup
+	importing  bool
 
 	// Signals: rev changes when any data the pages show does; route is
 	// the page shown; tick moves as what plays does, for the clock.
@@ -465,8 +463,7 @@ func newApp(cx *core.Scope) *app {
 	a.diskRev = core.NewSignal(cx, 0)
 	a.navigationRev = core.NewSignal(cx, 0)
 	a.applyLanguage()
-	zone, _ := cx.HostParams()["music.timeZone"].(string)
-	a.location = deviceLocation(zone)
+	a.location = deviceLocation("")
 	a.local = local.New(dir)
 	a.saf = newAndroidSAFStore(cx, a.post)
 	if a.saf != nil {
@@ -485,11 +482,8 @@ func newApp(cx *core.Scope) *app {
 	a.schedulePluginUpdateChecks()
 	a.pl = player.New(func(fn func()) { a.post(fn) })
 	cx.Cleanup(a.close)
-	if cx.Env().OS() == core.OSAndroid {
-		a.video = newVideoOutput(cx)
-		a.pl.Native = newAndroidAudioOutput(cx, a.video)
-	} else {
-		a.pl.Native = newDesktopOutput(cx)
+	a.pl.Native = newPlaybackOutput(cx)
+	if cx.Env().OS() != core.OSAndroid {
 		a.pl.Prefetch = true
 	}
 	a.sequence, _ = a.pl.Native.(*sequenceOutput)
@@ -536,18 +530,19 @@ func newApp(cx *core.Scope) *app {
 		a.heartbeat()
 	}
 	a.pl.SleepTimerExpired = func() {
-		a.cancelFocusResume()
 		a.cancelRadioStart()
 		a.closeMV(false)
 		a.saveSession()
 		a.say(i18n.T("Sleep timer ended. Playback paused."))
 	}
 	a.pl.SetVolume(a.set.Volume)
-	if a.video != nil {
-		a.setupAndroidMedia()
-	} else {
-		a.setupDesktopMedia()
-	}
+	a.setupSystemMedia()
+	cx.Effect(func() {
+		if cx.Env().Lifecycle() == core.LifecycleBackground {
+			a.closeMV(true)
+			a.saveSession()
+		}
+	})
 	a.restoreSession()
 	// Normalize old independent shuffle/repeat settings to a single mode.
 	a.pl.SetPlaybackMode(a.pl.PlaybackMode())
@@ -1010,7 +1005,6 @@ func (a *app) openNowPlaying() {
 
 // playTracks replaces the queue and plays the one at i.
 func (a *app) playTracks(tracks []music.Track, i int) {
-	a.cancelFocusResume()
 	a.cancelRadioStart()
 	if len(tracks) == 0 {
 		return
@@ -1023,7 +1017,6 @@ func (a *app) toggle() {
 	if a.mvCommand(nowplaying.Toggle, 0) {
 		return
 	}
-	a.cancelFocusResume()
 	a.pl.TogglePlay()
 	a.heartbeat()
 }
@@ -1427,7 +1420,7 @@ func (a *app) view(cx *core.Scope) core.Node {
 		root := core.View{TestID: "app-root", Style: core.Style{Width: core.Pct(100), Height: core.Pct(100), Direction: core.Row,
 			Background: p.bg, Color: p.text, FontSize: 13}}
 		var navigation core.Node = core.Dynamic(func(cx *core.Scope) core.Node { return a.sidebar(cx, top) })
-		if a.video != nil {
+		if cx.Env().OS() == core.OSAndroid {
 			root.Style.PaddingEnv = core.EnvAll(core.EnvSafeArea)
 		}
 		root.Children = []core.Node{
@@ -1466,18 +1459,12 @@ func (a *app) view(cx *core.Scope) core.Node {
 		Then: a.settingsDialog,
 		Else: func(*core.Scope) core.Node { return a.pluginDialogs() },
 	}, a.mvView()}
-	if a.video != nil {
-		// Keep the media node and the UI under one stable attached root,
-		// independently of the content's redraw scopes.
-		return core.View{Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)},
-			Children: []core.Node{a.video.view(), content}}
-	}
 	return content
 }
 
 // setup sets the theme and the appearance once.
 func (a *app) setup(cx *core.Scope) {
-	if a.video != nil {
+	if cx.Env().OS() == core.OSAndroid {
 		cx.Effect(func() {
 			a.rev.Get()
 			if a.themeRev != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/HengWh/woodwind-music/internal/i18n"
 	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/HengWh/woodwind-music/internal/nowplaying"
+	audiostream "github.com/nsgo-dev/nsgo/audio/stream"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 )
@@ -28,7 +29,7 @@ type mvPlayback struct {
 	ref         core.Ref
 	started     bool
 	resumeTrack string
-	relay       *music.StreamRelay
+	relay       *audiostream.Input
 }
 
 type mvProgress struct {
@@ -168,13 +169,16 @@ func (a *app) openMV(track music.Track, src music.MVSource, id string) {
 				return
 			}
 			if u.Scheme == "http" || len(stream.Headers) > 0 {
-				relay, err := music.NewStreamRelay(stream.URL, stream.Headers)
+				relay, err := audiostream.Open(a.cx.Context(), audiostream.Source{
+					URI:     stream.URL,
+					Headers: mapToHTTPHeader(stream.Headers),
+				})
 				if err != nil {
 					a.failMV(r)
 					return
 				}
 				r.relay = relay
-				r.source.Set(relay.URL)
+				r.source.Set(relay.Source.URI)
 				return
 			}
 			r.source.Set(stream.URL)
@@ -199,9 +203,8 @@ func (a *app) startMV(r *mvPlayback, duration time.Duration) {
 	}
 	r.progress.Set(mvProgress{duration: duration})
 	r.started = true
-	a.cancelFocusResume()
 	if a.pl.Playing() {
-		r.resumeTrack = a.focusTrack()
+		r.resumeTrack = a.currentTrackKey()
 		a.pl.TogglePlay()
 	}
 	r.status.Set("")
@@ -218,10 +221,17 @@ func (a *app) closeMV(resume bool) bool {
 	if r.relay != nil {
 		r.relay.Close()
 	}
-	if resume && r.resumeTrack != "" && r.resumeTrack == a.focusTrack() && !a.pl.Playing() {
+	if resume && r.resumeTrack != "" && r.resumeTrack == a.currentTrackKey() && !a.pl.Playing() {
 		a.pl.TogglePlay()
 	}
 	return true
+}
+
+func (a *app) currentTrackKey() string {
+	if t := a.pl.Current(); t != nil {
+		return t.Source + "\x00" + t.ID
+	}
+	return ""
 }
 
 func (a *app) mvCommand(command nowplaying.Command, pos time.Duration) bool {
@@ -298,7 +308,7 @@ func (a *app) mvView() core.Node {
 			})
 		}
 		top := core.Points(0)
-		if a.video == nil {
+		if cx.Env().OS() != core.OSAndroid {
 			top = 36
 		}
 		return core.View{TestID: "mv-player", Role: core.RoleDialog, Label: r.track.Name,

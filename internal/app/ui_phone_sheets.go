@@ -144,7 +144,7 @@ func (a *app) phoneQueue(cx *core.Scope, p palette) core.Node {
 							}
 							return p.text
 						}
-						return base.Button{TestID: fmt.Sprintf("phone-queue-%d", index), Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.cancelFocusResume(); a.pl.Jump(index); a.heartbeat() },
+						return base.Button{TestID: fmt.Sprintf("phone-queue-%d", index), Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.pl.Jump(index); a.heartbeat() },
 							Style: core.Style{Height: core.Pt(phoneTwoLineHeight(cx, phoneFontSong)), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 								a.cover(p, tr.Album.ImageURL, 44, 8), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
 									core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong}, StyleFunc: func() core.Style { return core.Style{Color: color()} }},

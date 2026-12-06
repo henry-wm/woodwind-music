@@ -5,6 +5,10 @@ version: 0.3.0
 # Keep Android upgrades newer than 0.2.0 (versionCode 200).
 build_number: 300
 
+android:
+  background_audio: true
+  loopback_cleartext: true
+
 icon:
   apple: resources/icon.icns
   png: resources/icon.png

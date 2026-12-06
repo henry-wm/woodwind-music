@@ -72,11 +72,6 @@ func TestLocalCompanionsOnDesktopAndAndroid(t *testing.T) {
 			a.sources.items[provider.Info().ID] = provider
 			a.sources.Unlock()
 			a.post(func() { a.playTracks([]music.Track{tr}, 0) })
-			if platform == core.OSAndroid {
-				ui.WaitUntil(time.Second, func() bool { return a.video.request.GetUntracked() != nil })
-				video := ui.FindMounted("id:android-audio")
-				ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: video.ID, Duration: time.Minute})
-			}
 			ui.WaitUntil(time.Second, func() bool { _, loaded := a.pl.Lyrics(); return a.pl.Ready() && loaded })
 			a.post(func() { a.openNowPlaying(); a.phoneLyrics.Set(true) })
 			ui.Settle()
