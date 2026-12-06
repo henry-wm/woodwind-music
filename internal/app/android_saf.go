@@ -2,232 +2,249 @@ package app
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"net/url"
+	"path"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/local"
 )
 
-// androidSAFStore implements local.TreeStore over Wood & Wind Music's Android
-// host channel (DocumentLibrary.java), allowing Android folders picked via SAF
-// to be scanned and played directly without copying files into private storage.
+// androidSAFStore adapts NSGo directories to the music catalog. Existing
+// catalog entries retain their tree URL and provider document ID.
 type androidSAFStore struct {
-	cx     *core.Scope
-	appCtx context.Context
-	post   func(func())
+	cx   *core.Scope
+	ctx  context.Context
+	post func(func())
+
+	mu      sync.Mutex
+	folders map[string]safFolder
 }
 
-type hostCallResult struct {
-	res any
-	err error
+type safFolder struct {
+	dir   core.Directory
+	paths map[string]string // provider document ID to slash-separated path
 }
 
 func newAndroidSAFStore(cx *core.Scope, post func(func())) *androidSAFStore {
-	if cx == nil || cx.HostParams()["music.saf"] != true {
+	if cx == nil || cx.Env().OS() != core.OSAndroid {
 		return nil
 	}
-	return &androidSAFStore{cx: cx, appCtx: cx.Context(), post: post}
+	return &androidSAFStore{cx: cx, ctx: cx.Context(), post: post, folders: map[string]safFolder{}}
 }
 
-// Pick opens Android's persistent document tree picker on the host. Must be
-// called on the engine goroutine.
-func (s *androidSAFStore) Pick(done func(uri, name string, cancelled bool, err error)) {
-	if s == nil || s.cx.Disposed() {
-		done("", "", true, nil)
-		return
-	}
-	s.cx.CallHostTimeout("saf.pick", nil, 0, func(res any, err error) {
-		if err != nil {
-			done("", "", false, wrapSAFError(err))
-			return
-		}
-		m, _ := res.(map[string]any)
-		if cancelled, _ := m["cancelled"].(bool); cancelled {
-			done("", "", true, nil)
-			return
-		}
-		uri, _ := m["uri"].(string)
-		name, _ := m["name"].(string)
-		if uri == "" {
-			done("", "", true, nil)
-			return
-		}
-		done(uri, name, false, nil)
-	})
-}
-
-func (s *androidSAFStore) callHost(ctx context.Context, name string, data any, timeout time.Duration) (any, error) {
-	if s == nil {
-		return nil, errors.New("android SAF host unavailable")
-	}
-	appCtx := s.appCtx
+func (s *androidSAFStore) reopen(ctx context.Context, token string) (core.Directory, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return core.Directory{}, err
 	}
-	if err := appCtx.Err(); err != nil {
-		return nil, err
+	type result struct {
+		dir core.Directory
+		err error
 	}
-	ch := make(chan hostCallResult, 1)
+	done := make(chan result, 1)
 	s.post(func() {
 		if s.cx.Disposed() {
-			ch <- hostCallResult{err: context.Canceled}
+			done <- result{err: context.Canceled}
 			return
 		}
-		s.cx.CallHostTimeout(name, data, timeout, func(res any, err error) {
-			ch <- hostCallResult{res: res, err: err}
+		s.cx.OpenDirectory(token, func(dir core.Directory, err error) {
+			done <- result{dir: dir, err: err}
 		})
 	})
 	select {
-	case r := <-ch:
-		return r.res, wrapSAFError(r.err)
+	case reply := <-done:
+		return reply.dir, wrapSAFError(reply.err)
 	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-appCtx.Done():
-		return nil, appCtx.Err()
+		return core.Directory{}, ctx.Err()
+	case <-s.ctx.Done():
+		return core.Directory{}, s.ctx.Err()
 	}
 }
 
-func (s *androidSAFStore) Walk(ctx context.Context, treeURI string) ([]local.TreeEntry, error) {
-	res, err := s.callHost(ctx, "saf.walk", map[string]any{"uri": treeURI}, 5*time.Minute)
+func (s *androidSAFStore) Walk(ctx context.Context, token string) ([]local.TreeEntry, error) {
+	dir, err := s.reopen(ctx, token)
 	if err != nil {
-		return nil, err
-	}
-	m, _ := res.(map[string]any)
-	rawEntries, _ := m["entries"].([]any)
-	entries := make([]local.TreeEntry, 0, len(rawEntries))
-	for _, raw := range rawEntries {
-		item, ok := raw.(map[string]any)
-		if !ok {
-			continue
+		if errors.Is(err, local.ErrPermissionLost) {
+			s.mu.Lock()
+			delete(s.folders, token)
+			s.mu.Unlock()
 		}
-		rel, _ := item["rel"].(string)
-		docID, _ := item["docId"].(string)
-		docURI, _ := item["docUri"].(string)
-		size := hostInt64(item["size"])
-		modMs := hostInt64(item["mod"])
-		entries = append(entries, local.TreeEntry{
-			RelPath: rel,
-			DocID:   docID,
-			DocURI:  docURI,
-			Size:    size,
-			Mod:     modMs * int64(time.Millisecond),
-		})
+		return nil, err
 	}
-	return entries, nil
+	if dir.FS == nil {
+		return nil, core.Unavailable("Android did not return a document filesystem")
+	}
+	folder := safFolder{dir: dir, paths: map[string]string{}}
+	var files []local.TreeEntry
+	err = fs.WalkDir(dir.FS, ".", func(rel string, item fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		if strings.HasPrefix(path.Base(rel), ".") {
+			if item.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if item.IsDir() {
+			return nil
+		}
+		info, err := item.Info()
+		if err != nil {
+			return err
+		}
+		uri, err := dir.MediaURI(rel)
+		if err != nil {
+			return err
+		}
+		id, err := safDocumentID(uri)
+		if err != nil {
+			return err
+		}
+		var mod int64
+		if !info.ModTime().IsZero() {
+			mod = info.ModTime().UnixNano()
+		}
+		files = append(files, local.TreeEntry{RelPath: rel, DocID: id, DocURI: uri, Size: info.Size(), Mod: mod})
+		folder.paths[id] = rel
+		return nil
+	})
+	if err != nil {
+		return nil, wrapSAFError(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.folders[token] = folder
+	return files, nil
 }
 
-func (s *androidSAFStore) Open(ctx context.Context, treeURI, docID string, size int64) (local.TreeReader, error) {
-	res, err := s.callHost(ctx, "saf.open", map[string]any{"uri": treeURI, "docId": docID}, 30*time.Second)
+// safDocumentID preserves the provider IDs already recorded in the catalog.
+// EscapedPath keeps encoded slashes in the document ID until it is separated.
+func safDocumentID(uri string) (string, error) {
+	u, err := url.Parse(uri)
+	if err == nil && u.Scheme == "content" {
+		_, encoded, ok := strings.Cut(u.EscapedPath(), "/document/")
+		if ok && encoded != "" {
+			return url.PathUnescape(encoded)
+		}
+	}
+	return "", fmt.Errorf("invalid Android document URI %q", uri)
+}
+
+func (s *androidSAFStore) resolve(ctx context.Context, token, id string) (core.Directory, string, error) {
+	if err := ctx.Err(); err != nil {
+		return core.Directory{}, "", err
+	}
+	s.mu.Lock()
+	folder, cached := s.folders[token]
+	s.mu.Unlock()
+	if !cached {
+		if _, err := s.Walk(ctx, token); err != nil {
+			return core.Directory{}, "", err
+		}
+		s.mu.Lock()
+		folder = s.folders[token]
+		s.mu.Unlock()
+	}
+	rel, ok := folder.paths[id]
+	if !ok {
+		return core.Directory{}, "", fs.ErrNotExist
+	}
+	return folder.dir, rel, nil
+}
+
+func (s *androidSAFStore) Open(ctx context.Context, token, id string, size int64) (local.TreeReader, error) {
+	dir, rel, err := s.resolve(ctx, token, id)
 	if err != nil {
 		return nil, err
 	}
-	m, _ := res.(map[string]any)
-	handle := hostInt64(m["handle"])
-	if handle <= 0 {
-		return nil, errors.New("invalid SAF document handle")
+	file, err := dir.Open(rel)
+	if err != nil {
+		return nil, wrapSAFError(err)
 	}
-	openedSize := hostInt64(m["size"])
-	if openedSize > 0 {
-		size = openedSize
+	reader, ok := file.(local.TreeReader)
+	if !ok {
+		_ = file.Close()
+		return nil, core.Unavailable("Android document does not support random-access reads")
 	}
-	readAt := func(offset int64, length int) ([]byte, error) {
-		r, err := s.callHost(ctx, "saf.read", map[string]any{
-			"handle": handle,
-			"offset": offset,
-			"length": length,
-		}, 30*time.Second)
-		if err != nil {
+	if info, err := file.Stat(); err == nil && info.Size() > 0 {
+		size = info.Size()
+	}
+	if size <= 0 {
+		size = -1
+	}
+	// Keep the existing cache for tag readers' small unaligned reads.
+	return local.NewBlockReader(size, func(offset int64, length int) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		rm, _ := r.(map[string]any)
-		encoded, _ := rm["data"].(string)
-		if encoded == "" {
-			return nil, nil
-		}
-		return base64.StdEncoding.DecodeString(encoded)
-	}
-	closeFn := func() error {
-		s.post(func() {
-			if !s.cx.Disposed() {
-				s.cx.PostHost("saf.close", map[string]any{"handle": handle})
-			}
-		})
-		return nil
-	}
-	return local.NewBlockReader(size, readAt, closeFn), nil
+		data := make([]byte, length)
+		n, err := reader.ReadAt(data, offset)
+		return data[:n], wrapSAFError(err)
+	}, reader.Close), nil
 }
 
-func (s *androidSAFStore) ReadFile(ctx context.Context, treeURI, docID string, maxBytes int64) ([]byte, error) {
-	res, err := s.callHost(ctx, "saf.readFile", map[string]any{
-		"uri":      treeURI,
-		"docId":    docID,
-		"maxBytes": maxBytes,
-	}, 30*time.Second)
+func (s *androidSAFStore) ReadFile(ctx context.Context, token, id string, maxBytes int64) ([]byte, error) {
+	reader, err := s.Open(ctx, token, id, -1)
 	if err != nil {
 		return nil, err
 	}
-	m, _ := res.(map[string]any)
-	encoded, _ := m["data"].(string)
-	if encoded == "" {
-		return nil, nil
+	defer reader.Close()
+	data, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
+	if err != nil {
+		return nil, err
 	}
-	return base64.StdEncoding.DecodeString(encoded)
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("document exceeds its %d byte limit", maxBytes)
+	}
+	return data, nil
 }
 
-func (s *androidSAFStore) Stat(ctx context.Context, treeURI, docID string) (int64, bool) {
-	res, err := s.callHost(ctx, "saf.stat", map[string]any{"uri": treeURI, "docId": docID}, 15*time.Second)
+func (s *androidSAFStore) Stat(ctx context.Context, token, id string) (int64, bool) {
+	dir, rel, err := s.resolve(ctx, token, id)
 	if err != nil {
 		return 0, false
 	}
-	m, _ := res.(map[string]any)
-	exists, _ := m["exists"].(bool)
-	if !exists {
+	info, err := dir.Stat(rel)
+	if err != nil {
 		return 0, false
 	}
-	return hostInt64(m["size"]), true
+	return info.Size(), !info.IsDir()
 }
 
-func (s *androidSAFStore) Release(treeURI string) {
-	if s == nil || treeURI == "" {
-		return
-	}
-	s.post(func() {
-		if !s.cx.Disposed() {
-			s.cx.PostHost("saf.release", map[string]any{"uri": treeURI})
-		}
-	})
+func (s *androidSAFStore) Release(token string) {
+	s.mu.Lock()
+	delete(s.folders, token)
+	s.mu.Unlock()
+	s.post(func() { s.cx.ReleaseDirectory(token, nil) })
 }
 
 func wrapSAFError(err error) error {
 	if err == nil {
 		return nil
 	}
-	msg := err.Error()
-	if strings.HasPrefix(msg, "permission:") {
-		detail := strings.TrimSpace(strings.TrimPrefix(msg, "permission:"))
-		if detail == "" {
-			return local.ErrPermissionLost
-		}
-		return fmt.Errorf("%w: %s", local.ErrPermissionLost, detail)
-	}
-	return err
-}
-
-func hostInt64(v any) int64 {
-	switch n := v.(type) {
-	case float64:
-		return int64(n)
-	case int64:
-		return n
-	case int:
-		return int64(n)
+	switch {
+	case errors.Is(err, fs.ErrPermission),
+		err.Error() == "directory grant is no longer held",
+		err.Error() == "directory is no longer accessible":
+		return fmt.Errorf("%w: %v", local.ErrPermissionLost, err)
 	default:
-		return 0
+		return err
 	}
 }
 
