@@ -9,23 +9,28 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
-	"github.com/HengWh/woodwind-music/internal/pcmplay"
 )
 
+const eqBands = 10
+
+var eqFrequencies = [eqBands]int{31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000}
+
+type eqGains [eqBands]int8
+
 type equalizerProfile struct {
-	Preset string        `json:"preset"`
-	Gains  pcmplay.Gains `json:"gains"`
+	Preset string  `json:"preset"`
+	Gains  eqGains `json:"gains"`
 }
 
 var equalizerPresets = []struct {
 	id, label string
-	gains     pcmplay.Gains
+	gains     eqGains
 }{
-	{"flat", "Flat", pcmplay.Gains{}},
-	{"bass", "Bass Boost", pcmplay.Gains{7, 6, 4, 2}},
-	{"vocal", "Vocal", pcmplay.Gains{-3, -2, -1, 0, 2, 4, 4, 2, 0, -1}},
-	{"treble", "Treble Boost", pcmplay.Gains{0, 0, 0, 0, 0, 0, 1, 3, 5, 6}},
-	{"custom", "Custom", pcmplay.Gains{}},
+	{"flat", "Flat", eqGains{}},
+	{"bass", "Bass Boost", eqGains{7, 6, 4, 2}},
+	{"vocal", "Vocal", eqGains{-3, -2, -1, 0, 2, 4, 4, 2, 0, -1}},
+	{"treble", "Treble Boost", eqGains{0, 0, 0, 0, 0, 0, 1, 3, 5, 6}},
+	{"custom", "Custom", eqGains{}},
 }
 
 // migrateEqualizer keeps the old default, or a profile shared by all saved
@@ -61,7 +66,7 @@ func (a *app) setEqualizerProfile(profile equalizerProfile) {
 	a.bump()
 }
 
-func (a *app) applyEqualizer(gains pcmplay.Gains) {
+func (a *app) applyEqualizer(gains eqGains) {
 	if a.sequence != nil {
 		a.sequence.setEqualizer(gains)
 	}
@@ -106,7 +111,7 @@ func (a *app) equalizerRows(touch bool, width core.Length, idPrefix string) []se
 		label: i18n.T("Equalizer Preset"), sub: i18n.T("Use a 10-band equalizer profile for playback"),
 		control: func(p palette) core.Node { return a.equalizerPresetChoice(p, touch, idPrefix+"-equalizer-preset") },
 	}}
-	for band, hz := range pcmplay.Frequencies {
+	for band, hz := range eqFrequencies {
 		label := fmt.Sprintf("%d Hz", hz)
 		rows = append(rows, settingsRowDef{label: label, small: true,
 			control: func(p palette) core.Node { return a.equalizerBandControl(p, band, label, width, idPrefix) }})

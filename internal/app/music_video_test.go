@@ -12,6 +12,7 @@ import (
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
 	"github.com/HengWh/woodwind-music/internal/music"
+	"github.com/HengWh/woodwind-music/internal/nowplaying"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
@@ -53,11 +54,6 @@ export function mvStream({id}) {
 			}
 			folder := t.TempDir()
 			writeToneWAV(t, filepath.Join(folder, "Music.wav"))
-			host := core.NewHost()
-			if err := host.SetParams(map[string]any{"music.android": compact}); err != nil {
-				t.Fatal(err)
-			}
-			host.Handle("playback.update", func(call *core.HostCall) { call.Resolve(nil) })
 			size := nsgotest.Size(1180, 780)
 			env := core.Environment{OS: platform}
 			if compact {
@@ -71,7 +67,7 @@ export function mvStream({id}) {
 				a.set.Language = i18n.English
 				a.applyLanguage()
 				return a.view(cx)
-			}, size, nsgotest.Environment(env), nsgotest.Host(host))
+			}, size, nsgotest.Environment(env))
 			a.local.AddFolders(folder)
 			ui.WaitUntil(2*time.Second, func() bool { return a.local.TrackCount() == 1 && !a.local.Scanning() })
 			audio, err := a.local.Search("", music.SearchTracks, 0)
@@ -83,11 +79,6 @@ export function mvStream({id}) {
 				a.activateSource("mv-test")
 				a.search("test")
 			})
-			if compact {
-				ui.WaitUntil(time.Second, func() bool { return a.video.request.GetUntracked() != nil })
-				nativeAudio := ui.FindMounted("id:android-audio")
-				ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: nativeAudio.ID, Duration: time.Minute})
-			}
 			ui.WaitUntil(time.Second, a.pl.Ready)
 			a.post(func() { a.pl.Seek(350 * time.Millisecond) })
 			ui.Settle()
@@ -156,9 +147,7 @@ export function mvStream({id}) {
 			ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: v.ID, Duration: time.Minute})
 			ui.WaitUntil(time.Second, func() bool { return !v.Video.Paused && !a.pl.Playing() })
 			if compact {
-				if err := host.Send("android.media.command", map[string]any{"command": "seek", "position": float64(24000)}); err != nil {
-					t.Fatal(err)
-				}
+				a.post(func() { a.mvCommand(nowplaying.Seek, 24*time.Second) })
 				ui.Settle()
 				if len(v.Seeks) != 1 || v.Seeks[0] != 24*time.Second || a.pl.Position() != position {
 					t.Fatalf("MV seek reached music or failed: %v", v.Seeks)
@@ -187,9 +176,8 @@ export function mvStream({id}) {
 			ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: v.ID, Duration: time.Minute})
 			ui.WaitUntil(time.Second, func() bool { return !v.Video.Paused })
 			if compact {
-				if err := host.Send("android.lifecycle", map[string]any{"background": true}); err != nil {
-					t.Fatal(err)
-				}
+				env.Lifecycle = core.LifecycleBackground
+				ui.SetEnvironment(env)
 			} else {
 				ui.Press("id:mv-close")
 			}

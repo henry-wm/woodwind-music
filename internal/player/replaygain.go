@@ -1,7 +1,7 @@
 package player
 
 import (
-	"math"
+	"github.com/nsgo-dev/nsgo/audio/sequence"
 
 	"github.com/HengWh/woodwind-music/internal/music"
 )
@@ -30,12 +30,5 @@ func replayGain(st *music.Stream, mode ReplayGainMode) float64 {
 	} else if !st.GainValid && gain == 0 && peak <= 0 {
 		return 1
 	}
-	if math.IsNaN(gain) || math.IsInf(gain, 0) {
-		return 1
-	}
-	if math.IsNaN(peak) || math.IsInf(peak, 0) || peak <= 0 {
-		// Without measured peak information, assume full-scale audio.
-		peak = 1
-	}
-	return min(math.Pow(10, (gain+normPreamp)/20), 1/peak)
+	return float64(sequence.ReplayGain(gain, peak, normPreamp))
 }

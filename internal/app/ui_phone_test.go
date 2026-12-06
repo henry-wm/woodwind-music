@@ -341,3 +341,46 @@ func TestPhoneSystemBarsAndSheetGrip(t *testing.T) {
 		t.Fatal("closing Now Playing did not restore the system icons")
 	}
 }
+
+func TestPhoneDiscProgressAndPausedIndicator(t *testing.T) {
+	ui, a := startPhone(t)
+	a.post(func() {
+		reviewTrack(a)
+		a.closeNowPlaying()
+		a.pl.Hold(20 * time.Second)
+		a.playRev.Update(func(n int) int { return n + 1 })
+		a.tick.Update(func(n int) int { return n + 1 })
+	})
+	ui.Settle()
+
+	ring := ui.Find("id:phone-disc-progress")
+	strokes := 0
+	for _, op := range ring.Drawing.Ops {
+		if op.Kind == core.DrawStroke {
+			strokes++
+		}
+	}
+	if strokes != 2 {
+		t.Fatalf("progress ring has %d strokes after playback progress, want 2", strokes)
+	}
+	ui.Find("id:phone-disc-paused")
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tone.wav")
+	writeToneWAV(t, path)
+	a.local.AddFolders(dir)
+	ui.WaitUntil(2*time.Second, func() bool { return a.local.TrackCount() == 1 && !a.local.Scanning() && !a.homeBusy })
+	res, err := a.local.Search("", music.SearchTracks, 0)
+	if err != nil || len(res.Tracks) != 1 {
+		t.Fatalf("imported tracks: %v, %v", res, err)
+	}
+	a.post(func() { a.playTracks(res.Tracks, 0) })
+	ui.WaitUntil(2*time.Second, func() bool { return a.pl.Playing() && !a.pl.Loading() })
+	ui.Settle()
+	if ui.Exists("id:phone-disc-paused") {
+		t.Fatal("paused indicator shown while playing")
+	}
+	ui.LongPress("id:bar-open")
+	ui.WaitUntil(time.Second, func() bool { return !a.pl.Playing() })
+	ui.Find("id:phone-disc-paused")
+}

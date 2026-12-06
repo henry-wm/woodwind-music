@@ -1,4 +1,4 @@
-//go:build darwin && !woodwind_quiet
+//go:build !woodwind_quiet
 
 package nowplaying
 

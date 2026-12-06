@@ -1,22 +1,26 @@
 package app
 
 import (
+	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/audio"
+	audiostream "github.com/nsgo-dev/nsgo/audio/stream"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/HengWh/woodwind-music/internal/player"
 )
 
-// audioOutput uses NSGo's long-form player. Each track owns its player and
-// fade timer, so replacing a track releases both before the next one opens.
+// audioOutput uses NSGo's long-form player and stream adapter across desktop
+// and Android. Each track owns its player and fade timer.
 type audioOutput struct {
 	cx      *core.Scope
 	track   *core.Scope
 	current *audio.Player
-	relay   *music.StreamRelay
+	input   *audiostream.Input
 	volume  float64
 	speed   float64
 	level   float64
@@ -29,22 +33,39 @@ func newAudioOutput(cx *core.Scope) *audioOutput {
 }
 
 func (o *audioOutput) Open(source string, paused bool, events player.NativeEvents) {
-	o.OpenWithHeaders(source, nil, paused, events)
+	o.OpenFallbackStream(music.Stream{URL: source}, paused, events)
 }
 
 func (o *audioOutput) OpenWithHeaders(source string, headers map[string]string, paused bool, events player.NativeEvents) {
+	o.OpenFallbackStream(music.Stream{URL: source, Headers: headers}, paused, events)
+}
+
+func (o *audioOutput) OpenFallbackStream(st music.Stream, paused bool, events player.NativeEvents) {
 	o.Close()
-	if len(headers) > 0 {
-		relay, err := music.NewStreamRelay(source, headers)
+	o.cx.Run(func() { o.track = o.cx.Child() })
+	src := audio.Source{URI: st.URL}
+	if needsStreamAdapter(o.cx.Env().OS(), st) {
+		spec := audiostream.Source{
+			URI:     st.URL,
+			Headers: mapToHTTPHeader(st.Headers),
+		}
+		if st.OpenAudio != nil && !strings.HasPrefix(st.URL, "content://") {
+			spec.URI = ""
+			spec.OpenReader = st.OpenAudio
+			if st.Type != "" {
+				spec.Name = "audio." + st.Type
+			}
+		}
+		input, err := audiostream.Open(o.track.Context(), spec)
 		if err != nil {
+			o.Close()
 			events.Error(err)
 			return
 		}
-		o.relay = relay
-		source = relay.URL
+		o.input = input
+		src = input.Source
 	}
-	o.cx.Run(func() { o.track = o.cx.Child() })
-	o.current = audio.NewPlayer(o.track, audio.Source{URI: source}, audio.PlayerOptions{
+	o.current = audio.NewPlayer(o.track, src, audio.PlayerOptions{
 		ProgressInterval: 200 * time.Millisecond,
 		OnLoad:           events.Loaded,
 		OnProgress:       events.Progress,
@@ -62,6 +83,33 @@ func (o *audioOutput) OpenWithHeaders(source string, headers map[string]string, 
 	}
 }
 
+func needsStreamAdapter(osName core.OS, st music.Stream) bool {
+	if st.OpenAudio != nil && !strings.HasPrefix(st.URL, "content://") {
+		return true
+	}
+	if len(st.Headers) > 0 {
+		return true
+	}
+	if osName == core.OSAndroid && strings.HasPrefix(strings.ToLower(st.URL), "http://") {
+		u, _ := url.Parse(st.URL)
+		if u != nil && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" && u.Hostname() != "localhost" {
+			return true
+		}
+	}
+	return false
+}
+
+func mapToHTTPHeader(headers map[string]string) http.Header {
+	if len(headers) == 0 {
+		return nil
+	}
+	out := make(http.Header, len(headers))
+	for k, v := range headers {
+		out.Set(k, v)
+	}
+	return out
+}
+
 func (o *audioOutput) SetPaused(paused bool) {
 	p := o.current
 	if p == nil || o.paused == paused {
@@ -69,6 +117,16 @@ func (o *audioOutput) SetPaused(paused bool) {
 	}
 	o.paused = paused
 	o.cancelFade()
+	if o.cx.Env().OS() == core.OSAndroid {
+		if paused {
+			p.Pause()
+		} else {
+			o.level = 1
+			o.applyVolume()
+			p.Play(nil)
+		}
+		return
+	}
 	if paused {
 		if p.State() == audio.PlayerPlaying {
 			o.fade(0, 180*time.Millisecond, p.Pause)
@@ -153,8 +211,8 @@ func (o *audioOutput) Close() {
 		o.track.Dispose()
 		o.track, o.current = nil, nil
 	}
-	if o.relay != nil {
-		o.relay.Close()
-		o.relay = nil
+	if o.input != nil {
+		o.input.Close()
+		o.input = nil
 	}
 }
