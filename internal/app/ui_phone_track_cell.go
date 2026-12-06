@@ -20,7 +20,13 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 	}
 	artwork := core.NewMemo(cx, func() string { return track().Album.ImageURL })
 	height := a.trackRowHeight()
-	return core.View{TestID: "phone-row-cell", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(height)}, Children: []core.Node{
+	return core.View{TestID: "phone-row-cell", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(height), CornerRadius: 12}, StyleFunc: func() core.Style {
+		a.playRev.Get()
+		if a.isCurrentTrack(track()) {
+			return core.Style{Background: p.accentSoft}
+		}
+		return core.Style{}
+	}, Children: []core.Node{
 		base.Button{TestID: "phone-track-play", LabelFunc: func() string { return track().Name }, Disabled: func() bool { return track().Unavailable },
 			OnPress: func(core.PressEvent) {
 				list, i := tracks(), row.Index()
@@ -28,20 +34,27 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 					a.playTracks(list, i)
 				}
 			},
-			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 0), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 4), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 				core.Dynamic(func(*core.Scope) core.Node { return a.cover(p, artwork.Get(), 44, 9) }),
 				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
-					core.Text{ContentFunc: func() string { return track().Name }, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightNormal}, StyleFunc: func() core.Style {
-						a.playRev.Get()
-						tr := track()
-						color := p.text
-						if a.isCurrentTrack(tr) {
-							color = p.accent
-						}
-						if tr.Unavailable {
-							color = p.faint
-						}
-						return core.Style{Color: color}
+					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0)}, Children: []core.Node{
+						core.Show{When: func() bool { a.playRev.Get(); return a.isCurrentTrack(track()) }, Then: func(*core.Scope) core.Node {
+							return core.View{TestID: "phone-cell-playing", Style: core.Style{FlexShrink: core.NoShrink}, Children: []core.Node{icon(lucideMic, 13, p.accent)}}
+						}},
+						core.Text{ContentFunc: func() string { return track().Name }, MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontSong}, StyleFunc: func() core.Style {
+							a.playRev.Get()
+							tr := track()
+							color := p.text
+							weight := core.FontWeightNormal
+							if a.isCurrentTrack(tr) {
+								color = p.accent
+								weight = core.FontWeightMedium
+							}
+							if tr.Unavailable {
+								color = p.faint
+							}
+							return core.Style{Color: color, FontWeight: weight}
+						}},
 					}},
 					core.Text{ContentFunc: func() string { return phoneTrackSubtitle(track()) }, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
 				}},

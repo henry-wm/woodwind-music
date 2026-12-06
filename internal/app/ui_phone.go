@@ -72,23 +72,61 @@ func (a *app) phoneIcon(p palette, id, label string, svg *core.SVG, color core.C
 }
 
 func (a *app) phoneSourceButton(cx *core.Scope, p palette, id string) core.Node {
+	isPlugin := a.source() != a.local
 	width := core.Points(118)
+	if isPlugin {
+		width = 142
+	}
 	page := a.route.GetUntracked().page
 	safe := cx.Env().SafeArea()
-	if cx.Env().Window().Width-safe.Left-safe.Right <= 350 {
-		width = 80
+	narrow := cx.Env().Window().Width-safe.Left-safe.Right <= 350
+	if narrow {
+		width = 84
+		if isPlugin {
+			width = 104
+		}
 	} else if page != pageHome && page != pageLibrary {
-		width = 88
+		width = 96
+		if isPlugin {
+			width = 116
+		}
 	}
 	pillBg := p.surface
 	if pillBg == 0 {
 		pillBg = p.sidebar
 	}
+	borderColor := p.hairline
+	if p.themed && p.trayBorder != 0 {
+		borderColor = p.trayBorder
+	}
+	var pillChildren []core.Node
+	pillPadding := core.Symmetric(7, 10)
+	if isPlugin {
+		pillPadding = core.Edges{Top: 5, Right: 10, Bottom: 5, Left: 5}
+		var avatar core.Node = core.View{Style: core.Style{
+			Width: core.Pt(24), Height: core.Pt(24), FlexShrink: core.NoShrink, CornerRadius: 12,
+			Background: p.accentSoft, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+		}, Children: []core.Node{icon(lucideUser, 13, p.accent)}}
+		if a.account != nil {
+			avatar = a.accountAvatar(p, a.account, 24)
+			if a.account.ImageURL != "" {
+				avatar = a.sourceImage(core.Image{TestID: "phone-account-avatar", Source: imageSource(a.account.ImageURL), ResizeMode: core.Cover,
+					Style: core.Style{Width: core.Pt(24), Height: core.Pt(24), FlexShrink: core.NoShrink, CornerRadius: 12, Overflow: core.Hidden, Background: p.sidebar}})
+			}
+		}
+		pillChildren = append(pillChildren, avatar)
+	}
+	textColor := p.muted
+	if isPlugin {
+		textColor = p.text
+	}
+	pillChildren = append(pillChildren,
+		core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 11, FontWeight: core.FontWeightMedium, Color: textColor}},
+		icon(lucideChevronDown, 12, p.muted),
+	)
 	return base.Button{TestID: id, Label: a.sourceName(), OnPress: func(core.PressEvent) { a.openPhoneSheet("sources") },
-		Style: core.Style{Height: core.Pt(48), Width: core.Pt(width), MaxWidth: core.Pt(width), FlexShrink: core.Shrink(1), MinWidth: core.Pt(72), JustifyContent: core.JustifyCenter}, Children: []core.Node{
-			core.View{Style: core.Style{Width: core.Pct(100), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, Padding: core.Symmetric(7, 10), CornerRadius: 14, Background: pillBg, BorderWidth: 0.5, BorderColor: p.hairline, BackdropFilters: p.frostFilters(14)}, Children: []core.Node{
-				core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: p.muted}}, icon(lucideChevronDown, 13, p.muted),
-			}},
+		Style: core.Style{Height: core.Pt(48), Width: core.Pt(width), MaxWidth: core.Pt(width), FlexShrink: core.Shrink(1), MinWidth: core.Pt(74), JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.75)}}, Children: []core.Node{
+			core.View{Style: core.Style{Width: core.Pct(100), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: pillPadding, CornerRadius: 18, Background: pillBg, BorderWidth: 0.75, BorderColor: borderColor, BackdropFilters: p.frostFilters(14)}, Children: pillChildren},
 		}}
 }
 
@@ -156,19 +194,8 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 				if r.page == pageHome || r.page == pageLibrary {
 					children = append(children, a.phoneIcon(p, "phone-search", i18n.T("Search"), lucideSearch, p.muted, a.openPhoneSearch))
 				}
-				if a.source() == a.local {
-					if r.page == pageHome {
-						children = append(children, a.phoneIcon(p, "phone-add-folder", i18n.T("Add Folder…"), lucideFolder, p.muted, a.pickFolders))
-					}
-				} else {
-					var avatar core.Node = core.View{Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: 16, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideUser, 18, p.muted)}}
-					if a.account != nil {
-						avatar = a.accountAvatar(p, a.account, 32)
-						if a.account.ImageURL != "" {
-							avatar = a.sourceImage(core.Image{TestID: "phone-account-avatar", Source: imageSource(a.account.ImageURL), ResizeMode: core.Cover, Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), CornerRadius: 16, Overflow: core.Hidden, Background: p.sidebar}})
-						}
-					}
-					children = append(children, base.Button{TestID: "phone-account", Label: i18n.T("Account"), OnPress: func(core.PressEvent) { a.openPhoneSheet("account") }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{avatar}})
+				if a.source() == a.local && r.page == pageHome {
+					children = append(children, a.phoneIcon(p, "phone-add-folder", i18n.T("Add Folder…"), lucideFolder, p.muted, a.pickFolders))
 				}
 				if r.page == pageLibrary {
 					children = append(children, a.phoneIcon(p, "open-settings", i18n.T("Settings"), lucideSettings, p.muted, a.openSettings))
@@ -266,22 +293,35 @@ func (a *app) phonePlayButton(p palette, id string) core.Node {
 
 func (a *app) phoneTrackRow(p palette, tracks []music.Track, i int, playlist string) core.Node {
 	tr := tracks[i]
-	return core.View{TestID: "phone-row-" + tr.ID, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(a.trackRowHeight())}, Children: []core.Node{
+	return core.View{TestID: "phone-row-" + tr.ID, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(a.trackRowHeight()), CornerRadius: 12}, StyleFunc: func() core.Style {
+		a.playRev.Get()
+		if a.isCurrentTrack(tr) {
+			return core.Style{Background: p.accentSoft}
+		}
+		return core.Style{}
+	}, Children: []core.Node{
 		base.Button{TestID: "track-" + tr.ID, Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.playTracks(tracks, i) },
 			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(a.trackRowHeight()), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12,
-				Padding: core.Symmetric(8, 0), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+				Padding: core.Symmetric(8, 4), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 				a.cover(p, tr.Album.ImageURL, 44, 9),
 				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
-					core.Text{Content: tr.Name, MaxLines: 1, StyleFunc: func() core.Style {
-						a.playRev.Get()
-						color := p.text
-						if a.isCurrentTrack(tr) {
-							color = p.accent
-						}
-						if tr.Unavailable {
-							color = p.faint
-						}
-						return core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightNormal, Color: color}
+					core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0)}, Children: []core.Node{
+						core.Show{When: func() bool { a.playRev.Get(); return a.isCurrentTrack(tr) }, Then: func(*core.Scope) core.Node {
+							return core.View{TestID: "phone-row-playing-" + tr.ID, Style: core.Style{FlexShrink: core.NoShrink}, Children: []core.Node{icon(lucideMic, 13, p.accent)}}
+						}},
+						core.Text{Content: tr.Name, MaxLines: 1, StyleFunc: func() core.Style {
+							a.playRev.Get()
+							color := p.text
+							weight := core.FontWeightNormal
+							if a.isCurrentTrack(tr) {
+								color = p.accent
+								weight = core.FontWeightMedium
+							}
+							if tr.Unavailable {
+								color = p.faint
+							}
+							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontSong, FontWeight: weight, Color: color}
+						}},
 					}},
 					core.Text{Content: phoneTrackSubtitle(tr), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
 				}},

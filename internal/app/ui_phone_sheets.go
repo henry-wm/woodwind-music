@@ -36,7 +36,21 @@ func (a *app) phoneSheets(cx *core.Scope, p palette) core.Node {
 		},
 		BackdropStyle: core.Style{Background: core.RGBA(0x000000, 0.45)},
 		PopupStyleFunc: func() core.Style {
-			return core.Style{Direction: core.Column, Background: p.bg,
+			sheetBg := p.bg
+			sheetBorder := p.hairline
+			if p.themed {
+				if p.popupBg != 0 {
+					sheetBg = p.popupBg
+				}
+				if p.popupBorder != 0 {
+					sheetBorder = p.popupBorder
+				}
+			} else if p.dark {
+				sheetBg = core.RGB(0x1e1e23)
+				sheetBorder = core.RGBA(0xffffff, 0.10)
+			}
+			return core.Style{Direction: core.Column, Background: sheetBg, BackdropFilters: p.frostFilters(24),
+				Borders: core.Edges{Top: 1}, BorderColor: sheetBorder,
 				CornerRadii: core.Corners{TopLeft: 24, TopRight: 24}, Padding: core.Edges{Top: 10, Left: 16, Right: 16, Bottom: cx.Env().SafeArea().Bottom + 12},
 				MaxHeight: core.Pt(cx.Env().Window().Height - cx.Env().SafeArea().Top - 24)}
 		},
@@ -49,7 +63,12 @@ func (a *app) phoneSheets(cx *core.Scope, p palette) core.Node {
 						a.phoneSheet.Set("")
 					}
 				}, Style: core.Style{Height: core.Pt(28), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-				Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(36), Height: core.Pt(4), CornerRadius: 2, Background: p.press}}}},
+				Children: []core.Node{core.View{Style: core.Style{Width: core.Pt(38), Height: core.Pt(4), CornerRadius: 2, Background: func() core.Color {
+					if p.themed {
+						return p.accent.Faded(0.32)
+					}
+					return p.press
+				}()}}}},
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				kind := a.phoneSheet.Get()
 				a.rev.Get()
@@ -145,13 +164,25 @@ func (a *app) phoneQueue(cx *core.Scope, p palette) core.Node {
 							return p.text
 						}
 						return base.Button{TestID: fmt.Sprintf("phone-queue-%d", index), Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.pl.Jump(index); a.heartbeat() },
-							Style: core.Style{Height: core.Pt(phoneTwoLineHeight(cx, phoneFontSong)), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+							Style: core.Style{Height: core.Pt(phoneTwoLineHeight(cx, phoneFontSong)), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(0, 8), CornerRadius: 12, Active: &core.Style{Background: p.hover}},
+							StyleFunc: func() core.Style {
+								if current.Get() == at {
+									return core.Style{Background: p.accentSoft}
+								}
+								return core.Style{}
+							}, Children: []core.Node{
 								a.cover(p, tr.Album.ImageURL, 44, 8), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
-									core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong}, StyleFunc: func() core.Style { return core.Style{Color: color()} }},
+									core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong}, StyleFunc: func() core.Style {
+										weight := core.FontWeightNormal
+										if current.Get() == at {
+											weight = core.FontWeightMedium
+										}
+										return core.Style{Color: color(), FontWeight: weight}
+									}},
 									core.Text{Content: phoneTrackSubtitle(tr), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
 								}}, core.Icon{SVGFunc: func() *core.SVG {
 									if current.Get() == at {
-										return lucideVolume
+										return lucideMic
 									}
 									return lucideNote
 								}, Style: core.Style{Width: core.Pt(18), Height: core.Pt(18)}, StyleFunc: func() core.Style { return core.Style{Color: color()} }},

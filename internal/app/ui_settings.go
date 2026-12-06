@@ -358,8 +358,17 @@ func (a *app) settingsGroupCard(p palette, g settingsGroupDef) core.Node {
 		items = append(items, row)
 		idx++
 	}
-	children = append(children, core.View{Style: core.Style{Direction: core.Column, Background: p.bg, CornerRadius: 12,
-		BorderWidth: 1, BorderColor: p.hairline, Overflow: core.Hidden}, Children: items})
+	cardStyle := core.Style{Direction: core.Column, Background: p.bg, CornerRadius: 12,
+		BorderWidth: 1, BorderColor: p.hairline, Overflow: core.Hidden}
+	if a.settingsInMain && a.phoneLayout(a.cx) {
+		cardBg, cardBorder := phoneSettingsCardSurface(p)
+		cardStyle.Background = cardBg
+		cardStyle.BorderWidth = 0.75
+		cardStyle.BorderColor = cardBorder
+		cardStyle.CornerRadius = 16
+		cardStyle.BackdropFilters = p.frostFilters(16)
+	}
+	children = append(children, core.View{Style: cardStyle, Children: items})
 	return core.View{Style: core.Style{Direction: core.Column}, Children: children}
 }
 

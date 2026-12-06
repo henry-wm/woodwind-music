@@ -353,12 +353,85 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 }
 
 func (a *app) phoneSources(p palette) core.Node {
-	rows := []core.Node{text(i18n.T("Music Sources"), phoneFontTitle, core.FontWeightSemibold, p.text), core.View{Style: core.Style{Height: core.Pt(10)}}}
+	var rows []core.Node
+	if src := a.source(); src != a.local && (a.account != nil || a.can("account") || a.can("signIn")) {
+		closeAction := func(action func()) func() { return func() { a.phoneSheet.Set(""); action() } }
+		cardBg := p.sidebar
+		cardBorder := p.hairline
+		if p.themed {
+			if p.trayBg != 0 {
+				cardBg = p.trayBg
+			}
+			if p.popupBorder != 0 {
+				cardBorder = p.popupBorder
+			}
+		}
+		var cardBody []core.Node
+		if a.account != nil {
+			var meta []core.Node
+			meta = append(meta, core.Text{TestID: "account-name", Content: a.account.Name, MaxLines: 1,
+				Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightSemibold, Color: p.text}})
+			meta = append(meta, core.Dynamic(func(*core.Scope) core.Node {
+				a.homeRev.Get()
+				sub := a.sourceName()
+				if a.home != nil && a.home.Subtitle != "" {
+					sub = a.home.Subtitle
+				}
+				return core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}}
+			}))
+			cardBody = append(cardBody, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
+				a.accountAvatar(p, a.account, 42),
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: meta},
+			}})
+			var actions []core.Node
+			if a.account.Page != "" {
+				actions = append(actions, base.Button{TestID: "phone-account-my-page", Label: i18n.T("My Page"),
+					OnPress: func(core.PressEvent) { closeAction(func() { a.openMyPage(src, a.account) })() },
+					Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(44), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.Symmetric(6, 12), CornerRadius: 12, Background: p.accentSoft, Active: &core.Style{Opacity: core.Alpha(0.75)}},
+					Children: []core.Node{icon(lucideUser, 15, p.accent), core.Text{Content: i18n.T("My Page"), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.accent}}}})
+			}
+			if a.can("signOut") {
+				actions = append(actions, base.Button{TestID: "phone-account-signout", Label: i18n.T("Sign Out"),
+					OnPress: func(core.PressEvent) { closeAction(func() { a.signOutSource(src) })() },
+					Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(44), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.Symmetric(6, 12), CornerRadius: 12, Background: p.hover, Active: &core.Style{Background: p.press}},
+					Children: []core.Node{icon(lucide.LogOut(), 15, p.muted), core.Text{Content: i18n.T("Sign Out"), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.muted}}}})
+			}
+			if len(actions) > 0 {
+				cardBody = append(cardBody, core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: actions})
+			}
+		} else if a.can("signIn") {
+			cardBody = append(cardBody, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
+				core.View{Style: core.Style{Width: core.Pt(40), Height: core.Pt(40), FlexShrink: core.NoShrink, CornerRadius: 20, Background: p.accentSoft, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideUser, 19, p.accent)}},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
+					core.Text{Content: a.sourceName(), MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightSemibold, Color: p.text}},
+					core.Text{Content: i18n.Tf("Sign in to %s", a.sourceName()), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
+				}},
+				base.Button{TestID: "phone-account-signin", Label: i18n.T("Sign In"),
+					OnPress: func(core.PressEvent) { closeAction(func() { a.signInSource(src) })() },
+					Style: core.Style{MinHeight: core.Pt(44), Padding: core.Symmetric(8, 14), CornerRadius: 12, Background: p.accent, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.8)}},
+					Children: []core.Node{text(i18n.T("Sign In"), phoneFontCaption, core.FontWeightMedium, p.onAccent)}},
+			}})
+		}
+		if len(cardBody) > 0 {
+			rows = append(rows, core.View{TestID: "phone-source-account-card", Style: core.Style{
+				Direction: core.Column, Gap: 10, Padding: core.All(12), Margin: core.Edges{Bottom: 14},
+				CornerRadius: 16, Background: cardBg, BorderWidth: 0.75, BorderColor: cardBorder,
+			}, Children: cardBody})
+		}
+	}
+	rows = append(rows, text(i18n.T("Music Sources"), phoneFontTitle, core.FontWeightSemibold, p.text), core.View{Style: core.Style{Height: core.Pt(10)}})
 	add := func(id, name, sub string, svg *core.SVG) {
 		selected := a.source().Info().ID == id
 		bg := core.Color(0)
+		borderWidth := core.Points(0)
+		borderColor := core.Color(0)
 		if selected {
-			bg = p.accent.Faded(.055)
+			bg = p.accentSoft
+			if bg == 0 {
+				bg = p.accent.Faded(.07)
+			}
+			borderWidth = 0.75
+			borderColor = p.accent.Faded(.22)
 		}
 		var mark core.Node = core.View{Style: core.Style{Width: core.Pt(20), Height: core.Pt(20)}}
 		if selected {
@@ -371,7 +444,7 @@ func (a *app) phoneSources(p palette) core.Node {
 				symbol = text(string(initial[0]), 18, core.FontWeightSemibold, p.accent)
 			}
 		}
-		rows = append(rows, base.Button{TestID: "source-" + id, Label: name, Selected: func() bool { return selected }, OnPress: func(core.PressEvent) { a.phoneSheet.Set(""); a.switchSource(id) }, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(72), Padding: core.All(10), CornerRadius: 14, Background: bg, Margin: core.Edges{Bottom: 6}, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
+		rows = append(rows, base.Button{TestID: "source-" + id, Label: name, Selected: func() bool { return selected }, OnPress: func(core.PressEvent) { a.phoneSheet.Set(""); a.switchSource(id) }, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(68), Padding: core.All(10), CornerRadius: 14, Background: bg, BorderWidth: borderWidth, BorderColor: borderColor, Margin: core.Edges{Bottom: 6}, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
 			core.View{Style: core.Style{Width: core.Pt(40), Height: core.Pt(40), FlexShrink: core.NoShrink, CornerRadius: 12, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{symbol}},
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{core.Text{Content: name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}}, core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}}}}, mark,
 		}})
@@ -394,7 +467,7 @@ func (a *app) phoneSources(p palette) core.Node {
 		add(src.Info().ID, src.Info().Name, sub, lucideNote)
 	}
 	rows = append(rows, a.phoneSheetAction(p, "source-manage", i18n.T("Manage music sources"), lucideSettings, func() { a.phoneSheet.Set(""); a.settingsPage = "plugins"; a.openSettings() }))
-	return core.Scroll{Style: core.Style{MaxHeight: core.Pt(a.cx.Env().Window().Height * .65)}, Children: rows}
+	return core.Scroll{Style: core.Style{MaxHeight: core.Pt(a.cx.Env().Window().Height * .68)}, Children: rows}
 }
 
 func sourceNavIcon(name string, page pageKind) *core.SVG {

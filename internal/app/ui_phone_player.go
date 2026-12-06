@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/music"
 )
 
 // The cover and lyrics occupy the same stage; controls stay within thumb reach.
@@ -98,8 +99,34 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
 						a.radioChip(),
 						core.Text{TestID: "np-title", Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: white}},
-						core.Show{When: func() bool { return !lyrics.Get() }, Then: func(*core.Scope) core.Node {
-							return core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FontSize: phoneFontTranslation, Color: ink.muted}}
+						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+							core.Show{When: func() bool { return !lyrics.Get() }, Then: func(*core.Scope) core.Node {
+								return core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontTranslation, Color: ink.muted}}
+							}},
+							core.Dynamic(func(*core.Scope) core.Node {
+								a.tick.Get()
+								status := a.phonePlayerStatusText()
+								if status == "" {
+									return core.Group{}
+								}
+								badgeBg := core.RGBA(0xffffff, 0.13)
+								badgeColor := core.RGBA(0xffffff, 0.86)
+								if a.pl.Err() != "" {
+									badgeBg = core.RGBA(0xe64b53, 0.28)
+									badgeColor = core.RGB(0xffc9cc)
+								}
+								return base.Button{TestID: "np-details", Label: i18n.T("Details"), OnPress: func(core.PressEvent) {
+									if err := a.pl.Err(); err != "" {
+										a.phoneMessage = err
+										a.openPhoneSheet("playback-error")
+									} else if cur := a.pl.Current(); cur != nil {
+										a.phoneTrack = *cur
+										a.openPhoneSheet("info")
+									}
+								}, Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Symmetric(3, 8), CornerRadius: 9, Background: badgeBg, BorderWidth: 0.5, BorderColor: core.RGBA(0xffffff, 0.18), Active: &core.Style{Opacity: core.Alpha(0.75)}}, Children: []core.Node{
+									core.Text{TestID: "np-status", Content: status, MaxLines: 1, Style: core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: badgeColor}},
+								}}
+							}),
 						}},
 					}},
 					core.Show{When: func() bool { return a.canLikeTrack(*tr) }, Then: func(*core.Scope) core.Node {
@@ -126,48 +153,75 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 						OnPress:  func(core.PressEvent) { a.openPhoneSheet("playback-options") },
 						Children: []core.Node{a.playbackOptionsFace("np-playback-options", 23, white, p.accent)}},
 				}},
-				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween, FlexShrink: core.NoShrink}, Children: []core.Node{
-					base.Button{TestID: "phone-toggle-lyrics", Label: i18n.T("Lyrics"), OnPress: func(core.PressEvent) { lyrics.Update(func(v bool) bool { return !v }) },
-						Style: core.Style{Height: core.Pt(48), MinWidth: core.Pt(86), Padding: core.Symmetric(0, 12), CornerRadius: 16, Background: ink.hover, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 7}, Children: []core.Node{icon(lucideMic, 17, ink.muted),
-							core.Text{ContentFunc: func() string {
-								if lyrics.Get() {
-									return i18n.T("Cover")
-								}
-								return i18n.T("Lyrics")
-							}, Style: core.Style{FontSize: phoneFontBody, Color: ink.muted}}}},
-					a.phoneIcon(ink, "np-queue", i18n.T("Up Next"), lucideList, ink.muted, func() { a.openPhoneSheet("queue") }),
-					base.Button{TestID: "np-details", Label: i18n.T("Details"), OnPress: func(core.PressEvent) {
-						if err := a.pl.Err(); err != "" {
-							a.phoneMessage = err
-							a.openPhoneSheet("playback-error")
-						} else if tr := a.pl.Current(); tr != nil {
-							a.phoneTrack = *tr
-							a.openPhoneSheet("info")
-						}
-
-					}, Style: core.Style{MinWidth: core.Pt(48), MinHeight: core.Pt(48), FlexShrink: core.Shrink(1), AlignItems: core.AlignEnd, JustifyContent: core.JustifyCenter}, Children: []core.Node{
-						core.Text{TestID: "np-status", ContentFunc: func() string {
-							a.tick.Get()
-							if a.pl.Err() != "" {
-								return i18n.T("Playback unavailable") + " · " + i18n.T("Details")
-							}
-							if a.pl.Loading() {
-								return i18n.T("Buffering…")
-							}
-							if stream := a.pl.Stream(); stream != nil {
-								label := strings.ToUpper(stream.Type)
-								if isLosslessStream(stream) {
-									label = i18n.T("Lossless") + " · " + label
-								}
-								return label
-							}
-							return ""
-						}, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: ink.muted}},
-					}},
-				}},
+				core.View{TestID: "phone-player-utility-bar", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceAround, FlexShrink: core.NoShrink}, Children: a.phonePlayerUtilityButtons(ink, white, tr, lyrics)},
 			}}
 		}),
 	}}
+}
+
+func (a *app) phonePlayerStatusText() string {
+	if a.pl.Err() != "" {
+		return i18n.T("Playback unavailable") + " · " + i18n.T("Details")
+	}
+	if a.pl.Loading() {
+		return i18n.T("Buffering…")
+	}
+	if stream := a.pl.Stream(); stream != nil {
+		label := strings.ToUpper(stream.Type)
+		if isLosslessStream(stream) {
+			label = i18n.T("Lossless") + " · " + label
+		}
+		return label
+	}
+	return ""
+}
+
+func (a *app) phonePlayerUtilityButtons(ink palette, white core.Color, tr *music.Track, lyrics *core.Signal[bool]) []core.Node {
+	lyricsBtn := base.Button{TestID: "phone-toggle-lyrics", LabelFunc: func() string {
+		if lyrics.Get() {
+			return i18n.T("Cover")
+		}
+		return i18n.T("Lyrics")
+	}, Selected: lyrics.Get, OnPress: func(core.PressEvent) { lyrics.Update(func(v bool) bool { return !v }) },
+		Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, CornerRadius: 24, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Background: ink.press}},
+		StyleFunc: func() core.Style {
+			if lyrics.Get() {
+				return core.Style{Background: core.RGBA(0xffffff, 0.18)}
+			}
+			return core.Style{}
+		}, Children: []core.Node{core.Icon{SVG: lucideMic, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)}, StyleFunc: func() core.Style {
+			if lyrics.Get() {
+				return core.Style{Color: white}
+			}
+			return core.Style{Color: ink.muted}
+		}}}}
+	buttons := []core.Node{lyricsBtn}
+	if tr != nil {
+		src := a.sourceByID(tr.Source)
+		if tr.Source == "" {
+			src = a.source()
+		}
+		if src != nil && src.Can("comments") {
+			trackCopy := *tr
+			buttons = append(buttons, a.phoneIcon(ink, "np-comments", i18n.T("Comments"), lucideMessageCircle, ink.muted, func() {
+				a.closeNowPlaying()
+				a.openTrackPage(trackCopy, pageComments, trackCopy.ID)
+			}))
+		}
+	}
+	buttons = append(buttons,
+		a.phoneIcon(ink, "np-queue", i18n.T("Up Next"), lucideList, ink.muted, func() { a.openPhoneSheet("queue") }),
+		a.phoneIcon(ink, "np-info", i18n.T("Song Info"), lucideNote, ink.muted, func() {
+			if err := a.pl.Err(); err != "" {
+				a.phoneMessage = err
+				a.openPhoneSheet("playback-error")
+			} else if cur := a.pl.Current(); cur != nil {
+				a.phoneTrack = *cur
+				a.openPhoneSheet("info")
+			}
+		}),
+	)
+	return buttons
 }
 
 func (a *app) phoneProgress(p palette) core.Node {
