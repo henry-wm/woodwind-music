@@ -12,11 +12,15 @@ android:
 icon:
   apple: icon/AppIcon.icon
   png: resources/icon.png
+  android:
+    foreground: icon/android/foreground.png
+    background: icon/android/background.png
+    monochrome: icon/android/monochrome.png
 
 dev:
   target: native
   icon:
-    apple: icon/AppIcon.icon
+    apple: icon/AppIcon-dev.icon
     png: resources/icon-dev.png
 
 build:

@@ -1,5 +1,6 @@
-// Command tray draws the wood wind music headphones and pine as a monochrome
-// macOS menu bar template, supersampled at 2× of the menu bar's 18 points.
+// Command tray draws the Wood & Wind Music headphones and sculpted pine tree
+// as a monochrome macOS menu bar template, supersampled at 2× of the menu
+// bar's 18 points. Its proportions and curved boughs match icon/AppIcon.icon.
 //
 // Run it from the repository root:
 //
@@ -22,40 +23,96 @@ import (
 
 type pt struct{ x, y float64 }
 
-func sub(a, b pt) pt      { return pt{a.x - b.x, a.y - b.y} }
-func length(a pt) float64 { return math.Hypot(a.x, a.y) }
-
-// Keep only the strong silhouettes at menu bar sizes; the leaves and
-// illustrated highlights belong to the full-color application icon.
+// Keep only the strong silhouettes at 18pt menu bar sizes; the two drifting
+// leaves and multi-layer glass belong to the full-color application icon.
 const fit = 15.6
 
-func roundedBox(p, center, half pt, radius float64) bool {
-	q := pt{math.Abs(p.x-center.x) - half.x + radius, math.Abs(p.y-center.y) - half.y + radius}
-	return length(pt{math.Max(q.x, 0), math.Max(q.y, 0)})+math.Min(math.Max(q.x, q.y), 0) <= radius
+func roundedBoxSDF(p, center, half pt, radius float64) float64 {
+	qx := math.Abs(p.x-center.x) - half.x + radius
+	qy := math.Abs(p.y-center.y) - half.y + radius
+	return math.Hypot(math.Max(qx, 0), math.Max(qy, 0)) + math.Min(math.Max(qx, qy), 0) - radius
+}
+
+// smoothUnion blends two signed distance fields with fillet radius k so the
+// headband flows smoothly into the earcups just like icon/AppIcon.icon.
+func smoothUnion(a, b, k float64) float64 {
+	h := math.Max(k-math.Abs(a-b), 0) / k
+	return math.Min(a, b) - h*h*k*0.25
 }
 
 func inside(p pt) bool {
-	band := p.y <= 8.5 && math.Abs(length(sub(p, pt{9, 8.5}))-6.5) <= 0.8
-	cups := roundedBox(p, pt{2.5, 11}, pt{1.4, 2.4}, 0.9) ||
-		roundedBox(p, pt{15.5, 11}, pt{1.4, 2.4}, 0.9)
-	tree := p.y >= 14.3 && p.y <= 15.6 && math.Abs(p.x-9) <= 0.55
-	for _, tier := range []struct{ top, bottom, width float64 }{
-		{7.0, 10.0, 1.5}, {9.2, 12.1, 2.1}, {11.1, 14.4, 2.7},
-	} {
-		if p.y >= tier.top && p.y <= tier.bottom &&
-			math.Abs(p.x-9) <= tier.width*(p.y-tier.top)/(tier.bottom-tier.top) {
-			tree = true
+	// Symmetric coordinates around x=9.
+	dx := math.Abs(p.x - 9.0)
+
+	// Headphone arch: centered elliptical band sweeping smoothly down to y=9.4.
+	const rx, ry = 6.35, 6.95
+	const cy = 9.4
+	var archSDF float64
+	if p.y <= cy {
+		// Approximate distance to the ellipse (dx/rx)^2 + ((cy-y)/ry)^2 = 1.
+		nx := dx / rx
+		ny := (cy - p.y) / ry
+		r := math.Hypot(nx, ny)
+		// Scale distance by local average radius.
+		archSDF = math.Abs(r-1.0)*((rx+ry)*0.5) - 0.72
+	} else {
+		// Short vertical stem meeting the earcup collar.
+		archSDF = roundedBoxSDF(pt{dx, p.y}, pt{rx, cy + 0.5}, pt{0.72, 0.7}, 0.1)
+	}
+
+	// Plump capsule earcups matching AppIcon.icon proportions.
+	cupSDF := roundedBoxSDF(pt{dx, p.y}, pt{6.45, 11.9}, pt{1.65, 2.65}, 1.55)
+	if smoothUnion(archSDF, cupSDF, 0.55) <= 0 {
+		return true
+	}
+
+	// Sculpted 3-tier pine tree with gentle concave boughs and flared trunk.
+	// Trunk: y in [13.5, 15.3], softly flaring toward base.
+	if p.y >= 13.4 && p.y <= 15.35 {
+		t := (p.y - 13.4) / (15.35 - 13.4)
+		halfW := 0.52 + 0.34*t*t
+		if dx <= halfW {
+			return true
 		}
 	}
-	return band || cups || tree
+
+	// Three graceful concave-sided bough tiers with softly arched undersides.
+	tiers := []struct {
+		top, bottom, halfWidth, curve, arch float64
+	}{
+		{6.75, 9.75, 1.85, 0.22, 0.20},
+		{8.90, 11.75, 2.55, 0.25, 0.26},
+		{10.95, 13.90, 3.25, 0.26, 0.32},
+	}
+	for _, tier := range tiers {
+		if p.y < tier.top || p.y > tier.bottom {
+			continue
+		}
+		t := (p.y - tier.top) / (tier.bottom - tier.top)
+		// Concave sweep from apex out to bough tips (slight power curve > 1).
+		w := tier.halfWidth * math.Pow(t, 1.0+tier.curve)
+		if dx <= w {
+			// Gentle concave underside lifting slightly toward the trunk.
+			edgeFrac := 1.0
+			if tier.halfWidth > 0 {
+				edgeFrac = math.Min(1.0, dx/tier.halfWidth)
+			}
+			bottomAtX := tier.bottom - tier.arch*(1.0-edgeFrac*edgeFrac)
+			if p.y <= bottomAtX {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // frame is the scale and offset from the square to the glyph, which fit
 // the glyph's bounds to the square.
 func frame() (scale float64, off pt) {
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for y := -5.0; y < 25; y += 0.02 {
-		for x := -5.0; x < 25; x += 0.02 {
+	for y := -2.0; y < 22.0; y += 0.02 {
+		for x := -2.0; x < 22.0; x += 0.02 {
 			if inside(pt{x, y}) {
 				x0, y0, x1, y1 = math.Min(x0, x), math.Min(y0, y), math.Max(x1, x), math.Max(y1, y)
 			}

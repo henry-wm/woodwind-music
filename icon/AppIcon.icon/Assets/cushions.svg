@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Subtle inner acoustic earcup cushions for layered Liquid Glass studio depth -->
+  <path fill="#FFFFFF" d="
+    M 308 568
+    C 324 574 334 590 334 612
+    L 334 690
+    C 334 712 324 728 308 734
+    Z
+  "/>
+  <path fill="#FFFFFF" d="
+    M 716 568
+    C 700 574 690 590 690 612
+    L 690 690
+    C 690 712 700 728 716 734
+    Z
+  "/>
+</svg>

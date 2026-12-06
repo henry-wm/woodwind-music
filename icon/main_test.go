@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,8 +29,8 @@ func TestAppIconBundleAssets(t *testing.T) {
 			if err := json.Unmarshal(data, &doc); err != nil {
 				t.Fatalf("parse icon.json: %v", err)
 			}
-			if len(doc.Groups) == 0 {
-				t.Fatal("expected at least one layer group")
+			if len(doc.Groups) < 3 {
+				t.Fatalf("expected at least 3 layered groups for Liquid Glass depth, got %d", len(doc.Groups))
 			}
 			layerCount := 0
 			for _, g := range doc.Groups {
@@ -45,10 +46,58 @@ func TestAppIconBundleAssets(t *testing.T) {
 					}
 				}
 			}
-			if layerCount != 3 {
-				t.Fatalf("expected 3 vector layers, got %d", layerCount)
+			if layerCount != 4 {
+				t.Fatalf("expected 4 vector layers, got %d", layerCount)
 			}
 		})
+	}
+}
+
+func TestAndroidAdaptiveIcons(t *testing.T) {
+	decode := func(name string) image.Image {
+		t.Helper()
+		f, err := os.Open(filepath.Join("android", name))
+		if err != nil {
+			t.Fatalf("open android/%s: %v", name, err)
+		}
+		defer f.Close()
+		img, err := png.Decode(f)
+		if err != nil {
+			t.Fatalf("decode android/%s: %v", name, err)
+		}
+		if b := img.Bounds(); b.Dx() != androidAdaptiveSize || b.Dy() != androidAdaptiveSize {
+			t.Fatalf("android/%s size = %v, want %dx%d", name, b, androidAdaptiveSize, androidAdaptiveSize)
+		}
+		return img
+	}
+
+	bg := decode("background.png")
+	for _, pt := range []image.Point{{0, 0}, {androidAdaptiveSize - 1, 0}, {0, androidAdaptiveSize - 1}, {androidAdaptiveSize - 1, androidAdaptiveSize - 1}} {
+		if _, _, _, a := bg.At(pt.X, pt.Y).RGBA(); a != 0xffff {
+			t.Fatalf("background corner %v alpha = %#x, want fully opaque", pt, a)
+		}
+	}
+
+	for _, name := range []string{"foreground.png", "monochrome.png"} {
+		img := decode(name)
+		// Outer corners must be transparent so Android masks clip only the background.
+		for _, pt := range []image.Point{{0, 0}, {40, 40}, {androidAdaptiveSize - 1, androidAdaptiveSize - 1}} {
+			if _, _, _, a := img.At(pt.X, pt.Y).RGBA(); a != 0 {
+				t.Fatalf("%s corner %v alpha = %#x, want transparent", name, pt, a)
+			}
+		}
+		// Center artwork must have visible silhouette pixels.
+		var opaque int
+		for y := 90; y < androidAdaptiveSize-90; y++ {
+			for x := 90; x < androidAdaptiveSize-90; x++ {
+				if _, _, _, a := img.At(x, y).RGBA(); a > 0x8000 {
+					opaque++
+				}
+			}
+		}
+		if opaque < 5000 {
+			t.Fatalf("%s has too few visible pixels (%d)", name, opaque)
+		}
 	}
 }
 
@@ -69,7 +118,6 @@ func TestPadMacOSIconGeometry(t *testing.T) {
 	if a := padded.NRGBAAt(canvasSize/2, macGlyphOffset+10).A; a != 255 {
 		t.Fatalf("expected opaque glyph inside macOS safe grid, got alpha=%d", a)
 	}
-	// Drop shadow should be present subtly just below the bottom edge of the glyph.
 	if a := padded.NRGBAAt(canvasSize/2, macGlyphOffset+macGlyphSize+10).A; a == 0 || a == 255 {
 		t.Fatalf("expected soft shadow below glyph, got alpha=%d", a)
 	}
