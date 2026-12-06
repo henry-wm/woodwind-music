@@ -274,11 +274,11 @@ python3 scripts/prepare-release.py
 <summary>更新应用与菜单栏图标</summary>
 
 ```sh
-go run ./icon       # 从 icon/AppIcon.icon 导出 1024px PNG 与 macOS HIG 回退 ICNS
-go run ./icon/tray  # 生成菜单栏图标
+go run ./icon       # 从 icon/AppIcon.icon 与 AppIcon-dev.icon 导出 PNG、macOS 回退 ICNS 及 Android 自适应分层图标
+go run ./icon/tray  # 生成菜单栏模板图标
 ```
 
-正式矢量图标包位于 `icon/AppIcon.icon`（同时同步到 `assets/AppIcon.icon` 与 `icon/AppIcon-dev.icon`），支持 macOS Liquid Glass、深浅外观与着色素描模式；早期确认的 PNG 原稿保留在 `assets/app-icon/source.png`，四季配色备选保存在 `assets/woodwind-icon-seasons/`。
+正式矢量图标包位于 `icon/AppIcon.icon`（同步到 `assets/AppIcon.icon`），开发区分版位于 `icon/AppIcon-dev.icon`，均采用 4 层矢量 SVG 与 macOS Liquid Glass 分层材质，支持深浅外观、Clear 与 Tinted 模式；Android 自适应分层图标位于 `icon/android/`；早期确认的 PNG 原稿保留在 `assets/app-icon/source.png`，四季配色备选保存在 `assets/woodwind-icon-seasons/`。
 
 </details>
 

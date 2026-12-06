@@ -3,8 +3,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.95686,0.32157,0.32549,1.00000",
-          "srgb:0.46667,0.00784,0.10588,1.00000"
+          "srgb:0.96471,0.31765,0.25882,1.00000",
+          "srgb:0.44314,0.02353,0.09412,1.00000"
         ],
         "orientation": {
           "start": {
@@ -12,7 +12,7 @@
             "y": 0
           },
           "stop": {
-            "x": 0.85,
+            "x": 0.86,
             "y": 1
           }
         }
@@ -22,8 +22,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.18824,0.17647,0.18431,1.00000",
-          "srgb:0.07059,0.06667,0.07059,1.00000"
+          "srgb:0.17255,0.16078,0.16863,1.00000",
+          "srgb:0.06275,0.05882,0.06667,1.00000"
         ],
         "orientation": {
           "start": {
@@ -52,16 +52,16 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,0.40000,0.38824,1.00000",
-                  "srgb:0.91373,0.14902,0.25490,1.00000"
+                  "srgb:1.00000,0.49020,0.38824,1.00000",
+                  "srgb:0.97647,0.23137,0.26667,1.00000"
                 ],
                 "orientation": {
                   "start": {
-                    "x": 0.2,
+                    "x": 0.18,
                     "y": 0
                   },
                   "stop": {
-                    "x": 0.8,
+                    "x": 0.82,
                     "y": 1
                   }
                 }
@@ -83,8 +83,8 @@
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,0.38431,0.37255,1.00000",
-                  "srgb:0.89020,0.12549,0.23529,1.00000"
+                  "srgb:1.00000,0.44314,0.36078,1.00000",
+                  "srgb:0.94510,0.18431,0.23922,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -106,12 +106,12 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.42
+        "opacity": 0.46
       },
       "specular": true,
       "translucency": {
         "enabled": true,
-        "value": 0.14
+        "value": 0.06
       }
     },
     {
@@ -120,15 +120,15 @@
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+                "solid": "srgb:1.00000,0.98039,0.97647,0.94000"
               }
             },
             {
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "srgb:1.00000,0.38431,0.37255,1.00000",
-                  "srgb:0.86667,0.10588,0.22353,1.00000"
+                  "srgb:0.86275,0.18824,0.24314,1.00000",
+                  "srgb:0.57647,0.06667,0.14510,1.00000"
                 ],
                 "orientation": {
                   "start": {
@@ -150,12 +150,56 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.36
+        "opacity": 0.34
       },
       "specular": true,
       "translucency": {
         "enabled": true,
-        "value": 0.12
+        "value": 0.22
+      }
+    },
+    {
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,0.96078,0.95294,0.72000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.74510,0.13333,0.19608,0.86000",
+                  "srgb:0.46667,0.04706,0.11765,0.86000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.2,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.8,
+                    "y": 1
+                  }
+                }
+              }
+            }
+          ],
+          "glass": true,
+          "image-name": "cushions.svg",
+          "name": "cushions"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.22
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.38
       }
     }
   ],

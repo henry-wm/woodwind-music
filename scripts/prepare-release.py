@@ -58,7 +58,18 @@ def main():
     require(apk.is_file(), "Build the Android APK first")
     with zipfile.ZipFile(apk) as archive:
         entries = set(archive.namelist())
-        allowed = {"AndroidManifest.xml", "resources.arsc", "classes.dex", "lib/arm64-v8a/libnsgo.so", "res/drawable/icon.png", "res/xml/network_security_config.xml"}
+        allowed = {
+            "AndroidManifest.xml",
+            "resources.arsc",
+            "classes.dex",
+            "lib/arm64-v8a/libnsgo.so",
+            "res/mipmap-anydpi-v26/ic_launcher.xml",
+            "res/mipmap-xxxhdpi-v4/ic_launcher.png",
+            "res/mipmap-xxxhdpi-v4/ic_launcher_background.png",
+            "res/mipmap-xxxhdpi-v4/ic_launcher_foreground.png",
+            "res/mipmap-xxxhdpi-v4/ic_launcher_monochrome.png",
+            "res/xml/network_security_config.xml",
+        }
         signatures = {"META-INF/KEY.RSA", "META-INF/KEY.SF", "META-INF/MANIFEST.MF"}
         allowed |= {f"assets/{icon}" for icon in ICONS | {THIRD_PARTY_NOTICES}}
         require(len(entries) == len(archive.namelist()), "Duplicate APK entries")
