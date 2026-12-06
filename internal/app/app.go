@@ -220,9 +220,10 @@ type playlistData struct {
 
 // browseData is a page the source makes up itself.
 type browseData struct {
-	browse  *music.Browse
-	loading bool
-	err     string
+	browse    *music.Browse
+	loading   bool
+	err       string
+	reloadGen int
 }
 
 // searchData is what a search found, as far as its pages have loaded.
@@ -654,7 +655,15 @@ func (a *app) reload() {
 				a.playlists = map[string]*playlistData{}
 				a.albums = map[string]*albumData{}
 				a.artists = map[string]*artistData{}
+				prevBrowses := a.browses
 				a.browses = map[string]*browseData{}
+				if a.phoneLayout(a.cx) {
+					for _, page := range phoneHomeExpandablePages(a.home) {
+						if d := prevBrowses[page]; d != nil && d.reloadGen == gen {
+							a.browses[page] = d
+						}
+					}
+				}
 				a.searches = map[route]*searchData{}
 				a.extra = map[route]*extraData{}
 				a.reloadPage(a.route.GetUntracked())
@@ -699,7 +708,10 @@ func (a *app) reload() {
 func (a *app) reloadPage(r route) {
 	switch r.page {
 	case pageHome:
-		// Read by reload.
+		// Read by reload; keep mobile expanded sections populated after cache clear.
+		if a.phoneLayout(a.cx) {
+			a.prefetchPhoneHomeBrowses()
+		}
 	case pageLiked:
 		// Read by reload.
 	case pagePlaylists:
@@ -818,6 +830,7 @@ func (a *app) loadBrowse(id string, again bool) {
 		return
 	}
 	d.loading, d.err = true, ""
+	d.reloadGen = a.reloadGen
 	src := a.source()
 	go func() {
 		b, err := src.Browse(id)
@@ -825,14 +838,23 @@ func (a *app) loadBrowse(id string, again bool) {
 			err = errNoAnswer
 		}
 		a.post(func() {
+			if src != a.source() || a.browses[id] != d {
+				return
+			}
 			d.loading = false
 			if err != nil {
 				d.err = err.Error()
 				a.bump()
+				if a.phoneHomeUsesBrowse(id) {
+					a.homeChanged()
+				}
 				return
 			}
 			d.browse = b
 			a.bump()
+			if a.phoneHomeUsesBrowse(id) {
+				a.homeChanged()
+			}
 		})
 	}()
 }

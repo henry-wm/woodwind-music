@@ -142,6 +142,70 @@ func (a *app) playStation(station music.Station) {
 	})
 }
 
+func (a *app) startOrTogglePrimaryStation() {
+	src := a.source()
+	id := src.Info().ID
+	if radioSrc, _, _ := radioParts(a.pl.Radio()); radioSrc == id && a.pl.Current() != nil {
+		a.toggle()
+		return
+	}
+	if a.radioStarting != "" {
+		return
+	}
+	account := a.accountState(src)
+	if src.Can("signIn") && account.asked && account.account == nil {
+		a.signInSource(src)
+		return
+	}
+	r := route{page: pageStations, src: id}
+	if d := a.extra[r]; d != nil && len(d.stations) > 0 {
+		at := max(0, min(d.stationAt, len(d.stations)-1))
+		a.playStation(d.stations[at])
+		return
+	}
+	a.cancelRadioStart()
+	request := a.radioRequest
+	a.radioStarting = id + "\x00\x00"
+	a.playRev.Update(func(n int) int { return n + 1 })
+	a.bump()
+	go func() {
+		stations, err := src.Stations()
+		a.post(func() {
+			if request != a.radioRequest {
+				return
+			}
+			a.radioStarting = ""
+			if src != a.source() || a.sourceByID(id) != src {
+				a.playRev.Update(func(n int) int { return n + 1 })
+				a.bump()
+				return
+			}
+			if err != nil {
+				a.say(err.Error())
+				a.playRev.Update(func(n int) int { return n + 1 })
+				a.bump()
+				return
+			}
+			if len(stations) == 0 {
+				a.say(i18n.T("No stations yet"))
+				a.playRev.Update(func(n int) int { return n + 1 })
+				a.bump()
+				return
+			}
+			d := a.extra[r]
+			if d == nil {
+				d = &extraData{}
+				a.extra[r] = d
+			}
+			d.stations = stations
+			d.loaded = true
+			d.err = ""
+			at := max(0, min(d.stationAt, len(stations)-1))
+			a.playStation(stations[at])
+		})
+	}()
+}
+
 func (a *app) exitRadio() {
 	_, _, label := radioParts(a.pl.Radio())
 	a.cancelRadioStart()

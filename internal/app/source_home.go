@@ -51,6 +51,11 @@ func hasHome(home *music.Browse) bool {
 }
 
 func (a *app) reloadHome() {
+	for _, page := range phoneHomeExpandablePages(a.home) {
+		if d := a.browses[page]; d != nil && d.err != "" && !d.loading {
+			delete(a.browses, page)
+		}
+	}
 	a.homeGen++
 	gen, src := a.homeGen, a.source()
 	id := src.Info().ID

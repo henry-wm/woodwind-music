@@ -271,10 +271,14 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 		out = append(out, a.cardGrid(p, len(sec.Stations), func(i int) core.Node { return a.stationCard(p, sec.Stations[i]) }))
 	}
 	if len(sec.Links) > 0 {
-		out = append(out, a.cardGrid(p, len(sec.Links), func(i int) core.Node {
-			l := sec.Links[i]
-			return a.linkCard(p, l)
-		}))
+		if allLinksCoverless(sec.Links) {
+			out = append(out, a.desktopCompactLinkGrid(p, sec.Links))
+		} else {
+			out = append(out, a.cardGrid(p, len(sec.Links), func(i int) core.Node {
+				l := sec.Links[i]
+				return a.linkCard(p, l)
+			}))
+		}
 	}
 	if len(sec.Tracks)+len(sec.Albums)+len(sec.Artists)+len(sec.Playlists)+len(sec.Shows)+len(sec.Stations)+len(sec.Links) == 0 && sec.Empty != "" {
 		out = append(out, core.View{Style: core.Style{Padding: core.Edges{Top: 4, Right: 12, Bottom: 8, Left: 12}},
@@ -428,8 +432,108 @@ func (a *app) playlistCard(p palette, pl music.Playlist) core.Node {
 
 // linkCard is a page's card, as a section of a source's page links it.
 func (a *app) linkCard(p palette, l music.Link) core.Node {
-	return a.cardFrame(p, l.Title, l.Subtitle, 10, a.coverArt(p, l.ImageURL, 10, lucideNote),
+	var art core.Node
+	if strings.TrimSpace(l.ImageURL) != "" {
+		art = a.coverArt(p, l.ImageURL, 10, homeLinkIcon(l))
+	} else {
+		endColor := p.accentEnd
+		if endColor == 0 {
+			endColor = blend(p.accent, core.RGB(0x5b3fa8), 0.42)
+		}
+		art = core.View{
+			Style: core.Style{
+				Width:          core.Pct(100),
+				Height:         core.Pct(100),
+				CornerRadius:   10,
+				Background:     p.accentSoft,
+				Gradients:      []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.18), endColor.Faded(0.08))},
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			Children: []core.Node{icon(homeLinkIcon(l), 36, p.accent)},
+		}
+	}
+	return a.cardFrame(p, l.Title, l.Subtitle, 10, art,
 		func() { a.open(route{page: pageBrowse, id: l.Page}) })
+}
+
+func (a *app) desktopCompactLinkGrid(p palette, links []music.Link) core.Node {
+	endColor := p.accentEnd
+	if endColor == 0 {
+		endColor = blend(p.accent, core.RGB(0x5b3fa8), 0.42)
+	}
+	bg := p.sidebar
+	if p.surface != 0 && !p.hasBackdrop() {
+		bg = p.surface
+	}
+	if p.hasBackdrop() {
+		bg = p.trayBg
+	}
+	border := p.hairline
+	if p.hasBackdrop() && p.trayBorder != 0 {
+		border = p.trayBorder
+	}
+	var cards []core.Node
+	for _, item := range links {
+		l := item
+		labels := []core.Node{
+			core.Text{Content: l.Title, MaxLines: 1, Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: p.text}},
+		}
+		if strings.TrimSpace(l.Subtitle) != "" {
+			labels = append(labels, core.Text{Content: l.Subtitle, MaxLines: 1, Style: core.Style{FontSize: 12, Color: p.muted}})
+		}
+		cards = append(cards, base.Button{
+			TestID:  "desktop-link-" + l.Page,
+			Label:   l.Title,
+			OnPress: func(core.PressEvent) { a.open(route{page: pageBrowse, id: l.Page}) },
+			Style: core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          12,
+				MinHeight:    core.Pt(62),
+				Padding:      core.Symmetric(10, 14),
+				CornerRadius: 12,
+				Background:   bg,
+				BorderWidth:  0.75,
+				BorderColor:  border,
+				Hover:        &core.Style{Background: p.hover},
+				Active:       &core.Style{Opacity: core.Alpha(0.84)},
+			},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{
+						Width:          core.Pt(38),
+						Height:         core.Pt(38),
+						FlexShrink:     core.NoShrink,
+						CornerRadius:   10,
+						Background:     p.accentSoft,
+						Gradients:      []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.18), endColor.Faded(0.08))},
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					},
+					Children: []core.Node{icon(homeLinkIcon(l), 18, p.accent)},
+				},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: labels},
+				icon(lucideChevronRight, 16, p.faint),
+			},
+		})
+	}
+	return core.View{
+		TestID: "desktop-compact-links",
+		Style:  core.Style{Padding: core.Symmetric(0, 12)},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					Display:             core.DisplayGrid,
+					Width:               core.Pct(100),
+					GridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))",
+					Gap:                 12,
+					Margin:              core.Edges{Top: 12, Bottom: 8},
+				},
+				Children: cards,
+			},
+		},
+	}
 }
 
 // playlistLine is what a playlist's card says under its name: how many songs

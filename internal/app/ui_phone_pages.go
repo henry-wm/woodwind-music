@@ -9,12 +9,17 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 )
 
 // All sources share the phone's editorial layout. The source supplies content,
 // while the app keeps navigation, density and listening controls consistent.
 func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 	var body []core.Node
+	cx.Effect(func() {
+		a.homeRev.Get()
+		a.prefetchPhoneHomeBrowses()
+	})
 	errorMessage := core.NewMemo(cx, func() string {
 		a.homeRev.Get()
 		return a.homeErr
@@ -27,6 +32,26 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		}
 		return homeSectionRow{section: a.home.Sections[at], index: at}
 	}, samePhoneHomeRow)
+	fmEntry := core.NewMemo(cx, func() struct {
+		link  music.Link
+		hasFM bool
+		show  bool
+	} {
+		a.homeRev.Get()
+		if a.source() == a.local {
+			return struct {
+				link  music.Link
+				hasFM bool
+				show  bool
+			}{}
+		}
+		link, hasFM := phoneHomeFMLink(a.home)
+		return struct {
+			link  music.Link
+			hasFM bool
+			show  bool
+		}{link: link, hasFM: hasFM, show: a.can("stations") || hasFM}
+	})
 	body = append(body, core.Dynamic(func(*core.Scope) core.Node {
 		if message := errorMessage.Get(); message != "" {
 			return a.phoneNotice(p, "phone-home-retry", i18n.T("Couldn't refresh your music"), message, a.reloadHome)
@@ -39,18 +64,195 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		return core.View{Style: core.Style{Margin: core.Edges{Top: 2, Bottom: 8}}, Children: []core.Node{
 			text(i18n.Today(a.localTime()), phoneFontCaption, core.FontWeightNormal, p.muted),
 		}}
+	}), core.Dynamic(func(cx *core.Scope) core.Node {
+		entry := fmEntry.Get()
+		if !entry.show {
+			return core.Group{}
+		}
+		return a.phoneGuessYouLike(cx, p, entry.link, entry.hasFM)
 	}))
 	body = append(body, a.homeRows(true, func(_ *core.Scope, r homeSectionRow) core.Node {
-		sec := r.section
-		if r.recentRail {
-			return core.Group{a.phoneSectionHeading(p, sec.Title, func() {
-				a.openPhoneSection("", r.index, sec.MorePage)
-			}), a.phoneRecentRail(p, sec.Tracks)}
+		if r.expandLink.Page != "" && !sectionHasItems(r.section) {
+			return core.Group(a.phoneExpandedLinkFallback(p, r.expandLink, r.expandLoading))
 		}
-		return core.Group(a.phoneHomeSection(p, sec, r.index, 3))
+		return core.Group(a.phoneHomeSection(p, r.section, r.index, 3))
 	}))
 
 	return a.pageScroll(p, body...)
+}
+
+func (a *app) phoneGuessYouLike(cx *core.Scope, p palette, fmLink music.Link, hasFM bool) core.Node {
+	return core.Dynamic(func(*core.Scope) core.Node {
+		a.playRev.Get()
+		a.artRev.Get()
+		srcID := a.source().Info().ID
+		radioSrc, _, radioLabel := radioParts(a.pl.Radio())
+		startingSrc, _, _ := radioParts(a.radioStarting)
+		tr := a.pl.Current()
+		active := radioSrc == srcID && tr != nil
+		playing := active && a.pl.Playing()
+		starting := a.radioStarting != "" && (startingSrc == srcID || startingSrc == "")
+
+		eyebrow := i18n.T("Private FM")
+		if a.can("stations") {
+			if title := a.stationsTitle(); title != "" && title != i18n.T("Radio") {
+				eyebrow = title
+			}
+		}
+		if hasFM && fmLink.Title != "" && eyebrow == i18n.T("Private FM") {
+			eyebrow = fmLink.Title
+		}
+		if active && radioLabel != "" {
+			eyebrow = radioLabel
+		}
+		if starting {
+			eyebrow += " · " + i18n.T("Tuning in…")
+		} else if playing {
+			eyebrow += " · " + i18n.T("Playing")
+		}
+
+		sub := i18n.T("Endless mix based on your likes")
+		if active {
+			sub = tr.Name
+			if by := tr.ArtistNames(); by != "" {
+				sub += " · " + by
+			}
+		}
+
+		endColor := p.accentEnd
+		if endColor == 0 {
+			endColor = blend(p.accent, core.RGB(0x5b3fa8), 0.42)
+		}
+		onAccent := p.onAccent
+		if onAccent == 0 {
+			onAccent = core.RGB(0xffffff)
+		}
+
+		var leading core.Node
+		if active && tr.Album.ImageURL != "" {
+			leading = a.cover(p, tr.Album.ImageURL, 52, 14)
+		} else {
+			leading = core.View{
+				TestID: "phone-fm-emblem",
+				Style: core.Style{
+					Width:          core.Pt(52),
+					Height:         core.Pt(52),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   14,
+					Background:     p.accent,
+					Gradients:      []core.Gradient{core.LinearGradient(135, p.accent, endColor)},
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 12, Spread: -4, Color: p.accent.Faded(0.35)}},
+				},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Width:          core.Pt(36),
+							Height:         core.Pt(36),
+							CornerRadius:   18,
+							Background:     onAccent.Faded(0.16),
+							BorderWidth:    0.75,
+							BorderColor:    onAccent.Faded(0.24),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+						},
+						Children: []core.Node{icon(lucide.Radio(), 19, onAccent)},
+					},
+				},
+			}
+		}
+
+		openFM := func() {
+			if a.can("stations") {
+				a.open(route{page: pageStations})
+				return
+			}
+			if fmLink.Page != "" {
+				a.open(route{page: pageBrowse, id: fmLink.Page})
+			}
+		}
+		playLabel := i18n.T("Play")
+		playIcon := lucidePlay
+		if playing {
+			playLabel = i18n.T("Pause")
+			playIcon = lucidePause
+		}
+		playBtn := base.Button{
+			TestID:   "phone-fm-play",
+			Label:    playLabel,
+			Disabled: func() bool { return starting },
+			OnPress: func(core.PressEvent) {
+				if a.can("stations") {
+					a.startOrTogglePrimaryStation()
+					return
+				}
+				openFM()
+			},
+			Style: core.Style{
+				Width:          core.Pt(48),
+				Height:         core.Pt(48),
+				FlexShrink:     core.NoShrink,
+				CornerRadius:   24,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Active:         &core.Style{Opacity: core.Alpha(0.75)},
+			},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{
+						Width:          core.Pt(40),
+						Height:         core.Pt(40),
+						CornerRadius:   20,
+						Background:     p.accent,
+						Gradients:      []core.Gradient{core.LinearGradient(135, p.accent, endColor)},
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					},
+					Children: []core.Node{icon(playIcon, 18, onAccent)},
+				},
+			},
+		}
+
+		cardStyle := core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          12,
+			MinHeight:    core.Pt(78),
+			Padding:      core.Symmetric(12, 14),
+			Margin:       core.Edges{Top: 10},
+			CornerRadius: 20,
+			Overflow:     core.Hidden,
+			Background:   p.sidebar,
+			Gradients:    []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.11), endColor.Faded(0.03))},
+			BorderWidth:  0.75,
+			BorderColor:  p.accent.Faded(0.16),
+			Active:       &core.Style{Opacity: core.Alpha(0.9)},
+		}
+		if p.hasBackdrop() {
+			cardStyle.Background = p.trayBg
+			cardStyle.Gradients = []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.08), endColor.Faded(0.02))}
+			cardStyle.BorderColor = p.trayBorder
+			cardStyle.BackdropFilters = p.frostFilters(14)
+		}
+
+		return core.View{
+			TestID:  "phone-fm-card",
+			Role:    core.RoleButton,
+			Label:   i18n.T("Guess You Like"),
+			OnPress: func(core.PressEvent) { openFM() },
+			Style:   cardStyle,
+			Children: []core.Node{
+				leading,
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
+					core.Text{Content: eyebrow, MaxLines: 1, Style: core.Style{FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: p.accent}},
+					core.Text{Content: i18n.T("Guess You Like"), MaxLines: 1, Style: core.Style{FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}},
+					core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: p.muted}},
+				}},
+				playBtn,
+			},
+		}
+	})
 }
 
 func (a *app) openPhoneSection(pageID string, index int, more string) {
@@ -175,7 +377,7 @@ func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) [
 			body = append(body, a.phoneTrackRow(p, sec.Tracks, i, ""))
 		}
 	}
-	cards := a.phoneSectionCards(p, sec)
+	cards, plainLinks := a.phoneSectionCards(p, sec)
 	if len(cards) > 0 {
 		// A source can put several content types in one section. Keep the heading
 		// once and let its actual artwork set the visual rhythm.
@@ -184,7 +386,17 @@ func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) [
 		}
 		body = append(body, a.phoneRail(cards))
 	}
-	if sec.Empty != "" && len(sec.Tracks) == 0 && len(cards) == 0 {
+	if len(plainLinks) > 0 {
+		if len(sec.Tracks) == 0 && len(cards) == 0 {
+			var more func()
+			if sec.MorePage != "" {
+				more = func() { a.openPhoneSection("", index, sec.MorePage) }
+			}
+			body = append(body, a.phoneSectionHeading(p, sec.Title, more))
+		}
+		body = append(body, a.phonePlainLinkRail(p, plainLinks))
+	}
+	if sec.Empty != "" && len(sec.Tracks) == 0 && len(cards) == 0 && len(plainLinks) == 0 {
 		body = append(body, text(sec.Empty, phoneFontBody, core.FontWeightNormal, p.muted))
 	}
 	if p.hasBackdrop() && len(body) > 0 {
@@ -221,8 +433,9 @@ func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) [
 	return body
 }
 
-func (a *app) phoneSectionCards(p palette, sec music.Section) []core.Node {
+func (a *app) phoneSectionCards(p palette, sec music.Section) ([]core.Node, []music.Link) {
 	var cards []core.Node
+	var plainLinks []music.Link
 	wrap := func(card core.Node) {
 		cards = append(cards, core.View{Style: core.Style{Width: core.Pt(142), FlexShrink: core.NoShrink}, Children: []core.Node{card}})
 	}
@@ -242,22 +455,114 @@ func (a *app) phoneSectionCards(p palette, sec music.Section) []core.Node {
 		wrap(a.stationCard(p, v))
 	}
 	for _, v := range sec.Links {
+		if strings.TrimSpace(v.ImageURL) == "" {
+			plainLinks = append(plainLinks, v)
+			continue
+		}
 		wrap(a.linkCard(p, v))
 	}
-	return cards
+	return cards, plainLinks
 }
 
-func (a *app) phoneRecentRail(p palette, tracks []music.Track) core.Node {
-	var cards []core.Node
-	for i := range min(8, len(tracks)) {
-		tr, index := tracks[i], i
-		cards = append(cards, base.Button{TestID: "phone-recent-" + tr.ID, Label: tr.Name, OnPress: func(core.PressEvent) { a.playTracks(tracks, index) },
-			Style: core.Style{Width: core.Pt(104), FlexShrink: core.NoShrink, Gap: 7, Active: &core.Style{Opacity: core.Alpha(.7)}}, Children: []core.Node{
-				a.cover(p, tr.Album.ImageURL, 104, 12), core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.text}},
-				core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: p.muted}},
-			}})
+func (a *app) phonePlainLinkTile(p palette, link music.Link, subOverride string, fullWidth bool) core.Node {
+	bg, border := p.sidebar, p.hairline
+	if p.hasBackdrop() {
+		bg, border = p.trayBg, p.trayBorder
 	}
-	return a.phoneRail(cards)
+	sub := link.Subtitle
+	if subOverride != "" {
+		sub = subOverride
+	}
+	labels := []core.Node{
+		core.Text{Content: link.Title, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}},
+	}
+	if strings.TrimSpace(sub) != "" {
+		labels = append(labels, core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}})
+	}
+	style := core.Style{
+		Direction:       core.Row,
+		AlignItems:      core.AlignCenter,
+		Gap:             11,
+		MinHeight:       core.Pt(58),
+		Padding:         core.Symmetric(10, 12),
+		CornerRadius:    14,
+		Background:      bg,
+		BorderWidth:     0.75,
+		BorderColor:     border,
+		BackdropFilters: p.frostFilters(14),
+		Active:          &core.Style{Opacity: core.Alpha(0.78)},
+	}
+	if fullWidth {
+		style.Width = core.Pct(100)
+	} else {
+		style.MinWidth = core.Pt(164)
+		style.FlexShrink = core.NoShrink
+	}
+	return base.Button{
+		TestID: "phone-link-" + link.Page,
+		Label:  link.Title,
+		OnPress: func(core.PressEvent) {
+			a.open(route{page: pageBrowse, id: link.Page})
+		},
+		Style: style,
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					Width:          core.Pt(36),
+					Height:         core.Pt(36),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   10,
+					Background:     p.accentSoft,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+				},
+				Children: []core.Node{icon(homeLinkIcon(link), 18, p.accent)},
+			},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: labels},
+			icon(lucideChevronRight, 16, p.faint),
+		},
+	}
+}
+
+func (a *app) phonePlainLinkRail(p palette, links []music.Link) core.Node {
+	var items []core.Node
+	for _, l := range links {
+		items = append(items, a.phonePlainLinkTile(p, l, "", false))
+	}
+	return a.phoneRail(items)
+}
+
+func (a *app) phoneExpandedLinkFallback(p palette, link music.Link, loading bool) []core.Node {
+	sub := link.Subtitle
+	if loading {
+		sub = i18n.T("Loading…")
+	} else if strings.TrimSpace(sub) == "" {
+		sub = i18n.T("Browse all")
+	}
+	body := []core.Node{
+		a.phoneSectionHeading(p, link.Title, func() { a.open(route{page: pageBrowse, id: link.Page}) }),
+		core.View{Style: core.Style{Margin: core.Edges{Bottom: 10}}, Children: []core.Node{
+			a.phonePlainLinkTile(p, link, sub, true),
+		}},
+	}
+	if p.hasBackdrop() {
+		return []core.Node{
+			core.View{
+				Style: core.Style{
+					Direction:       core.Column,
+					Background:      p.trayBg,
+					BorderWidth:     0.75,
+					BorderColor:     p.trayBorder,
+					CornerRadius:    16,
+					Padding:         core.Edges{Top: 2, Right: 12, Bottom: 10, Left: 12},
+					Margin:          core.Edges{Top: 10, Bottom: 4},
+					BackdropFilters: p.frostFilters(14),
+				},
+				Children: body,
+			},
+		}
+	}
+	return body
 }
 
 func (a *app) phoneRail(cards []core.Node) core.Node {
