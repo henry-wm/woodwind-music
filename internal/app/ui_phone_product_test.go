@@ -97,6 +97,13 @@ func TestPhoneProductInformationHierarchy(t *testing.T) {
 	if label := ui.Find("id:daily").Props.Label; label != "每日推荐" {
 		t.Fatalf("history displaced recommendations: %q", label)
 	}
+	if ui.Exists("id:phone-discovery-shortcuts") {
+		t.Fatal("discover page should not repeat plugin shortcuts below the hero card")
+	}
+	if ui.Exists("id:phone-account") {
+		t.Fatal("plugin header should merge account avatar into the source switcher")
+	}
+	ui.Find("id:phone-source-switcher >> id:phone-account-avatar")
 	hero := reviewBounds(ui.Find("id:daily"))
 	if hero.Size.Height > 195 {
 		t.Fatalf("feature dominates the phone: %+v", hero)
@@ -105,16 +112,23 @@ func TestPhoneProductInformationHierarchy(t *testing.T) {
 	ui.Press("id:phone-tab-library")
 	phoneWithin(t, ui, "playlist-evening", 390, 844)
 	phoneWithin(t, ui, "phone-sources", 390, 844)
-	phoneWithin(t, ui, "phone-account", 390, 844)
+	phoneWithin(t, ui, "phone-library-hero", 390, 844)
+	phoneWithin(t, ui, "phone-library-explore", 390, 844)
+	if ui.Exists("id:phone-account") {
+		t.Fatal("library header should not render a separate account button")
+	}
 	if ui.Exists("id:source-nav-0") {
 		t.Fatal("library repeats the Discover destination")
 	}
-	ui.Press("id:phone-account")
-	ui.Find("id:open-settings")
+	ui.Press("id:phone-sources")
+	ui.Find("id:phone-source-account-card")
+	ui.Find("id:phone-account-my-page")
+	ui.Find("id:source-local")
 	ui.Back()
+	ui.Find("id:open-settings")
 	ui.Resize(320, 568)
 	ui.SetEnvironment(core.Environment{OS: core.OSAndroid, Locale: "zh-CN", FontScale: 1.5, SafeArea: core.Edges{Top: 24, Bottom: 24}})
-	for _, id := range []string{"phone-sources", "phone-search", "phone-account", "open-settings"} {
+	for _, id := range []string{"phone-sources", "phone-search", "open-settings"} {
 		phoneWithin(t, ui, id, 320, 568)
 	}
 	ui.Press("id:phone-search")

@@ -22,11 +22,12 @@ type NativeOutput interface {
 }
 
 type NativeEvents struct {
-	Loaded   func(time.Duration)
-	Progress func(position, duration time.Duration)
-	Buffer   func(bool)
-	Ended    func()
-	Error    func(error)
+	Loaded      func(time.Duration)
+	Progress    func(position, duration time.Duration)
+	Buffer      func(bool)
+	Interrupted func()
+	Ended       func()
+	Error       func(error)
 }
 
 type nativePlayback struct {
@@ -172,6 +173,14 @@ func (p *Player) nativeEvents(n *nativePlayback, t music.Track, skipped, dir int
 			current(func() {
 				p.loading = !n.ready || waiting
 				p.sync()
+			})
+		},
+		Interrupted: func() {
+			current(func() {
+				if p.playing {
+					p.playing = false
+					p.sync()
+				}
 			})
 		},
 		Ended: func() {

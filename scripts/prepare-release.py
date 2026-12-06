@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Normalize and inspect the four release packages after building all targets.
 
-Run go tool nsgo build -target macos_arm64,windows_x64, go run ./cmd/android,
+Run go tool nsgo build -target macos_arm64,windows_x64,android_arm64,
 and go run scripts/package-windows.go first. This command never reads app data.
 """
 
@@ -44,8 +44,18 @@ def main():
     resources = {p.relative_to(ROOT / "resources").as_posix() for p in (ROOT / "resources").rglob("*") if p.is_file()}
     require(resources == ICONS, f"Unexpected application resources: {sorted(resources - ICONS)}")
 
+    # NSGo falls back to the final component of the app ID for a Chinese name.
+    # Canonical download names stay independent of the display name.
+    for suffix in ("macos-arm64.dmg", "windows-x64-setup.exe", "android-arm64.apk"):
+        source = release / f"music-{version}-{suffix}"
+        target = release / f"{SLUG}-{version}-{suffix}"
+        if source.exists():
+            source.replace(target)
+            source.with_name(source.name + ".sha256").unlink(missing_ok=True)
+        require(target.is_file(), f"Missing release package: {target.name}")
+
     apk = release / f"{SLUG}-{version}-android-arm64.apk"
-    require(apk.is_file(), "Build the complete Android playback APK first")
+    require(apk.is_file(), "Build the Android APK first")
     with zipfile.ZipFile(apk) as archive:
         entries = set(archive.namelist())
         allowed = {"AndroidManifest.xml", "resources.arsc", "classes.dex", "lib/arm64-v8a/libnsgo.so", "res/drawable/icon.png", "res/xml/network_security_config.xml"}
@@ -74,21 +84,6 @@ def main():
         for icon in ICONS:
             require(archive.read(icon) == (ROOT / "resources" / icon).read_bytes(), f"Windows resource differs: {icon}")
 
-    # NSGo falls back to the final component of the app ID for a Chinese name.
-    # Canonical download names stay independent of the display name.
-    for suffix in ("macos-arm64.dmg", "windows-x64-setup.exe"):
-        source = release / f"music-{version}-{suffix}"
-        target = release / f"{SLUG}-{version}-{suffix}"
-        if source.exists():
-            source.replace(target)
-            source.with_name(source.name + ".sha256").unlink(missing_ok=True)
-        require(target.is_file(), f"Missing release package: {target.name}")
-
-    # The framework's base APK has no background playback host and must never
-    # be uploaded alongside the complete application.
-    base = release / f"music-{version}-android-arm64.apk"
-    base.unlink(missing_ok=True)
-    base.with_name(base.name + ".sha256").unlink(missing_ok=True)
     for script in ("install.sh", "install.ps1"):
         path = release / script
         content = path.read_bytes().replace(b"slug='music'", b"slug='wood-wind-music'")

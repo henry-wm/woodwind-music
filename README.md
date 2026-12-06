@@ -242,24 +242,13 @@ go run scripts/package-windows.go
 
 ### Android 移动端构建
 
-在 macOS Apple Silicon 上，可以使用项目提供的工具准备脚本：
+Android 直接使用 NSGo 标准独立打包（通过 `nsgo.yaml` 开启 `android.background_audio` 与 `android.loopback_cleartext`，不再维护自有 Java 宿主和重打包脚本）：
 
 ```sh
-./android/bootstrap.sh
-go run ./cmd/android
+go tool nsgo build -target android_arm64
 ```
 
-脚本将 Android SDK、JDK、D8 和 ADB 下载到已忽略的 `.tools/android/`。其他开发主机需要自行准备工具，通过 `ANDROID_HOME`、`JAVA_HOME`、`R8_JAR` 和 `ADB` 指定。编译使用 SDK Platform 36，应用最低支持 API 28、目标 API 35。
-
-手机开启开发者选项和 USB 调试、连接电脑并允许调试后，可直接构建、安装并启动：
-
-```sh
-go run ./cmd/android -install -run
-```
-
-使用 `-device <序列号>` 选择设备，`-debug` 生成允许 `run-as` 调试的 APK。完整 APK 输出到 `dist/releases/wood-wind-music-<版本>-android-arm64.apk`，构建过程会校验签名并更新 SHA-256 文件。
-
-**Android 请使用 `go run ./cmd/android` 打包。** 直接执行 `go tool nsgo build -target android_arm64`，或只执行默认的多目标构建，会生成不含本项目后台播放宿主的安卓基础包。宿主实现与诊断说明见 [Android host](android/README.md)。
+详细说明见 [Android](android/README.md)。
 
 ### 准备三平台发布
 
@@ -268,13 +257,12 @@ go run ./cmd/android -install -run
 ```sh
 go run scripts/test-quiet.go
 go tool nsgo check -target macos_arm64,windows_x64,android_arm64
-go tool nsgo build -target macos_arm64,windows_x64
-go run ./cmd/android
+go tool nsgo build -target macos_arm64,windows_x64,android_arm64
 go run scripts/package-windows.go
 python3 scripts/prepare-release.py
 ```
 
-最后一步统一下载文件名，校验 macOS 应用、Windows 便携包和完整 APK 的文件清单，确认只带入批准的资源和 NSGo 生成的第三方声明、macOS 隐私清单，并重新生成校验文件。它会移除缺少后台播放宿主的安卓基础包。发布时只上传 `dist/releases/` 中最终的四个安装/便携包及校验文件，可附带两个安装脚本；不要上传本机应用数据、插件目录、构建日志或签名私钥。
+最后一步统一下载文件名，校验 macOS 应用、Windows 便携包和 APK 的文件清单，确认只带入批准的资源和 NSGo 生成的第三方声明、macOS 隐私清单，并重新生成校验文件。发布时只上传 `dist/releases/` 中最终的四个安装/便携包及校验文件，可附带两个安装脚本；不要上传本机应用数据、插件目录、构建日志或签名私钥。
 
 ### 应用配置与数据
 
@@ -346,9 +334,9 @@ WOOD_WIND_PHONE_SHOTS=1 go tool nsgo test -target macos -run '^TestPhoneShots$' 
 | `internal/lyrics` | LRC 解析与歌词时间处理 |
 | `internal/plugin` | 木听风 JS/TS 插件宿主、权限、存储、安装与更新 |
 | `internal/desktoplyrics` | macOS 和 Windows 共用的桌面歌词浮窗与绘制 |
-| `internal/nowplaying`、`internal/winshell` | 桌面系统媒体信息与 Windows 托盘集成 |
+| `internal/nowplaying`、`internal/winshell` | NSGo 系统媒体控制薄封装与 Windows 托盘集成 |
 | `internal/i18n` | English / 简体中文 |
-| `android`、`cmd/android` | 安卓宿主、后台播放服务与完整 APK 构建 |
+| `android` | Android 说明（直接由 NSGo 构建） |
 | `resources`、`icon`、`assets` | 应用资源、图标工具与设计素材 |
 | `examples/demo-plugin` | 离线示例音乐源插件 |
 | `scripts`、`.github/workflows` | 打包与持续集成 |

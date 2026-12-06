@@ -7,7 +7,7 @@ import (
 	"github.com/HengWh/woodwind-music/internal/player"
 )
 
-func (a *app) setupDesktopMedia() {
+func (a *app) setupSystemMedia() {
 	controls := nowplaying.Bind(a.cx, func(cmd nowplaying.Command, pos time.Duration) {
 		a.post(func() {
 			if a.mvCommand(cmd, pos) {

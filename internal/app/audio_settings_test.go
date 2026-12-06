@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/HengWh/woodwind-music/internal/pcmplay"
 	"github.com/HengWh/woodwind-music/internal/player"
 )
 
@@ -28,8 +27,8 @@ func TestReplayGainSettingsMigration(t *testing.T) {
 }
 
 func TestGlobalEqualizerSettingsMigration(t *testing.T) {
-	bass := equalizerProfile{Preset: "bass", Gains: pcmplay.Gains{7, 6, 4, 2}}
-	vocal := equalizerProfile{Preset: "vocal", Gains: pcmplay.Gains{0, 0, 0, 0, 2, 4}}
+	bass := equalizerProfile{Preset: "bass", Gains: eqGains{7, 6, 4, 2}}
+	vocal := equalizerProfile{Preset: "vocal", Gains: eqGains{0, 0, 0, 0, 2, 4}}
 	flat := equalizerProfile{Preset: "flat"}
 
 	for _, tc := range []struct {

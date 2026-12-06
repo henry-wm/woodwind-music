@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HengWh/woodwind-music/internal/player"
 	"github.com/HengWh/woodwind-music/internal/plugin"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -209,8 +210,41 @@ func TestPhonePluginPageActionsHaveTouchTargets(t *testing.T) {
 	}
 }
 
+type testDynamicAudioOutput struct {
+	*audioOutput
+	ui **nsgotest.App
+}
+
+func (o testDynamicAudioOutput) Open(source string, paused bool, events player.NativeEvents) {
+	o.register(source)
+	o.audioOutput.Open(source, paused, events)
+}
+
+func (o testDynamicAudioOutput) OpenWithHeaders(source string, headers map[string]string, paused bool, events player.NativeEvents) {
+	o.register(source)
+	o.audioOutput.OpenWithHeaders(source, headers, paused, events)
+}
+
+func (o testDynamicAudioOutput) register(source string) {
+	if o.ui == nil || *o.ui == nil {
+		return
+	}
+	if (*o.ui).AudioDurations == nil {
+		(*o.ui).AudioDurations = map[string]time.Duration{}
+	}
+	(*o.ui).AudioDurations[source] = time.Minute
+}
+
 func TestAndroidPluginAuthenticatedStream(t *testing.T) {
-	ui, a := startPhone(t)
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+	var a *app
+	var ui *nsgotest.App
+	ui = nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = newApp(cx)
+		a.pl.Native = testDynamicAudioOutput{audioOutput: newAudioOutput(cx), ui: &ui}
+		return a.view(cx)
+	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Audio: true, Locale: "zh-CN", SafeArea: core.Edges{Top: 24, Bottom: 24}}))
+	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy })
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer song-token" {
 			t.Error("missing stream token")
@@ -242,12 +276,12 @@ func TestAndroidPluginAuthenticatedStream(t *testing.T) {
 		a.registerPlugin(p)
 		a.playTracks([]music.Track{{ID: "song", Source: "private", Name: "Private Song"}}, 0)
 	})
-	ui.WaitUntil(time.Second, func() bool { return a.video.request.GetUntracked() != nil })
-	video := ui.FindMounted("id:android-audio")
-	if strings.Contains(video.Video.Source, "song-token") || !strings.HasPrefix(video.Video.Source, "http://127.0.0.1:") {
-		t.Fatal("native player received unadapted stream", video.Video.Source)
+	ui.WaitUntil(time.Second, func() bool { return len(ui.Players) == 1 })
+	native := ui.Players[0]
+	if strings.Contains(native.Source.URI, "song-token") || !strings.HasPrefix(native.Source.URI, "http://127.0.0.1:") {
+		t.Fatal("native player received unadapted stream", native.Source.URI)
 	}
-	request, _ := http.NewRequest("GET", video.Video.Source, nil)
+	request, _ := http.NewRequest("GET", native.Source.URI, nil)
 	request.Header.Set("Range", "bytes=8-15")
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
@@ -257,16 +291,15 @@ func TestAndroidPluginAuthenticatedStream(t *testing.T) {
 	if response.StatusCode != 206 {
 		t.Fatal(response.Status)
 	}
-	ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: video.ID, Duration: time.Minute})
 	ui.WaitUntil(time.Second, a.pl.Ready)
 	a.post(func() { a.openSettings() })
 	ui.Settle()
-	if current := ui.FindMounted("id:android-audio"); current.ID != video.ID {
-		t.Fatal("settings replaced plugin audio node")
+	if len(ui.Players) != 1 || ui.Players[0] != native || native.Closed {
+		t.Fatal("settings replaced plugin audio player")
 	}
 	a.post(a.pl.Clear)
 	ui.Settle()
-	if response, err := http.Get(video.Video.Source); err == nil {
+	if response, err := http.Get(native.Source.URI); err == nil {
 		response.Body.Close()
 		if response.StatusCode != http.StatusNotFound {
 			t.Fatal("clearing playback left the saved transfer accessible")

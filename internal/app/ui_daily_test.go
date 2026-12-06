@@ -115,11 +115,6 @@ func TestPlayPauseKeepsArtworkMounted(t *testing.T) {
 				a.homeChanged()
 				a.playTracks(tracks, 0)
 			})
-			if layout.os == core.OSAndroid {
-				ui.WaitUntil(3*time.Second, func() bool { return a.video.request.GetUntracked() != nil })
-				video := ui.FindMounted("id:android-audio")
-				ui.Report(nsgotest.Event{Kind: nsgotest.EventLoad, ID: video.ID, Duration: time.Minute})
-			}
 			ui.WaitUntil(3*time.Second, func() bool {
 				_, lyricsLoaded := a.pl.Lyrics()
 				return a.pl.Playing() && !a.pl.Loading() && lyricsLoaded && a.tintDone[first]

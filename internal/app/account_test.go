@@ -84,6 +84,30 @@ func TestPluginAccountRestoredAndMyPage(t *testing.T) {
 			if phone {
 				ui.Resize(390, 844)
 				ui.Press("id:phone-tab-library")
+				ui.Press("id:phone-sources")
+				if ui.Find("id:account-name").Text != a.account.Name {
+					t.Fatal("stored account did not reach the unified source sheet")
+				}
+				ui.Key("escape")
+				ui.WaitForGone("id:phone-account-my-page", time.Second)
+				for visit := range 2 {
+					ui.Press("id:phone-sources")
+					ui.Press("id:phone-account-my-page")
+					ui.WaitUntil(time.Second, func() bool {
+						d := a.browses["me"]
+						return d != nil && d.browse != nil && !d.loading && d.browse.Title == []string{"me 1", "me 2"}[visit]
+					})
+					if r := a.route.GetUntracked(); r.page != pageBrowse || r.id != "me" || r.src != "account-test" {
+						t.Fatalf("profile opened the wrong source: %+v", r)
+					}
+					a.post(func() { a.open(route{page: pageLibrary}) })
+					ui.Settle()
+				}
+				if os.Getenv("WOOD_WIND_ACCOUNT_SHOTS") != "" {
+					ui.Press("id:phone-sources")
+					ui.Screenshot("account-" + name)
+				}
+				return
 			}
 			if ui.Find("id:account-name").Text != a.account.Name {
 				t.Fatal("stored account did not reach the account row")

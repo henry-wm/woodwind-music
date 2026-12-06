@@ -1,28 +1,40 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/audio"
+	"github.com/nsgo-dev/nsgo/audio/sequence"
+	"github.com/nsgo-dev/nsgo/audio/sequence/codec"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/music"
-	"github.com/HengWh/woodwind-music/internal/pcmplay"
 	"github.com/HengWh/woodwind-music/internal/player"
 )
+
+const pcmRate = 48000
 
 type sequenceOutput struct {
 	cx                           *core.Scope
 	legacy                       player.NativeOutput
 	sink                         *audio.Output
-	mixer                        *pcmplay.Mixer
+	mixer                        sequence.Mixer
 	current, queued              *sequenceTrack
 	overlap                      time.Duration
 	volume, gain, nextGain       float64
 	speed                        float64
-	eq                           *pcmplay.Equalizer
-	stopFade                     func() bool
-	level                        float64
+	fadeOut                      *sequence.VolumeRamp
 	stop                         func() bool
 	paused, usingLegacy, running bool
 }
@@ -30,17 +42,37 @@ type sequenceOutput struct {
 type sequenceTrack struct {
 	stream        music.Stream
 	duration      time.Duration
-	pcm           *pcmplay.Track
 	events        player.NativeEvents
 	entered       func(time.Duration)
 	loaded, ended bool
 	lastPosition  time.Duration
 	stationary    int
 	buffering     bool
+
+	mu            sync.Mutex
+	cancel        context.CancelFunc
+	pcm           *sequence.Track
+	ready         atomic.Bool
+	failure       atomic.Pointer[error]
+	startAt       time.Duration
+	resumeAt      time.Duration
+	needsPrepare  bool
+	effectiveRate int
+	initialGain   float64
+	total         time.Duration
 }
 
 func newSequenceOutput(cx *core.Scope, legacy player.NativeOutput) *sequenceOutput {
-	return &sequenceOutput{cx: cx, legacy: legacy, mixer: pcmplay.NewMixer(), volume: 1, gain: 1, speed: 1, level: 1}
+	return &sequenceOutput{cx: cx, legacy: legacy, volume: 1, gain: 1, nextGain: 1, speed: 1}
+}
+
+func sequenceSupported(stream music.Stream) bool {
+	switch stream.Type {
+	case "wav", "flac", "ogg", "mp3", "aac", "m4a":
+		return true
+	default:
+		return false
+	}
 }
 
 func (o *sequenceOutput) Open(source string, paused bool, events player.NativeEvents) {
@@ -50,13 +82,13 @@ func (o *sequenceOutput) Open(source string, paused bool, events player.NativeEv
 func (o *sequenceOutput) OpenStream(stream music.Stream, duration, at time.Duration, paused bool, events player.NativeEvents) {
 	o.Close()
 	o.paused = paused
-	o.level = 1
-	o.current = &sequenceTrack{stream: stream, duration: duration, events: events}
-	if !pcmplay.Supported(stream) {
+	o.current = &sequenceTrack{stream: stream, duration: duration, events: events, startAt: at, resumeAt: at}
+	if !sequenceSupported(stream) {
 		o.fallback(at)
 		return
 	}
-	o.current.pcm = pcmplay.Decode(stream, at, duration, o.speed)
+	o.prepare(o.current, at, o.gain)
+	o.applyVolume(0)
 	o.configure()
 	o.schedule()
 }
@@ -78,7 +110,11 @@ func (o *sequenceOutput) fallback(at time.Duration) {
 			loaded(d)
 		}
 	}
-	if headers, ok := o.legacy.(interface {
+	if streams, ok := o.legacy.(interface {
+		OpenFallbackStream(music.Stream, bool, player.NativeEvents)
+	}); ok {
+		streams.OpenFallbackStream(t.stream, o.paused, events)
+	} else if headers, ok := o.legacy.(interface {
 		OpenWithHeaders(string, map[string]string, bool, player.NativeEvents)
 	}); ok {
 		headers.OpenWithHeaders(t.stream.URL, t.stream.Headers, o.paused, events)
@@ -88,16 +124,18 @@ func (o *sequenceOutput) fallback(at time.Duration) {
 }
 
 func (o *sequenceOutput) CanQueue() bool {
-	return o.current != nil && o.current.pcm != nil && o.current.loaded && !o.current.ended && !o.usingLegacy
+	return o.current != nil && o.current.track() != nil && o.current.loaded && !o.current.ended && !o.usingLegacy
 }
 
 func (o *sequenceOutput) QueueStream(stream music.Stream, duration, overlap time.Duration, events player.NativeEvents, entered func(time.Duration)) bool {
-	if !o.CanQueue() || !pcmplay.Supported(stream) {
+	if !o.CanQueue() || !sequenceSupported(stream) {
 		return false
 	}
 	o.clearQueued()
-	o.queued = &sequenceTrack{stream: stream, duration: duration, events: events, entered: entered, pcm: pcmplay.Decode(stream, 0, duration, o.speed)}
+	q := &sequenceTrack{stream: stream, duration: duration, events: events, entered: entered}
+	o.queued = q
 	o.overlap = overlap
+	o.prepare(q, 0, o.nextGain)
 	o.configure()
 	return true
 }
@@ -106,18 +144,17 @@ func (o *sequenceOutput) CancelQueued() {
 	if o.queued == nil {
 		return
 	}
-	next := o.queued.pcm
+	next := o.queued.track()
 	o.clearQueued()
 	o.configure()
-	if next.HasRendered() && o.sink != nil {
-		// The device buffer can already contain some of the reverted mix.
+	if next != nil && next.EnteredFrame() > 0 && o.sink != nil {
 		o.Seek(o.position())
 	}
 }
 
 func (o *sequenceOutput) clearQueued() {
 	if o.queued != nil {
-		o.queued.pcm.Close()
+		o.queued.close()
 		o.queued = nil
 	}
 }
@@ -134,48 +171,34 @@ func (o *sequenceOutput) SetPaused(paused bool) {
 		o.legacy.SetPaused(paused)
 		return
 	}
-	o.cancelFade()
+	o.fadeOut = nil
 	if o.cx.Env().OS() == core.OSAndroid {
 		if paused {
 			o.pausePCM()
+		} else {
+			o.prepareForResume()
+			o.applyVolume(0)
 		}
 	} else if paused && o.running && !o.current.ended {
-		o.fade(0, 180*time.Millisecond, o.pausePCM)
+		o.fadeOut = o.mixer.SetVolume(0, int64(0.18*pcmRate))
 	} else if paused {
 		o.pausePCM()
 	} else {
+		o.prepareForResume()
 		if !o.running {
-			o.level = 0
+			o.mixer.SetVolume(0, 0)
 		}
-		o.fade(1, 260*time.Millisecond, nil)
+		o.applyVolume(int64(0.26 * pcmRate))
 	}
 	o.schedule()
 }
 
-func (o *sequenceOutput) cancelFade() {
-	if o.stopFade != nil {
-		o.stopFade()
-		o.stopFade = nil
-	}
-}
-
-func (o *sequenceOutput) fade(to float64, duration time.Duration, done func()) {
-	start, from := o.cx.Now(), o.level
-	var tick func()
-	tick = func() {
-		fraction := min(1, float64(o.cx.Now().Sub(start))/float64(duration))
-		o.level = from + (to-from)*fraction
+func (o *sequenceOutput) prepareForResume() {
+	if t := o.current; t != nil && t.needsPrepare {
+		t.needsPrepare = false
+		o.prepare(t, t.resumeAt, o.gain)
 		o.configure()
-		if fraction == 1 {
-			o.stopFade = nil
-			if done != nil {
-				done()
-			}
-			return
-		}
-		o.cx.Run(func() { o.stopFade = o.cx.AfterFunc(16*time.Millisecond, tick) })
 	}
-	tick()
 }
 
 func (o *sequenceOutput) SetVolume(volume float64) { o.SetLevels(volume, 1, 1) }
@@ -184,18 +207,39 @@ func (o *sequenceOutput) SetLevels(volume, gain, next float64) {
 	o.volume, o.gain, o.nextGain = volume, gain, next
 	if o.usingLegacy {
 		o.legacy.SetVolume(min(1, max(0, volume*gain)))
-	} else {
-		o.configure()
+		return
+	}
+	if o.fadeOut == nil {
+		o.applyVolume(0)
 	}
 }
 
-func (o *sequenceOutput) setEqualizer(gains pcmplay.Gains) {
-	if gains == (pcmplay.Gains{}) {
-		o.eq = nil
+func (o *sequenceOutput) targetVolume() float64 {
+	level := o.volume
+	if o.current != nil && o.current.initialGain > 0 {
+		level *= o.gain / o.current.initialGain
 	} else {
-		o.eq = pcmplay.NewEqualizer(gains)
+		level *= o.gain
 	}
-	o.configure()
+	return min(1, max(0, level))
+}
+
+func (o *sequenceOutput) applyVolume(frames int64) {
+	o.mixer.SetVolume(o.targetVolume(), frames)
+}
+
+func (o *sequenceOutput) setEqualizer(gains eqGains) {
+	if gains == (eqGains{}) {
+		o.mixer.SetEqualizer(nil)
+		return
+	}
+	var values [eqBands]float64
+	for i, g := range gains {
+		values[i] = float64(max(-12, min(12, g)))
+	}
+	if eq, err := sequence.NewEqualizer(pcmRate, values); err == nil {
+		o.mixer.SetEqualizer(eq)
+	}
 }
 
 func (o *sequenceOutput) SetSpeed(speed float64) {
@@ -205,7 +249,7 @@ func (o *sequenceOutput) SetSpeed(speed float64) {
 	o.speed = speed
 	if o.usingLegacy {
 		o.legacy.SetSpeed(speed)
-	} else if o.current != nil && o.current.pcm != nil {
+	} else if o.current != nil {
 		o.Seek(o.position())
 	}
 }
@@ -216,16 +260,15 @@ func (o *sequenceOutput) Seek(at time.Duration) {
 		return
 	}
 	if t := o.current; t != nil {
+		o.fadeOut = nil
 		o.clearQueued()
-		o.pausePCM()
-		if o.sink != nil {
-			frame, _ := o.sink.Position()
-			o.mixer.ResetClock(frame)
-		}
-		t.pcm.Close()
-		t.pcm = pcmplay.Decode(t.stream, at, t.duration, o.speed)
-		t.ended, t.buffering = false, false
+		o.stopSinkAndReset()
+		t.close()
+		t.ended, t.buffering, t.needsPrepare = false, false, false
 		t.stationary = 0
+		t.startAt, t.resumeAt = at, at
+		o.prepare(t, at, o.gain)
+		o.applyVolume(0)
 		o.configure()
 		o.schedule()
 	}
@@ -238,7 +281,7 @@ func (o *sequenceOutput) Close() {
 }
 
 func (o *sequenceOutput) releasePCM() {
-	o.cancelFade()
+	o.fadeOut = nil
 	if o.stop != nil {
 		o.stop()
 		o.stop = nil
@@ -249,23 +292,23 @@ func (o *sequenceOutput) releasePCM() {
 	}
 	o.running = false
 	o.clearQueued()
-	if o.current != nil && o.current.pcm != nil {
-		o.current.pcm.Close()
-		o.current.pcm = nil
+	if o.current != nil {
+		o.current.close()
 	}
+	o.mixer.Set(nil, nil, 0)
 	o.mixer.ResetClock(0)
-	o.configure()
 }
 
 func (o *sequenceOutput) configure() {
-	conf := pcmplay.Mix{CurrentGain: o.volume * o.gain * o.level, NextGain: o.volume * o.nextGain * o.level, Overlap: o.overlap, EQ: o.eq}
+	var cur, next *sequence.Track
 	if o.current != nil {
-		conf.Current = o.current.pcm
+		cur = o.current.track()
 	}
 	if o.queued != nil {
-		conf.Next = o.queued.pcm
+		next = o.queued.track()
 	}
-	o.mixer.Configure(conf)
+	overlapFrames := int64(o.overlap.Seconds() * pcmRate)
+	o.mixer.Set(cur, next, overlapFrames)
 }
 
 func (o *sequenceOutput) schedule() {
@@ -282,24 +325,25 @@ func (o *sequenceOutput) schedule() {
 
 func (o *sequenceOutput) tick() {
 	t := o.current
-	if t == nil || t.pcm == nil || o.usingLegacy {
+	if t == nil || o.usingLegacy {
 		return
 	}
-	if err := t.pcm.Err(); err != nil {
+	if err := t.err(); err != nil {
 		o.fallback(o.position())
 		return
 	}
-	if q := o.queued; q != nil && q.pcm.Err() != nil {
+	if q := o.queued; q != nil && q.err() != nil {
 		o.clearQueued()
 		o.configure()
 	}
-	if !t.pcm.Ready() {
+	if !t.ready.Load() {
 		o.schedule()
 		return
 	}
+	o.configure()
 	if !t.loaded {
 		t.loaded = true
-		t.duration = t.pcm.Duration()
+		t.duration = t.knownDuration()
 		t.events.Loaded(t.duration)
 	}
 	if !o.paused && !o.running {
@@ -311,33 +355,57 @@ func (o *sequenceOutput) tick() {
 			return
 		}
 		o.running = true
+		if o.cx.Env().OS() != core.OSAndroid {
+			o.applyVolume(int64(0.26 * pcmRate))
+		} else {
+			o.applyVolume(0)
+		}
 	}
 	if o.paused && !o.running || o.sink == nil {
 		return
 	}
 	frame, _ := o.sink.Position()
-	if q := o.queued; q != nil && q.pcm.EnterFrame() > 0 && frame >= q.pcm.EnterFrame() {
-		o.current, o.queued = q, nil
-		o.gain, o.nextGain = o.nextGain, 1
-		t.pcm.Close()
-		q.loaded = true
-		q.duration = q.pcm.Duration()
-		o.configure()
-		q.entered(q.pcm.Position(frame))
-		t = q
-	}
-	if end := t.pcm.EndFrame(); end > 0 && frame >= end-1 {
-		// The last frame can arrive one callback before the first next frame.
-		// Give a rendered boundary precedence over a conventional end.
-		if q := o.queued; q == nil || q.pcm.EnterFrame() == 0 {
-			o.cancelFade()
+	if o.fadeOut != nil {
+		if done := o.fadeOut.DoneFrame(); done > 0 && frame >= done {
+			o.fadeOut = nil
 			o.pausePCM()
-			t.ended = true
-			t.events.Ended()
 			return
 		}
 	}
-	pos := t.pcm.Position(frame)
+	if q := o.queued; q != nil {
+		if qt := q.track(); qt != nil && qt.EnteredFrame() > 0 && frame >= qt.EnteredFrame() {
+			o.current, o.queued = q, nil
+			o.gain, o.nextGain = o.nextGain, 1
+			t.close()
+			q.loaded = true
+			q.duration = q.knownDuration()
+			o.configure()
+			if o.fadeOut == nil {
+				o.applyVolume(0)
+			}
+			q.entered(q.positionAt(frame))
+			t = q
+		}
+	}
+	cur := t.track()
+	if cur != nil {
+		if end := cur.EndFrame(); end > 0 && frame >= end-1 {
+			var nextEntered int64
+			if q := o.queued; q != nil {
+				if qt := q.track(); qt != nil {
+					nextEntered = qt.EnteredFrame()
+				}
+			}
+			if nextEntered == 0 {
+				o.fadeOut = nil
+				o.pausePCM()
+				t.ended = true
+				t.events.Ended()
+				return
+			}
+		}
+	}
+	pos := t.positionAt(frame)
 	if pos == t.lastPosition {
 		t.stationary++
 	} else {
@@ -347,19 +415,17 @@ func (o *sequenceOutput) tick() {
 		t.buffering = buffering
 		t.events.Buffer(buffering)
 	}
-	t.events.Progress(pos, t.pcm.Duration())
+	t.events.Progress(pos, t.knownDuration())
 	o.schedule()
 }
 
 func (o *sequenceOutput) openSink() {
-	sink, err := audio.NewOutput(o.cx, audio.OutputConfig{SampleRate: pcmplay.Rate, Channels: 2,
-		Render: o.mixer.Render, OnInterrupt: func(err error) {
-			o.running = false
-			if o.sink != nil {
-				frame, _ := o.sink.Position()
-				o.mixer.Rewind(frame)
-			}
-			o.schedule()
+	sink, err := audio.NewOutput(o.cx, audio.OutputConfig{
+		SampleRate: pcmRate,
+		Channels:   2,
+		Render:     o.mixer.Render,
+		OnInterrupt: func(error) {
+			o.handleInterrupt()
 		},
 	})
 	if err == nil {
@@ -367,20 +433,294 @@ func (o *sequenceOutput) openSink() {
 	}
 }
 
+func (o *sequenceOutput) handleInterrupt() {
+	if !o.running {
+		return
+	}
+	o.fadeOut = nil
+	o.paused = true
+	o.pausePCM()
+	if o.current != nil && o.current.events.Interrupted != nil {
+		o.current.events.Interrupted()
+	}
+}
+
 func (o *sequenceOutput) position() time.Duration {
+	if o.current == nil {
+		return 0
+	}
+	if o.current.needsPrepare {
+		return o.current.resumeAt
+	}
 	frame := int64(0)
 	if o.sink != nil {
 		frame, _ = o.sink.Position()
 	}
-	return o.current.pcm.Position(frame)
+	return o.current.positionAt(frame)
+}
+
+func (o *sequenceOutput) stopSinkAndReset() {
+	if o.sink == nil {
+		o.running = false
+		return
+	}
+	if o.running {
+		o.sink.Pause()
+		o.running = false
+	}
+	frame, _ := o.sink.Position()
+	o.mixer.ResetClock(frame)
 }
 
 func (o *sequenceOutput) pausePCM() {
-	if o.sink == nil || !o.running {
-		return
+	if o.current != nil {
+		o.current.resumeAt = o.position()
 	}
-	o.sink.Pause()
-	o.running = false
-	frame, _ := o.sink.Position()
-	o.mixer.Rewind(frame)
+	o.stopSinkAndReset()
+	o.clearQueued()
+	o.mixer.Set(nil, nil, 0)
+	if o.current != nil {
+		o.current.close()
+		o.current.needsPrepare = true
+	}
+}
+
+func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain float64) {
+	t.close()
+	speed := o.speed
+	if speed <= 0 {
+		speed = 1
+	}
+	effectiveRate := max(4000, min(768000, int(math.Round(float64(pcmRate)/speed))))
+	if gain <= 0 {
+		gain = 1
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.mu.Lock()
+	t.cancel = cancel
+	t.pcm = nil
+	t.startAt = at
+	t.resumeAt = at
+	t.effectiveRate = effectiveRate
+	t.initialGain = gain
+	t.total = t.duration
+	t.mu.Unlock()
+	t.ready.Store(false)
+	t.failure.Store(nil)
+
+	stream := t.stream
+	go func() {
+		src, err := openSequenceSource(ctx, stream, effectiveRate)
+		if err != nil {
+			if ctx.Err() == nil {
+				t.failure.Store(&err)
+			}
+			return
+		}
+		src.Gain = float32(gain)
+		startFrame := max(0, int64(at.Seconds()*float64(effectiveRate)))
+		if src.Frames > 0 && startFrame >= src.Frames {
+			startFrame = src.Frames - 1
+		}
+		track, err := sequence.Prepare(ctx, src, startFrame)
+		if err != nil {
+			if ctx.Err() == nil {
+				t.failure.Store(&err)
+			}
+			return
+		}
+		t.mu.Lock()
+		if ctx.Err() != nil {
+			t.mu.Unlock()
+			track.Close()
+			return
+		}
+		t.pcm = track
+		if src.Frames > 0 {
+			t.total = time.Duration(float64(src.Frames) / float64(effectiveRate) * float64(time.Second))
+		}
+		t.mu.Unlock()
+		t.ready.Store(true)
+	}()
+}
+
+func (t *sequenceTrack) track() *sequence.Track {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.pcm
+}
+
+func (t *sequenceTrack) err() error {
+	if err := t.failure.Load(); err != nil {
+		return *err
+	}
+	if tr := t.track(); tr != nil {
+		return tr.Err()
+	}
+	return nil
+}
+
+func (t *sequenceTrack) close() {
+	t.mu.Lock()
+	cancel, tr := t.cancel, t.pcm
+	t.cancel, t.pcm = nil, nil
+	t.mu.Unlock()
+	t.ready.Store(false)
+	if cancel != nil {
+		cancel()
+	}
+	if tr != nil {
+		tr.Close()
+	}
+}
+
+func (t *sequenceTrack) knownDuration() time.Duration {
+	t.mu.Lock()
+	d := t.total
+	t.mu.Unlock()
+	if d > 0 {
+		return d
+	}
+	return t.duration
+}
+
+func (t *sequenceTrack) positionAt(heardFrame int64) time.Duration {
+	t.mu.Lock()
+	tr, startAt, rate, total := t.pcm, t.startAt, t.effectiveRate, t.total
+	t.mu.Unlock()
+	if tr == nil || rate <= 0 {
+		return startAt
+	}
+	entered := tr.EnteredFrame()
+	if entered <= 0 || heardFrame < entered {
+		return startAt
+	}
+	played := heardFrame - entered
+	pos := startAt + time.Duration(float64(played)/float64(rate)*float64(time.Second))
+	if total > 0 {
+		pos = min(pos, total)
+	}
+	return pos
+}
+
+func openSequenceSource(ctx context.Context, stream music.Stream, outputRate int) (sequence.Source, error) {
+	open := func(openCtx context.Context) (io.ReadSeekCloser, error) {
+		return openStreamReader(openCtx, stream)
+	}
+	switch stream.Type {
+	case "wav":
+		return sequence.WAV(ctx, open, outputRate)
+	case "mp3":
+		return codec.Open(ctx, codec.MP3, open, outputRate)
+	case "flac":
+		return codec.Open(ctx, codec.FLAC, open, outputRate)
+	case "ogg":
+		return codec.Open(ctx, codec.Vorbis, open, outputRate)
+	case "aac":
+		return codec.Open(ctx, codec.AAC, open, outputRate)
+	case "m4a":
+		return codec.Open(ctx, codec.M4A, open, outputRate)
+	default:
+		return sequence.Source{}, errors.New("unsupported PCM format")
+	}
+}
+
+func openStreamReader(ctx context.Context, stream music.Stream) (io.ReadSeekCloser, error) {
+	if stream.OpenAudio != nil {
+		return stream.OpenAudio(ctx)
+	}
+	if path, ok := music.PathOf(stream.URL); ok {
+		return os.Open(path)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stream.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+		return nil, errors.New("unsupported PCM source")
+	}
+	for k, v := range stream.Headers {
+		req.Header.Set(k, v)
+	}
+	return &httpAudio{req: req, client: music.HeadersStay(http.DefaultClient, req.URL.Hostname(), stream.Headers), size: stream.Size}, nil
+}
+
+// httpAudio keeps sequential reads on one request and issues Range requests on seek.
+type httpAudio struct {
+	req    *http.Request
+	client *http.Client
+	body   io.ReadCloser
+	offset int64
+	size   int64
+}
+
+func (r *httpAudio) Read(p []byte) (int, error) {
+	if r.body == nil {
+		if r.size > 0 && r.offset >= r.size {
+			return 0, io.EOF
+		}
+		req := r.req.Clone(r.req.Context())
+		req.Header.Set("Accept-Encoding", "identity")
+		req.Header.Del("Range")
+		if r.offset != 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", r.offset))
+		}
+		res, err := r.client.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		if res.StatusCode == http.StatusPartialContent {
+			contentRange := res.Header.Get("Content-Range")
+			if !strings.HasPrefix(contentRange, fmt.Sprintf("bytes %d-", r.offset)) {
+				res.Body.Close()
+				return 0, errors.New("invalid audio range")
+			}
+			if _, size, ok := strings.Cut(contentRange, "/"); ok {
+				if total, err := strconv.ParseInt(size, 10, 64); err == nil && total > 0 {
+					r.size = total
+				}
+			}
+		} else if res.StatusCode != http.StatusOK || r.offset != 0 {
+			res.Body.Close()
+			return 0, fmt.Errorf("audio request: %s", res.Status)
+		} else if res.ContentLength > 0 {
+			r.size = res.ContentLength
+		}
+		r.body = res.Body
+	}
+	n, err := r.body.Read(p)
+	r.offset += int64(n)
+	return n, err
+}
+
+func (r *httpAudio) Seek(offset int64, whence int) (int64, error) {
+	switch whence {
+	case io.SeekStart:
+	case io.SeekCurrent:
+		offset += r.offset
+	case io.SeekEnd:
+		if r.size <= 0 {
+			return 0, errors.New("audio size unavailable")
+		}
+		offset += r.size
+	default:
+		return 0, errors.New("invalid audio seek")
+	}
+	if offset < 0 {
+		return 0, errors.New("negative audio offset")
+	}
+	if offset != r.offset {
+		r.Close()
+		r.offset = offset
+	}
+	return offset, nil
+}
+
+func (r *httpAudio) Close() error {
+	if r.body == nil {
+		return nil
+	}
+	err := r.body.Close()
+	r.body = nil
+	return err
 }

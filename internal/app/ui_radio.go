@@ -117,7 +117,6 @@ func (a *app) playStation(station music.Station) {
 	if a.radioStarting == name {
 		return
 	}
-	a.cancelFocusResume()
 	a.cancelRadioStart()
 	request, current := a.radioRequest, a.pl.Current()
 	a.radioStarting = name
@@ -308,7 +307,7 @@ func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Nod
 			Style: core.Style{Width: core.Pt(56), Height: core.Pt(56), CornerRadius: 28, Background: white, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Transition: core.Transition{Duration: 180 * time.Millisecond, Properties: core.TransitionTransform}, Hover: &core.Style{Transform: core.Transform{ScaleX: 1.05, ScaleY: 1.05}}, Active: &core.Style{Transform: core.Transform{ScaleX: .92, ScaleY: .92}}},
 			Children: []core.Node{icon(glyph, 22, dark)}},
-			base.Button{TestID: "radio-next", Label: i18n.T("Next"), OnPress: func(core.PressEvent) { a.cancelFocusResume(); a.pl.Next(); a.heartbeat() },
+			base.Button{TestID: "radio-next", Label: i18n.T("Next"), OnPress: func(core.PressEvent) { a.pl.Next(); a.heartbeat() },
 				Style:    core.Style{Width: core.Pt(44), Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Hover: &core.Style{Background: ink.hover}},
 				Children: []core.Node{icon(transportNext, 20, white.Faded(.8))}})
 		info = append(info, core.View{Style: core.Style{Direction: core.Row, Gap: 14, AlignItems: core.AlignCenter, Margin: core.Edges{Top: 20, Left: -8}}, Children: controls})

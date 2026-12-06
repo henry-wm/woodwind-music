@@ -1,7 +1,7 @@
 //go:build windows
 
-// Package winshell supplies a Windows media session and a notification-area icon
-// with shell registration feedback.
+// Package winshell supplies a Windows notification-area icon with shell
+// registration feedback.
 package winshell
 
 import (
@@ -96,7 +96,6 @@ type shell struct {
 	icon            uintptr
 	onClick, onMenu func()
 	taskbarCreated  uint32
-	media           *mediaSession
 }
 
 var (
@@ -136,7 +135,7 @@ func (s *shell) run(ready chan<- error) {
 		return
 	}
 	// A hidden top-level window, rather than HWND_MESSAGE, receives Explorer's
-	// TaskbarCreated broadcast and is a valid SMTC interop owner.
+	// TaskbarCreated broadcast.
 	hwnd, _, err := createWindow.Call(0x80, uintptr(unsafe.Pointer(wc.ClassName)), uintptr(unsafe.Pointer(wide("wood wind music"))), 0, 0, 0, 0, 0, 0, 0, instance, 0)
 	if hwnd == 0 {
 		ready <- fmt.Errorf("create shell window: %w", err)
@@ -146,20 +145,8 @@ func (s *shell) run(ready chan<- error) {
 	taskbar, _, _ := registerMessage.Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	s.taskbarCreated = uint32(taskbar)
 	current.Store(s)
-	if hr, _, _ := roInitialize.Call(1); !failed(hr) {
-		defer roUninitialize.Call()
-		s.media, err = openMedia(hwnd)
-		if err != nil {
-			log.Printf("Windows media controls: %v", err)
-		}
-	} else {
-		log.Printf("Windows media controls: %v", check("RoInitialize", hr))
-	}
 	ready <- nil
 	defer func() {
-		if s.media != nil {
-			s.media.close()
-		}
 		s.removeTray()
 		current.Store(nil)
 	}()
@@ -187,7 +174,7 @@ func submit(fn func(*shell)) {
 	postMessage.Call(s.hwnd, wmWork, 0, 0)
 }
 
-// Stop releases the media session and icon before process exit.
+// Stop releases the icon before process exit.
 func Stop() {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
