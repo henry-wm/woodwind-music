@@ -363,7 +363,9 @@ func TestPhoneDiscProgressAndPausedIndicator(t *testing.T) {
 	if strokes != 2 {
 		t.Fatalf("progress ring has %d strokes after playback progress, want 2", strokes)
 	}
-	ui.Find("id:phone-disc-paused")
+	if ui.Exists("id:phone-disc-paused") {
+		t.Fatal("paused indicator shown while held playing")
+	}
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "tone.wav")
@@ -383,4 +385,9 @@ func TestPhoneDiscProgressAndPausedIndicator(t *testing.T) {
 	ui.LongPress("id:bar-open")
 	ui.WaitUntil(time.Second, func() bool { return !a.pl.Playing() })
 	ui.Find("id:phone-disc-paused")
+	ui.LongPress("id:bar-open")
+	ui.WaitUntil(time.Second, func() bool { return a.pl.Playing() })
+	if ui.Exists("id:phone-disc-paused") {
+		t.Fatal("paused indicator remained after resuming playback")
+	}
 }
