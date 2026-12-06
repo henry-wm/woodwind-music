@@ -1238,28 +1238,10 @@ func (a *app) pickFoldersStable() {
 		a.say(i18n.T("Importing music…"))
 		return
 	}
-	if a.saf != nil {
-		a.pickingSAF = true
-		a.saf.Pick(func(uri, name string, cancelled bool, err error) {
-			a.pickingSAF = false
-			if err != nil {
-				a.say(err.Error())
-				return
-			}
-			if cancelled || uri == "" {
-				return
-			}
-			a.local.AddTreeFolder(uri, name)
-			a.reload()
-			if !a.settingsInMain && a.source() == a.local {
-				a.open(route{page: pageBrowse, id: "songs"})
-			}
-			a.say(i18n.T("Scanning folder…"))
-			a.bump()
-		})
-		return
-	}
-	a.cx.PickDirectories(core.PickDirectoriesOptions{Multiple: true}, func(dirs []core.Directory, err error) {
+	persist := a.saf != nil
+	a.pickingSAF = persist
+	a.cx.PickDirectories(core.PickDirectoriesOptions{Multiple: !persist, Persist: persist}, func(dirs []core.Directory, err error) {
+		a.pickingSAF = false
 		if err != nil {
 			a.say(err.Error())
 			return
@@ -1270,6 +1252,16 @@ func (a *app) pickFoldersStable() {
 		var paths []string
 		var documents []core.Directory
 		for _, d := range dirs {
+			if persist && local.IsTreeURI(d.Token) {
+				a.local.AddTreeFolder(d.Token, d.Name)
+				a.reload()
+				if !a.settingsInMain && a.source() == a.local {
+					a.open(route{page: pageBrowse, id: "songs"})
+				}
+				a.say(i18n.T("Scanning folder…"))
+				a.bump()
+				continue
+			}
 			if d.Path != "" {
 				paths = append(paths, d.Path)
 			} else {

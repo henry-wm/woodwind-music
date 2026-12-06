@@ -27,12 +27,11 @@ final class PlaybackRuntime {
                 @Override protected boolean managesAudioOutputFocus() { return false; }
             };
             view.setBackgroundVideoPlaybackEnabled(true);
-            view.setParams(Map.of("music.android", true, "music.saf", true, "music.timeZone", TimeZone.getDefault().getID()));
+            view.setParams(Map.of("music.android", true, "music.timeZone", TimeZone.getDefault().getID()));
             view.handle("playback.update", (data, reply) -> {
                 if (data instanceof Map) update((Map<String, Object>) data);
                 reply.resolve(null);
             });
-            DocumentLibrary.register(view, () -> activity, () -> context);
             view.setErrorListener(message -> {
                 Log.e("wood wind music", message);
                 command("pause", 0);
@@ -84,7 +83,6 @@ final class PlaybackRuntime {
     static void releaseIfIdle() {
         ui.postDelayed(() -> {
             if (activity == null && PlaybackService.instance == null && view != null) {
-                DocumentLibrary.closeAll();
                 view.stop();
                 view = null;
                 context = null;
