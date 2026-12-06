@@ -6,13 +6,13 @@ version: 0.3.0
 build_number: 300
 
 icon:
-  apple: resources/icon.icns
+  apple: icon/AppIcon.icon
   png: resources/icon.png
 
 dev:
   target: native
   icon:
-    apple: resources/icon.icns
+    apple: icon/AppIcon.icon
     png: resources/icon-dev.png
 
 build:

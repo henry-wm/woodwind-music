@@ -59,7 +59,7 @@ def main():
 
     app = output / f"{name}-{version}-macos_arm64" / f"{name}.app"
     allowed_app = {"Contents/Info.plist", f"Contents/MacOS/{name}", "Contents/_CodeSignature/CodeResources"}
-    allowed_app |= {f"Contents/Resources/{name}" for name in ICONS | {"AppIcon.icns", "PrivacyInfo.xcprivacy", THIRD_PARTY_NOTICES}}
+    allowed_app |= {f"Contents/Resources/{name}" for name in ICONS | {"AppIcon.icns", "Assets.car", "PrivacyInfo.xcprivacy", THIRD_PARTY_NOTICES}}
     app_entries = {p.relative_to(app).as_posix() for p in app.rglob("*") if p.is_file()}
     require(app_entries == allowed_app, f"Unexpected or missing macOS app entries: {sorted(app_entries ^ allowed_app)}")
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())

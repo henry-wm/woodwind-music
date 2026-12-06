@@ -227,7 +227,7 @@ go tool nsgo dev             # 开发运行，会打开应用窗口并支持热�
 go tool nsgo build -target macos_arm64
 ```
 
-应用与 DMG 产物分别位于 `dist/` 和 `dist/releases/`。发布命名由下文的 `scripts/prepare-release.py` 统一处理。图标直接使用预生成的 `resources/icon.icns`。
+应用与 DMG 产物分别位于 `dist/` 和 `dist/releases/`。发布命名由下文的 `scripts/prepare-release.py` 统一处理。图标使用 Apple Icon Composer 矢量包 `icon/AppIcon.icon`（通过 Xcode `actool` 编译为 `Assets.car` 与 `AppIcon.icns`，旧版 Xcode 回退到同目录 `icon/AppIcon.icns`）。
 
 ### Windows 桌面构建
 
@@ -286,11 +286,11 @@ python3 scripts/prepare-release.py
 <summary>更新应用与菜单栏图标</summary>
 
 ```sh
-go run ./icon       # 生成应用 PNG 与 macOS ICNS
+go run ./icon       # 从 icon/AppIcon.icon 导出 1024px PNG 与 macOS HIG 回退 ICNS
 go run ./icon/tray  # 生成菜单栏图标
 ```
 
-正式图标源图位于 `assets/app-icon/source.png`；四季配色备选保存在 `assets/woodwind-icon-seasons/`。
+正式矢量图标包位于 `icon/AppIcon.icon`（同时同步到 `assets/AppIcon.icon` 与 `icon/AppIcon-dev.icon`），支持 macOS Liquid Glass、深浅外观与着色素描模式；早期确认的 PNG 原稿保留在 `assets/app-icon/source.png`，四季配色备选保存在 `assets/woodwind-icon-seasons/`。
 
 </details>
 
