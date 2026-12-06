@@ -14,7 +14,7 @@ Wood & Wind Music uses NSGo's standard standalone Android package with no custom
 go tool nsgo build -target android_arm64
 ```
 
-Keep `.nsgo/android/debug.pem` backed up (or configure `sign.keystore` for store releases) so updates with the same app ID (`dev.oneo.nsgo.music`) and `build_number` upgrade existing installations in place without losing library data, plugins, or SAF grants.
+Keep `.nsgo/android/debug.pem` backed up (or configure `sign.keystore` for store releases) so updates with the same app ID (`dev.oneo.nsgo.music`) and a higher `build_number` upgrade existing installations in place without losing library data, plugins, or SAF grants.
 
 ## Verification
 

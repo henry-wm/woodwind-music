@@ -1,6 +1,6 @@
 # Windows 使用与验证
 
-0.3.0 提供 Windows 10 / 11 x64 安装版和便携版，继续标为实验性支持。完整原生播放、安装升级及设备切换仍待真机验收。
+木听风音乐提供 Windows 10 / 11 x64 安装版和便携版，继续标为实验性支持。完整原生播放、安装升级及设备切换仍待真机验收。
 
 ## 安装与运行
 
@@ -25,7 +25,7 @@
 - 为封面渲染传入原生 Windows 路径，兼容当前 NSGo 图片加载器。
 - 设置在主窗口内以弹层打开，窄窗口使用全屏设置页。
 
-Windows 桌面服务集中在 `internal/winshell`；NSGo 补齐对应功能后，可逐步改用框架公共接口。
+托盘集成位于 `internal/winshell`，系统媒体会话使用 NSGo 接口。
 
 ## 构建与自动检查
 
@@ -42,15 +42,15 @@ go run scripts/package-windows.go
 
 `.github/workflows/windows.yml` 会在 Windows runner 上运行测试、检查并上传安装包和便携版，不自动发布 GitHub Release。框架版本统一由 `go.mod` 固定，更新框架时应更新依赖并重新回归。
 
-Windows 原生媒体会话测试需要已登录的桌面会话，在 PowerShell 中执行：
+Windows 原生托盘测试需要已登录的桌面会话，在 PowerShell 中执行：
 
 ```powershell
 $env:WOOD_WIND_WINDOWS_NATIVE = '1'
-go test -v ./internal/winshell
+go test -v -run TestNativeTrayRegistration ./internal/winshell
 Remove-Item Env:WOOD_WIND_WINDOWS_NATIVE
 ```
 
-该测试检查真实系统媒体接口、封面、时间轴和回调，不播放声音。默认无窗口测试不会创建托盘或媒体会话。
+该测试检查托盘图标注册、恢复与移除，不播放声音。默认无窗口测试不会创建托盘或媒体会话。
 
 ## Windows 真机验收
 
