@@ -78,7 +78,7 @@ func (a *app) phoneRadioPage(cx *core.Scope, p palette, d *extraData, r route) c
 			}
 			like = base.Button{TestID: "radio-like", Label: i18n.T("Like"), Selected: func() bool { return a.isTrackLiked(*tr) }, OnPress: func(core.PressEvent) { a.toggleTrackLike(*tr) }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Active: &core.Style{Background: ink.press}}, Children: []core.Node{icon(glyph, 24, white)}}
 		}
-		play := a.phonePlayButton(ink, "radio-play")
+		play := a.phonePlayButton(ink, "radio-play", 32)
 		controls = append(controls, like, play, a.phoneIcon(ink, "radio-next", i18n.T("Next"), lucideNext, white, func() { a.pl.Next(); a.heartbeat() }))
 	}
 	deep, rich := nowPlayingColors(core.RGB(0x62556f))

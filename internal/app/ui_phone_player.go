@@ -144,14 +144,16 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 					}
 					return core.Style{Padding: core.Symmetric(12, 0)}
 				}, Children: []core.Node{
-					a.playbackModeButton("np-playback-mode", 23, white, sideStyle),
-					a.phoneIcon(ink, "np-previous", i18n.T("Previous"), lucidePrev, white, a.pl.Prev),
-					a.phonePlayButton(ink, "np-play-pause"),
-					a.phoneIcon(ink, "np-next", i18n.T("Next"), lucideNext, white, a.pl.Next),
+					a.playbackModeButton("np-playback-mode", 18, white, sideStyle),
+					base.Button{TestID: "np-previous", Label: i18n.T("Previous"), Style: sideStyle,
+						OnPress: func(core.PressEvent) { a.pl.Prev() }, Children: []core.Node{icon(lucidePrev, 20, white)}},
+					a.phonePlayButton(ink, "np-play-pause", 28),
+					base.Button{TestID: "np-next", Label: i18n.T("Next"), Style: sideStyle,
+						OnPress: func(core.PressEvent) { a.pl.Next() }, Children: []core.Node{icon(lucideNext, 20, white)}},
 					base.Button{TestID: "np-playback-options", LabelFunc: a.playbackOptionsLabel, Style: sideStyle,
 						Expanded: func() bool { return a.phoneSheet.Get() == "playback-options" },
 						OnPress:  func(core.PressEvent) { a.openPhoneSheet("playback-options") },
-						Children: []core.Node{a.playbackOptionsFace("np-playback-options", 23, white, p.accent)}},
+						Children: []core.Node{a.playbackOptionsFace("np-playback-options", 20, white, p.accent)}},
 				}},
 				core.View{TestID: "phone-player-utility-bar", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceAround, FlexShrink: core.NoShrink}, Children: a.phonePlayerUtilityButtons(ink, white, tr, lyrics)},
 			}}

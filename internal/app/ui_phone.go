@@ -279,7 +279,7 @@ func (s phoneSearchBox) Render(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *app) phonePlayButton(p palette, id string) core.Node {
+func (a *app) phonePlayButton(p palette, id string, iconSize core.Points) core.Node {
 	return base.Button{TestID: id, Label: i18n.T("Play/Pause"), Disabled: func() bool { return a.pl.Current() == nil }, OnPress: func(core.PressEvent) { a.toggle() },
 		Style: core.Style{Width: core.Pt(68), Height: core.Pt(68), FlexShrink: core.NoShrink, CornerRadius: 34, Background: p.text,
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.6)}}, Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
@@ -288,7 +288,7 @@ func (a *app) phonePlayButton(p palette, id string) core.Node {
 				return lucidePause
 			}
 			return lucidePlay
-		}, Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), Color: p.bg}}}}
+		}, Style: core.Style{Width: core.Pt(iconSize), Height: core.Pt(iconSize), Color: p.bg}}}}
 }
 
 func (a *app) phoneTrackRow(p palette, tracks []music.Track, i int, playlist string) core.Node {
