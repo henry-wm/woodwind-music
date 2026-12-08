@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/local"
 	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -24,33 +25,34 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		a.homeRev.Get()
 		return a.homeErr
 	})
-	featured := core.NewMemoFunc(cx, func() homeSectionRow {
+	localFeature := core.NewMemoFunc(cx, func() homeSectionRow {
 		a.homeRev.Get()
-		at := phoneFeaturedSection(a.home)
+		if a.source() != a.local {
+			return homeSectionRow{index: -1}
+		}
+		if tracks := a.recentTracks(12, local.ID); len(tracks) > 0 {
+			return homeSectionRow{section: music.Section{
+				Title: i18n.T("Recently Played"), Tracks: tracks, MorePage: "recent",
+			}}
+		}
+		at := phoneFeaturedSection(a.home, true)
 		if at < 0 {
 			return homeSectionRow{index: -1}
 		}
 		return homeSectionRow{section: a.home.Sections[at], index: at}
 	}, samePhoneHomeRow)
-	fmEntry := core.NewMemo(cx, func() struct {
-		link  music.Link
-		hasFM bool
-		show  bool
-	} {
+	fmEntry := core.NewMemo(cx, func() (entry struct {
+		link     music.Link
+		srcID    string
+		stations bool
+	}) {
 		a.homeRev.Get()
-		if a.source() == a.local {
-			return struct {
-				link  music.Link
-				hasFM bool
-				show  bool
-			}{}
+		if a.source() != a.local {
+			entry.link, _ = phoneHomeFMLink(a.home)
+			entry.srcID = a.source().Info().ID
+			entry.stations = a.can("stations")
 		}
-		link, hasFM := phoneHomeFMLink(a.home)
-		return struct {
-			link  music.Link
-			hasFM bool
-			show  bool
-		}{link: link, hasFM: hasFM, show: a.can("stations") || hasFM}
+		return entry
 	})
 	body = append(body, core.Dynamic(func(*core.Scope) core.Node {
 		if message := errorMessage.Get(); message != "" {
@@ -58,18 +60,13 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 		}
 		return core.Group{}
 	}), core.Dynamic(func(cx *core.Scope) core.Node {
-		if row := featured.Get(); row.index >= 0 {
-			return a.phoneFeature(cx, p, row.section, row.index)
+		if entry := fmEntry.Get(); entry.stations || entry.link.Page != "" {
+			return a.phoneGuessYouLike(cx, p, entry.srcID, entry.link, entry.stations)
 		}
-		return core.View{Style: core.Style{Margin: core.Edges{Top: 2, Bottom: 8}}, Children: []core.Node{
-			text(i18n.Today(a.localTime()), phoneFontCaption, core.FontWeightNormal, p.muted),
-		}}
-	}), core.Dynamic(func(cx *core.Scope) core.Node {
-		entry := fmEntry.Get()
-		if !entry.show {
-			return core.Group{}
+		if row := localFeature.Get(); row.index >= 0 {
+			return a.phoneContinueListening(cx, p, row.section, row.index)
 		}
-		return a.phoneGuessYouLike(cx, p, entry.link, entry.hasFM)
+		return core.Group{}
 	}))
 	body = append(body, a.homeRows(true, func(_ *core.Scope, r homeSectionRow) core.Node {
 		if r.expandLink.Page != "" && !sectionHasItems(r.section) {
@@ -81,178 +78,83 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 	return a.pageScroll(p, body...)
 }
 
-func (a *app) phoneGuessYouLike(cx *core.Scope, p palette, fmLink music.Link, hasFM bool) core.Node {
-	return core.Dynamic(func(*core.Scope) core.Node {
+func (a *app) phoneGuessYouLike(cx *core.Scope, p palette, srcID string, link music.Link, stations bool) core.Node {
+	track := core.NewMemo(cx, func() *music.Track {
 		a.playRev.Get()
-		a.artRev.Get()
-		srcID := a.source().Info().ID
-		radioSrc, _, radioLabel := radioParts(a.pl.Radio())
-		startingSrc, _, _ := radioParts(a.radioStarting)
-		tr := a.pl.Current()
-		active := radioSrc == srcID && tr != nil
-		playing := active && a.pl.Playing()
-		starting := a.radioStarting != "" && (startingSrc == srcID || startingSrc == "")
-
-		eyebrow := i18n.T("Private FM")
-		if a.can("stations") {
-			if title := a.stationsTitle(); title != "" && title != i18n.T("Radio") {
-				eyebrow = title
-			}
+		if src, _, _ := radioParts(a.pl.Radio()); src == srcID {
+			return a.pl.Current()
 		}
-		if hasFM && fmLink.Title != "" && eyebrow == i18n.T("Private FM") {
-			eyebrow = fmLink.Title
-		}
-		if active && radioLabel != "" {
-			eyebrow = radioLabel
-		}
-		if starting {
-			eyebrow += " · " + i18n.T("Tuning in…")
-		} else if playing {
-			eyebrow += " · " + i18n.T("Playing")
-		}
-
-		sub := i18n.T("Endless mix based on your likes")
-		if active {
-			sub = tr.Name
-			if by := tr.ArtistNames(); by != "" {
-				sub += " · " + by
-			}
-		}
-
-		endColor := p.accentEnd
-		if endColor == 0 {
-			endColor = blend(p.accent, core.RGB(0x5b3fa8), 0.42)
-		}
-		onAccent := p.onAccent
-		if onAccent == 0 {
-			onAccent = core.RGB(0xffffff)
-		}
-
-		var leading core.Node
-		if active && tr.Album.ImageURL != "" {
-			leading = a.cover(p, tr.Album.ImageURL, 52, 14)
-		} else {
-			leading = core.View{
-				TestID: "phone-fm-emblem",
-				Style: core.Style{
-					Width:          core.Pt(52),
-					Height:         core.Pt(52),
-					FlexShrink:     core.NoShrink,
-					CornerRadius:   14,
-					Background:     p.accent,
-					Gradients:      []core.Gradient{core.LinearGradient(135, p.accent, endColor)},
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 12, Spread: -4, Color: p.accent.Faded(0.35)}},
-				},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{
-							Width:          core.Pt(36),
-							Height:         core.Pt(36),
-							CornerRadius:   18,
-							Background:     onAccent.Faded(0.16),
-							BorderWidth:    0.75,
-							BorderColor:    onAccent.Faded(0.24),
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-						},
-						Children: []core.Node{icon(lucide.Radio(), 19, onAccent)},
-					},
-				},
-			}
-		}
-
-		openFM := func() {
-			if a.can("stations") {
-				a.open(route{page: pageStations})
-				return
-			}
-			if fmLink.Page != "" {
-				a.open(route{page: pageBrowse, id: fmLink.Page})
-			}
-		}
-		playLabel := i18n.T("Play")
-		playIcon := lucidePlay
-		if playing {
-			playLabel = i18n.T("Pause")
-			playIcon = lucidePause
-		}
-		playBtn := base.Button{
-			TestID:   "phone-fm-play",
-			Label:    playLabel,
-			Disabled: func() bool { return starting },
-			OnPress: func(core.PressEvent) {
-				if a.can("stations") {
-					a.startOrTogglePrimaryStation()
-					return
-				}
-				openFM()
-			},
-			Style: core.Style{
-				Width:          core.Pt(48),
-				Height:         core.Pt(48),
-				FlexShrink:     core.NoShrink,
-				CornerRadius:   24,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Active:         &core.Style{Opacity: core.Alpha(0.75)},
-			},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{
-						Width:          core.Pt(40),
-						Height:         core.Pt(40),
-						CornerRadius:   20,
-						Background:     p.accent,
-						Gradients:      []core.Gradient{core.LinearGradient(135, p.accent, endColor)},
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-					},
-					Children: []core.Node{icon(playIcon, 18, onAccent)},
-				},
-			},
-		}
-
-		cardStyle := core.Style{
-			Direction:    core.Row,
-			AlignItems:   core.AlignCenter,
-			Gap:          12,
-			MinHeight:    core.Pt(78),
-			Padding:      core.Symmetric(12, 14),
-			Margin:       core.Edges{Top: 10},
-			CornerRadius: 20,
-			Overflow:     core.Hidden,
-			Background:   p.sidebar,
-			Gradients:    []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.11), endColor.Faded(0.03))},
-			BorderWidth:  0.75,
-			BorderColor:  p.accent.Faded(0.16),
-			Active:       &core.Style{Opacity: core.Alpha(0.9)},
-		}
-		if p.hasBackdrop() {
-			cardStyle.Background = p.trayBg
-			cardStyle.Gradients = []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.08), endColor.Faded(0.02))}
-			cardStyle.BorderColor = p.trayBorder
-			cardStyle.BackdropFilters = p.frostFilters(14)
-		}
-
-		return core.View{
-			TestID:  "phone-fm-card",
-			Role:    core.RoleButton,
-			Label:   i18n.T("Guess You Like"),
-			OnPress: func(core.PressEvent) { openFM() },
-			Style:   cardStyle,
-			Children: []core.Node{
-				leading,
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 3}, Children: []core.Node{
-					core.Text{Content: eyebrow, MaxLines: 1, Style: core.Style{FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: p.accent}},
-					core.Text{Content: i18n.T("Guess You Like"), MaxLines: 1, Style: core.Style{FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}},
-					core.Text{Content: sub, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: p.muted}},
-				}},
-				playBtn,
-			},
-		}
+		return nil
 	})
+	playing := func() bool {
+		a.playRev.Get()
+		return track.Get() != nil && a.pl.Playing()
+	}
+	starting := core.NewMemo(cx, func() bool {
+		a.rev.Get()
+		a.playRev.Get()
+		src, _, _ := radioParts(a.radioStarting)
+		return a.radioStarting != "" && (src == srcID || src == "")
+	})
+	art := core.NewMemo(cx, func() string {
+		if tr := track.Get(); tr != nil {
+			return tr.Album.ImageURL
+		}
+		return ""
+	})
+	colors := core.NewMemo(cx, func() [2]core.Color {
+		tint := p.accent
+		if url := art.Get(); url != "" {
+			a.artRev.Get()
+			tint = a.coverTint(url)
+		}
+		deep, rich, _ := dailyColors(tint)
+		return [2]core.Color{deep, rich}
+	})
+	open := func() {
+		if stations {
+			a.open(route{page: pageStations})
+		} else {
+			a.open(route{page: pageBrowse, id: link.Page})
+		}
+	}
+	subtitle := func() string {
+		if starting.Get() {
+			return i18n.T("Tuning in…")
+		}
+		if tr := track.Get(); tr != nil {
+			if artist := tr.ArtistNames(); artist != "" {
+				return tr.Name + " · " + artist
+			}
+			return tr.Name
+		}
+		return i18n.T("Endless mix based on your likes")
+	}
+
+	var action core.Node
+	if stations {
+		action = phoneHomeHeroPlay("phone-fm-play", colors.Get, playing, starting.Get, a.startOrTogglePrimaryStation)
+	} else {
+		action = phoneHomeHeroButton("phone-fm-open", colors.Get, func() string { return i18n.T("Open") },
+			func() *core.SVG { return lucideChevronRight }, nil, open)
+	}
+	size := phoneHomeHeroCoverSize(cx)
+	cover := core.View{Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), FlexShrink: core.NoShrink}, Children: []core.Node{
+		core.Dynamic(func(*core.Scope) core.Node {
+			if url := art.Get(); url != "" {
+				return a.cover(p, url, size, 14)
+			}
+			white := core.RGB(0xffffff)
+			return core.View{TestID: "phone-fm-emblem", Style: core.Style{
+				Width: core.Pt(size), Height: core.Pt(size), CornerRadius: 14,
+				Background: white.Faded(.14), BorderWidth: 0.75, BorderColor: white.Faded(.24),
+				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+			}, Children: []core.Node{icon(lucide.Radio(), size*.42, white)}}
+		}),
+	}}
+	title := i18n.T("Guess You Like")
+	return phoneHomeHero("phone-fm-card", title, colors.Get, open,
+		phoneHomeHeroCopy(i18n.T("Private FM"), title, subtitle, action), cover)
 }
 
 func (a *app) openPhoneSection(pageID string, index int, more string) {
@@ -263,7 +165,7 @@ func (a *app) openPhoneSection(pageID string, index int, more string) {
 	a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(index)})
 }
 
-func (a *app) phoneFeature(cx *core.Scope, p palette, sec music.Section, index int) core.Node {
+func (a *app) phoneContinueListening(cx *core.Scope, p palette, sec music.Section, index int) core.Node {
 	tracks := sec.Tracks
 	art := tracks[0].Album.ImageURL
 	colors := core.NewMemo(cx, func() [2]core.Color {
@@ -276,50 +178,70 @@ func (a *app) phoneFeature(cx *core.Scope, p palette, sec music.Section, index i
 		_, playing := a.dailyPlaying(tracks)
 		return playing
 	})
-	white := core.RGB(0xffffff)
-	cover := core.Points(94)
-	if cx.Env().Window().Width < 350 {
-		cover = 80
-	}
-	caption, title, by := i18n.T("A little music for your day"), sec.Title, dailyArtists(tracks)
-	if a.source() == a.local {
-		caption, title, by = i18n.T("Continue listening"), tracks[0].Name, tracks[0].ArtistNames()
-	}
-	eyebrow := i18n.Today(a.localTime()) + " · " + caption
-	play := base.Button{TestID: "daily-play", LabelFunc: func() string {
-		if playing.Get() {
-			return i18n.T("Pause")
-		}
-		return i18n.T("Play")
-	}, OnPress: func(core.PressEvent) {
+	play := phoneHomeHeroPlay("daily-play", colors.Get, playing.Get, nil, func() {
 		if current, _ := a.dailyPlaying(tracks); current {
 			a.toggle()
 		} else {
 			a.playTracks(tracks, 0)
 		}
-	}, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), CornerRadius: 24, Background: white, AlignItems: core.AlignCenter,
-		JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
-		if playing.Get() {
-			return lucidePause
-		}
-		return lucidePlay
-	}, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)}, StyleFunc: func() core.Style {
-		return core.Style{Color: colors.Get()[0]}
-	}}}}
-	return core.View{TestID: "daily", Role: core.RoleButton, Label: sec.Title, OnPress: func(core.PressEvent) { a.openPhoneSection("", index, sec.MorePage) },
+	})
+	caption := i18n.Today(a.localTime()) + " · " + i18n.T("Continue listening")
+	open := func() { a.openPhoneSection("", index, sec.MorePage) }
+	if sec.MorePage == "recent" {
+		open = a.openRecent
+	}
+	return phoneHomeHero("daily", sec.Title, colors.Get, open,
+		phoneHomeHeroCopy(caption, tracks[0].Name, tracks[0].ArtistNames, play),
+		a.phoneFeatureArt(p, tracks, phoneHomeHeroCoverSize(cx)))
+}
+
+func phoneHomeHeroCoverSize(cx *core.Scope) core.Points {
+	if cx.Env().Window().Width < 350 {
+		return 80
+	}
+	return 94
+}
+
+func phoneHomeHero(id, label string, colors func() [2]core.Color, open func(), content, art core.Node) core.Node {
+	return core.View{TestID: id, Role: core.RoleButton, Label: label, OnPress: func(core.PressEvent) { open() },
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14, MinHeight: core.Pt(144), Padding: core.All(16),
 			Margin: core.Edges{Top: 2}, CornerRadius: 20, Overflow: core.Hidden, Active: &core.Style{Opacity: core.Alpha(.94)}},
 		StyleFunc: func() core.Style {
-			pair := colors.Get()
+			pair := colors()
 			return core.Style{Background: pair[0], Gradients: []core.Gradient{core.LinearGradient(125, pair[0], pair[1])}}
-		}, Children: []core.Node{
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
-				core.Text{Content: eyebrow, MaxLines: 1, Style: core.Style{FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: white.Faded(.72)}},
-				core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.18, Color: white}},
-				core.Text{Content: by, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: white.Faded(.74)}}, play,
-			}},
-			a.phoneFeatureArt(p, tracks, cover),
-		}}
+		}, Children: []core.Node{content, art}}
+}
+
+func phoneHomeHeroCopy(caption, title string, subtitle func() string, action core.Node) core.Node {
+	white := core.RGB(0xffffff)
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
+		core.Text{Content: caption, MaxLines: 1, Style: core.Style{FontSize: 10.5, FontWeight: core.FontWeightMedium, Color: white.Faded(.72)}},
+		core.Text{Content: title, MaxLines: 2, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.18, Color: white}},
+		core.Text{ContentFunc: subtitle, MaxLines: 1, Style: core.Style{FontSize: 10.5, Color: white.Faded(.74)}},
+		action,
+	}}
+}
+
+func phoneHomeHeroPlay(id string, colors func() [2]core.Color, playing, starting func() bool, play func()) core.Node {
+	return phoneHomeHeroButton(id, colors, func() string {
+		if playing() {
+			return i18n.T("Pause")
+		}
+		return i18n.T("Play")
+	}, func() *core.SVG {
+		if playing() {
+			return lucidePause
+		}
+		return lucidePlay
+	}, starting, play)
+}
+
+func phoneHomeHeroButton(id string, colors func() [2]core.Color, label func() string, glyph func() *core.SVG, disabled func() bool, press func()) core.Node {
+	return base.Button{TestID: id, LabelFunc: label, Disabled: disabled, OnPress: func(core.PressEvent) { press() },
+		Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), CornerRadius: 24, Background: core.RGB(0xffffff),
+			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(.8)}},
+		Children: []core.Node{core.Icon{SVGFunc: glyph, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)},
+			StyleFunc: func() core.Style { return core.Style{Color: colors()[0]} }}}}
 }
 
 func (a *app) phoneFeatureArt(p palette, tracks []music.Track, cover core.Points) core.Node {
@@ -368,11 +290,21 @@ func (a *app) phoneFeatureArt(p palette, tracks []music.Track, cover core.Points
 func (a *app) phoneHomeSection(p palette, sec music.Section, index, limit int) []core.Node {
 	var body []core.Node
 	if len(sec.Tracks) > 0 {
-		title := sec.Title
-		if sec.MorePage == "daily" {
-			title = i18n.T("Featured songs")
+		open := func() { a.openPhoneSection("", index, sec.MorePage) }
+		var heading core.Node
+		if sec.MorePage == "daily" && a.source() != a.local {
+			limit = min(limit, 2)
+			label := i18n.T("See All")
+			more := base.Button{TestID: "phone-daily-more", Label: label, OnPress: func(core.PressEvent) { open() },
+				Style: core.Style{MinHeight: core.Pt(48), Padding: core.Symmetric(0, 8), JustifyContent: core.JustifyCenter,
+					Active: &core.Style{Opacity: core.Alpha(.75)}},
+				Children: []core.Node{core.Text{Content: label, MaxLines: 1, Style: core.Style{
+					FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.accent}}}}
+			heading = phoneSectionHeader(p, i18n.T("Daily picks"), more)
+		} else {
+			heading = a.phoneSectionHeading(p, sec.Title, open)
 		}
-		body = append(body, a.phoneSectionHeading(p, title, func() { a.openPhoneSection("", index, sec.MorePage) }))
+		body = append(body, heading)
 		for i := range min(limit, len(sec.Tracks)) {
 			body = append(body, a.phoneTrackRow(p, sec.Tracks, i, ""))
 		}
@@ -576,6 +508,10 @@ func (a *app) phoneSectionHeading(p palette, title string, more func()) core.Nod
 	if more != nil {
 		action = a.phoneIcon(p, "", i18n.T("See All"), lucideChevronRight, p.muted, more)
 	}
+	return phoneSectionHeader(p, title, action)
+}
+
+func phoneSectionHeader(p palette, title string, action core.Node) core.Node {
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(48), Margin: core.Edges{Top: 12, Bottom: 2}}, Children: []core.Node{
 		core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}}, action,
 	}}

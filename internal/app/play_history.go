@@ -128,11 +128,14 @@ func (a *app) savePlayHistory() {
 	}
 }
 
-func (a *app) recentTracks(limit int) []music.Track {
+func (a *app) recentTracks(limit int, source string) []music.Track {
 	a.playHistoryRev.Get()
 	var tracks []music.Track
 	for _, entry := range a.playHistory.Entries {
 		track := entry.Track
+		if source != "" && track.Source != source {
+			continue
+		}
 		if track.Source == local.ID {
 			if current, ok := a.local.Track(track.ID); ok {
 				track = current

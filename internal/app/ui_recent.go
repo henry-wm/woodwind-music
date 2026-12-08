@@ -13,7 +13,7 @@ func (a *app) accountPlayHistoryTitle() string {
 
 func (a *app) recentPreview(p palette) core.Node {
 	return core.Dynamic(func(*core.Scope) core.Node {
-		tracks := a.recentTracks(5)
+		tracks := a.recentTracks(5, "")
 		if len(tracks) == 0 {
 			return core.Group{}
 		}
@@ -27,7 +27,7 @@ func (a *app) recentPreview(p palette) core.Node {
 }
 
 func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
-	tracks := a.recentTracks(0)
+	tracks := a.recentTracks(0, "")
 	if len(tracks) == 0 {
 		return a.emptyNote(p, i18n.T("No playback history yet"), "")
 	}

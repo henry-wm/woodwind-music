@@ -37,7 +37,7 @@ func (a *app) phoneNavigation(cx *core.Scope, p palette) core.Node {
 		}},
 		a.phoneDestination(p, active, phoneTabDiscover, "phone-tab-home", "Discover", lucideHome),
 		a.phonePlayerDisc(cx, p, cradleBg, cradleShadows),
-		a.phoneDestination(p, active, phoneTabLibrary, "phone-tab-library", "Music Library", lucideList),
+		a.phoneDestination(p, active, phoneTabLibrary, "phone-tab-library", "Music Library", lucideUser),
 	}}
 }
 
@@ -102,12 +102,22 @@ func (a *app) phoneDestination(p palette, active *core.Memo[int], tab int, id, l
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Active: &core.Style{Opacity: core.Alpha(0.72)},
 			}, Children: []core.Node{
-				core.View{PointerEvents: core.PointerEventsNone, Style: core.Style{
-					Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-					Gap: 2, MinWidth: core.Pt(78), MaxWidth: core.Pct(92), Padding: core.Symmetric(4, 14),
+				core.View{TestID: id + "-icon", PointerEvents: core.PointerEventsNone, Style: core.Style{
+					Width: core.Pt(50), Height: core.Pt(36), CornerRadius: 18,
+					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+				}, StyleFunc: func() core.Style {
+					if selected() {
+						return core.Style{Background: p.accent.Faded(.12)}
+					}
+					return core.Style{}
 				}, Children: []core.Node{
-					icon(svg, 20, p.muted),
-					core.Text{Content: name, MaxLines: 1, Style: core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: p.muted}},
+					core.Icon{SVG: svg, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)},
+						StyleFunc: func() core.Style {
+							if selected() {
+								return core.Style{Color: p.accent}
+							}
+							return core.Style{Color: p.muted}
+						}},
 				}},
 			}}
 	})

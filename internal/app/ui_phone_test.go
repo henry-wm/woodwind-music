@@ -115,8 +115,20 @@ func TestPhoneNavigationPressFeedback(t *testing.T) {
 			a.post(func() { a.selectTheme(theme) })
 			ui.Settle()
 
-			for _, id := range []string{"id:phone-tab-library", "id:phone-tab-home"} {
+			for _, item := range []struct{ id, label string }{
+				{"phone-tab-library", "Music Library"},
+				{"phone-tab-home", "Discover"},
+			} {
+				id := "id:" + item.id
 				tab := ui.Find(id)
+				label := i18n.T(item.label)
+				if tab.Props.Label != label || ui.Exists(id+" >> text:"+label) {
+					t.Fatalf("%s should keep its accessible name with an icon-only display", id)
+				}
+				indicator := "id:" + item.id + "-icon"
+				if ui.Find(indicator).Style.Background != 0 {
+					t.Fatalf("%s highlighted an unselected tab", id)
+				}
 				if tab.Props.Selected || tab.Style.Opacity != 1 {
 					t.Fatalf("%s did not start unselected at full opacity", id)
 				}
@@ -130,11 +142,8 @@ func TestPhoneNavigationPressFeedback(t *testing.T) {
 				if !tab.Props.Selected || tab.Style.Opacity != 1 {
 					t.Fatalf("%s did not switch to the selected state at full opacity after release", id)
 				}
-				for _, view := range append([]*nsgotest.View{tab}, tab.Children...) {
-					_, _, _, alpha := view.Style.Background.Components()
-					if alpha != 0 || view.Style.BorderWidth != 0 {
-						t.Fatalf("%s showed a selected background or border", id)
-					}
+				if tab.Style.Background != 0 || ui.Find(indicator).Style.Background == 0 {
+					t.Fatalf("%s should highlight only the icon", id)
 				}
 			}
 		})

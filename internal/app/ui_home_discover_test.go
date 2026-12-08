@@ -116,10 +116,12 @@ func makeDiscoverHomeSource(t *testing.T, base music.Source) *discoverHomeSource
 		ID: "recent-1", Source: "discover-home", Name: "不应出现在首页的最近歌曲",
 		Artists: []music.Artist{{Name: "测试歌手"}}, Album: music.Album{ImageURL: art}, Duration: 180000,
 	}}
-	dailyTracks := []music.Track{{
-		ID: "daily-1", Source: "discover-home", Name: "晴天微风",
-		Artists: []music.Artist{{Name: "买辣椒也用券"}}, Album: music.Album{ImageURL: art}, Duration: 210000,
-	}}
+	dailyTracks := []music.Track{
+		{ID: "daily-1", Source: "discover-home", Name: "晴天微风",
+			Artists: []music.Artist{{Name: "买辣椒也用券"}}, Album: music.Album{ImageURL: art}, Duration: 210000},
+		{ID: "daily-2", Source: "discover-home", Name: "月下晚风"},
+		{ID: "daily-3", Source: "discover-home", Name: "完整列表第三首"},
+	}
 	lists := []music.Playlist{{
 		ID: "pl-1", Name: "傍晚散步歌单", ImageURL: art, TrackCount: 18,
 	}}
@@ -145,9 +147,13 @@ func makeDiscoverHomeSource(t *testing.T, base music.Source) *discoverHomeSource
 						{Title: "有声书", Page: "audiobook"},
 					},
 				},
+				{Title: "新歌速递", MorePage: "new", Tracks: []music.Track{{
+					ID: "new-1", Source: "discover-home", Name: "新发行歌曲",
+				}}},
 			},
 		},
 		browses: map[string]*music.Browse{
+			"daily": {Title: "每日推荐", Sections: []music.Section{{Tracks: dailyTracks}}},
 			"charts": {
 				Title: "排行榜",
 				Sections: []music.Section{{
@@ -171,7 +177,7 @@ func makeDiscoverHomeSource(t *testing.T, base music.Source) *discoverHomeSource
 	}
 }
 
-func TestPhoneHomeDiscoverLayoutAndRecentRemoval(t *testing.T) {
+func TestPhoneHomeDiscoverRecommendations(t *testing.T) {
 	ui, a := startPhone(t)
 	src := makeDiscoverHomeSource(t, a.local)
 	a.post(func() {
@@ -186,50 +192,64 @@ func TestPhoneHomeDiscoverLayoutAndRecentRemoval(t *testing.T) {
 	})
 	ui.Settle()
 
-	// Recently played rail must be removed from mobile home.
-	if ui.Exists("text:最近播放") || ui.Exists("text:不应出现在首页的最近歌曲") {
-		t.Fatal("mobile home should not show the recently played section")
+	for _, selector := range []string{
+		"text:最近播放", "text:不应出现在首页的最近歌曲", "text:新歌速递", "id:track-new-1",
+		"text:发现音乐", "id:phone-link-discover", "id:phone-link-fm", "id:daily",
+		"text:精选歌曲", "id:track-daily-3",
+	} {
+		if ui.Exists(selector) {
+			t.Errorf("unexpected item on phone Discover: %s", selector)
+		}
 	}
-
-	// "发现音乐" must be hidden and the emptied "发现" section heading must not remain.
-	if ui.Exists("text:发现音乐") {
-		t.Fatal("mobile home should hide the redundant discover music link")
-	}
-	if ui.Exists("id:phone-link-discover") || ui.Exists("id:phone-link-fm") {
-		t.Fatal("discover/fm links should not render as plain links on mobile home")
-	}
-
-	// "猜你喜欢" (Private FM) card sits directly beneath Daily hero and above featured songs.
-	dailyBounds := reviewBounds(ui.Find("id:daily"))
-	fmBounds := reviewBounds(ui.Find("id:phone-fm-card"))
-	firstTrackBounds := reviewBounds(ui.Find("id:track-daily-1"))
-	if fmBounds.Origin.Y < dailyBounds.Origin.Y+dailyBounds.Size.Height-1 {
-		t.Fatalf("guess you like card should appear below daily hero: daily=%+v fm=%+v", dailyBounds, fmBounds)
-	}
-	if fmBounds.Origin.Y+fmBounds.Size.Height > firstTrackBounds.Origin.Y+1 {
-		t.Fatalf("guess you like card should appear above featured tracks: fm=%+v track=%+v", fmBounds, firstTrackBounds)
-	}
-	ui.Find("id:phone-fm-emblem")
 	ui.Find("text:猜你喜欢")
+	ui.Find("id:phone-fm-emblem")
+	ui.Find("id:phone-daily-more >> text:查看全部")
+	ui.Find("id:track-daily-2")
 
-	// Charts and audiobooks are expanded into their own standalone sections with covers.
-	ui.Find("text:排行榜")
+	// The FM hero leads into the daily preview, then playlists, charts and audiobooks.
+	var bottom core.Points
+	for _, selector := range []string{
+		"id:phone-fm-card", "text:每日推荐", "id:track-daily-1", "text:推荐歌单", "text:排行榜", "text:有声书",
+	} {
+		bounds := reviewBounds(ui.Find(selector))
+		if bounds.Origin.Y < bottom-1 {
+			t.Fatalf("%s overlaps the preceding section: %+v", selector, bounds)
+		}
+		bottom = bounds.Origin.Y + bounds.Size.Height
+	}
 	ui.Find("text:飙升榜")
 	ui.Find("text:TOP 500")
-	ui.Find("text:有声书")
 	ui.Find("text:三体有声剧")
 	ui.Find("text:明朝那些事儿")
+
+	ui.Press("id:phone-daily-more")
+	ui.WaitUntil(time.Second, func() bool { return ui.Exists("text:完整列表第三首") })
+	ui.Back()
+	ui.Find("id:phone-fm-card")
 
 	// Tapping the play button on Guess You Like starts Private FM in place without leaving home.
 	ui.Press("id:phone-fm-play")
 	ui.WaitUntil(2*time.Second, func() bool {
-		return a.pl.Current() != nil && a.pl.Current().ID == "fm-track-1"
+		return a.pl.Current() != nil && a.pl.Current().ID == "fm-track-1" && a.pl.Playing() && !a.pl.Loading()
 	})
 	ui.Settle()
 	if r := a.route.GetUntracked(); r.page != pageHome {
 		t.Fatalf("tapping FM play should stay on home, navigated to %+v", r)
 	}
 	ui.Find("text:夏夜漫游 · 木听风")
+	art := artworkViews(ui.Find("id:phone-fm-card"))
+	if len(art) != 1 {
+		t.Fatalf("FM hero should show the current song cover: %d images", len(art))
+	}
+	ui.Press("id:phone-fm-play")
+	ui.WaitUntil(time.Second, func() bool { return !a.pl.Playing() })
+	got := artworkViews(ui.Find("id:phone-fm-card"))
+	if len(got) != 1 {
+		t.Fatalf("pausing FM should retain the hero cover: %d images", len(got))
+	}
+	if got[0].Image.Source.URI == art[0].Image.Source.URI && got[0].ID != art[0].ID {
+		t.Fatalf("pausing FM replaced the hero artwork: %d → %d", art[0].ID, got[0].ID)
+	}
 
 	// Small screen + large font keeps Guess You Like card and play button within safe bounds.
 	ui.Resize(320, 568)
@@ -311,6 +331,7 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 	}
 	ui.Find("id:nav-recent")
 	ui.Find("text:酷狗概念版账号播放历史")
+	ui.Find("id:desktop-home-scroll >> text:新歌速递")
 	ui.Find("id:desktop-compact-links")
 	for _, id := range []string{"desktop-link-charts", "desktop-link-fm", "desktop-link-discover", "desktop-link-audiobook"} {
 		bounds := reviewBounds(ui.Find("id:" + id))

@@ -288,7 +288,7 @@ func (a *app) homeView(cx *core.Scope, p palette) core.Node {
 	return core.Show{
 		When: func() bool {
 			a.homeRev.Get()
-			return hasHome(a.home) || !a.phoneLayout(cx) && len(a.recentTracks(1)) > 0
+			return hasHome(a.home) || !a.phoneLayout(cx) && len(a.recentTracks(1, "")) > 0
 		},
 		Then: func(cx *core.Scope) core.Node {
 			if a.phoneLayout(cx) {
@@ -351,7 +351,7 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 		}
 		featured := -1
 		if phone {
-			featured = phoneFeaturedSection(a.home)
+			featured = phoneFeaturedSection(a.home, a.source() == a.local)
 		}
 		var rows []homeSectionRow
 		keys := map[homeSectionKey]int{}
@@ -363,7 +363,7 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 			return key
 		}
 		for i, sec := range a.home.Sections {
-			if sec.MorePage == "recent" {
+			if sec.MorePage == "recent" || phone && sec.MorePage == "new" {
 				continue
 			}
 			if !phone {
@@ -371,15 +371,13 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 				rows = append(rows, row)
 				continue
 			}
-			if i == featured {
-				row := homeSectionRow{key: nextKey(sec.MorePage, sec.Title), section: sec, index: i}
-				rows = append([]homeSectionRow{row}, rows...)
-				continue
-			}
 			var expanded []music.Link
 			if len(sec.Links) > 0 {
 				var kept []music.Link
 				for _, l := range sec.Links {
+					if l.Page == "new" {
+						continue
+					}
 					switch classifyHomeLink(l) {
 					case homeLinkFM, homeLinkDiscover:
 						continue
@@ -396,11 +394,12 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 				sec.Links = kept
 			}
 			if sectionHasItems(sec) || (len(expanded) == 0 && sec.Empty != "") {
-				rows = append(rows, homeSectionRow{
-					key:     nextKey(sec.MorePage, sec.Title),
-					section: sec,
-					index:   i,
-				})
+				row := homeSectionRow{key: nextKey(sec.MorePage, sec.Title), section: sec, index: i}
+				if i == featured {
+					rows = append([]homeSectionRow{row}, rows...)
+				} else {
+					rows = append(rows, row)
+				}
 			}
 			for _, link := range expanded {
 				d := a.browses[link.Page]
@@ -429,17 +428,17 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 		})
 }
 
-func phoneFeaturedSection(home *music.Browse) int {
+func phoneFeaturedSection(home *music.Browse, local bool) int {
 	first := -1
 	if home != nil {
 		for i, sec := range home.Sections {
-			if len(sec.Tracks) == 0 || sec.MorePage == "recent" {
+			if len(sec.Tracks) == 0 || sec.MorePage == "recent" || sec.MorePage == "new" {
 				continue
 			}
 			if sec.MorePage == "daily" {
 				return i
 			}
-			if first < 0 {
+			if local && first < 0 {
 				first = i
 			}
 		}
