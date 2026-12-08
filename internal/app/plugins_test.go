@@ -398,8 +398,13 @@ func TestSourceSwitcherMenuSurface(t *testing.T) {
 				if trigger.Origin.Y+trigger.Size.Height > search.Origin.Y || trigger.Origin.X+trigger.Size.Width > sidebarWidth-10 {
 					t.Fatalf("source selector overlaps search or leaves sidebar: trigger=%+v search=%+v", trigger, search)
 				}
-				if nsgotest.Target() == "" && platform.env.TitleBar.Left > 0 && (trigger.Origin.X < platform.env.TitleBar.Left+12 || trigger.Origin.Y+trigger.Size.Height > platform.env.TitleBar.Top) {
-					t.Fatalf("source selector does not fit beside window controls: %+v", trigger)
+				if nsgotest.Target() == "" && platform.env.TitleBar.Left > 0 {
+					if trigger.Origin.X < platform.env.TitleBar.Left+12 || trigger.Origin.Y+trigger.Size.Height > platform.env.TitleBar.Top {
+						t.Fatalf("source selector does not fit beside window controls: %+v", trigger)
+					}
+					if center := trigger.Origin.Y + trigger.Size.Height/2; center != 25 {
+						t.Fatalf("source selector center is %v points from the top, want 25", center)
+					}
 				}
 				if menu.Style.Background&0xff != 0xff || menu.Style.BorderWidth <= 0 {
 					t.Fatal("source menu has no opaque popup surface")

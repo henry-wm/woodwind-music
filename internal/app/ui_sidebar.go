@@ -61,7 +61,8 @@ func (a *app) sourceRow(p palette, top, left core.Points) core.Node {
 	if len(enabled) == 0 {
 		return core.Group{}
 	}
-	style := core.Style{Height: core.Pt(24), Padding: core.Symmetric(0, 7), Gap: 4,
+	const rowHeight = 24
+	style := core.Style{Height: core.Pt(rowHeight), Padding: core.Symmetric(0, 7), Gap: 4,
 		Direction: core.Row, AlignItems: core.AlignCenter, AlignSelf: core.AlignStart,
 		CornerRadius: 7, Color: p.muted, MaxWidth: core.Pt(sidebarWidth - 28),
 		Margin:   core.Edges{Bottom: 4, Left: -7},
@@ -69,7 +70,7 @@ func (a *app) sourceRow(p palette, top, left core.Points) core.Node {
 		Expanded: &core.Style{Background: p.hover, Color: p.text}}
 	if left > 0 {
 		style.Position = core.Absolute
-		style.Top = core.Pt((top - 24) / 2)
+		style.Top = core.Pt((top-rowHeight)/2 + macTitleBarCenterOffset)
 		style.Left = core.Pt(left + 12)
 		style.MaxWidth = core.Pt(sidebarWidth - left - 22)
 		style.Margin = core.Edges{}

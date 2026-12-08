@@ -1547,10 +1547,16 @@ func (a *app) setup(cx *core.Scope) {
 	a.menu(cx)
 }
 
+// Keep the traffic lights and sidebar source selector on the same centerline.
+const macTitleBarCenterOffset core.Points = 5
+
 // setupWindow configures the main window's custom title bar.
 func (a *app) setupWindow(cx *core.Scope) {
 	desktop.SetTitleBar(cx, desktop.TitleBarHidden, 40)
-	desktop.SetWindowControls(cx, core.WindowControls{TrafficLights: core.Point{X: 20, Y: 18}})
+	desktop.SetWindowControls(cx, core.WindowControls{
+		TrafficLights: core.Point{X: 20},
+		Offset:        core.Point{Y: macTitleBarCenterOffset},
+	})
 }
 
 // shortcuts binds the keys of Music.
