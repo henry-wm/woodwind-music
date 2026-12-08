@@ -696,7 +696,7 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 	} else {
 		for i, item := range a.phoneNavigationItems() {
 			target, cap := phoneNavRoute(item)
-			if !a.can(cap) || !(cap == "savedAlbums" || cap == "shows" || item.Page == "recent" || item.Page == "cloud") {
+			if !a.can(cap) || !(cap == "savedAlbums" || cap == "shows" || item.Page == "cloud") {
 				continue
 			}
 			title := item.Title
@@ -722,6 +722,7 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 		}
 		body = append(body, core.View{Style: shortcutRowStyle, Children: shortcuts})
 	}
+	body = append(body, a.phoneLibraryRow(p, "phone-recent", i18n.T("Recently Played"), "", lucide.ClockArrowLeft(), a.openRecent))
 	if a.source() != a.local {
 		var pills []core.Node
 		pillBg := p.sidebar
@@ -732,11 +733,13 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 		}
 		for i, item := range a.phoneNavigationItems() {
 			target, cap := phoneNavRoute(item)
-			if !a.can(cap) || cap == "home" || cap == "liked" || cap == "savedAlbums" || cap == "shows" || item.Page == "recent" || item.Page == "cloud" {
+			if !a.can(cap) || cap == "home" || cap == "liked" || cap == "savedAlbums" || cap == "shows" || item.Page == "cloud" {
 				continue
 			}
 			title := item.Title
-			if title == "" {
+			if item.Page == "recent" {
+				title = a.accountPlayHistoryTitle()
+			} else if title == "" {
 				title = i18n.T("Radio")
 			}
 			dest := target

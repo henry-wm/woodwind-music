@@ -499,12 +499,24 @@ func (s *Source) Like(id string, on bool) error {
 // LikeEpisode: files on disk are no podcasts.
 func (s *Source) LikeEpisode(string, bool) error { return music.ErrUnsupported }
 
+// RecentIDs returns the legacy history in play order, including missing files.
+func (s *Source) RecentIDs() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.Clone(s.lib.Recent)
+}
+
+func (s *Source) Track(id string) (music.Track, bool) {
+	it, ok := s.cat.Load().byID[id]
+	if !ok {
+		return music.Track{}, false
+	}
+	return it.public(), true
+}
+
 // Recent answers the tracks played last, those no longer on disk left out.
 func (s *Source) Recent() ([]music.Track, error) {
-	s.mu.RLock()
-	ids := slices.Clone(s.lib.Recent)
-	s.mu.RUnlock()
-	tracks := s.cat.Load().resolve(ids)
+	tracks := s.cat.Load().resolve(s.RecentIDs())
 	return tracks[:min(len(tracks), showRecent)], nil
 }
 
@@ -535,7 +547,7 @@ func (s *Source) Home() (*music.Browse, error) {
 
 	var sections []music.Section
 	if len(recent) > 0 {
-		sections = append(sections, music.Section{Title: i18n.T("Recently Played"), Tracks: recent})
+		sections = append(sections, music.Section{Title: i18n.T("Recently Played"), Tracks: recent, MorePage: "recent"})
 	}
 	if len(cat.albums) > 0 {
 		albums := cat.albums[:min(len(cat.albums), homeRows)]
@@ -556,6 +568,11 @@ func (s *Source) Home() (*music.Browse, error) {
 func (s *Source) Browse(page string) (*music.Browse, error) {
 	cat := s.cat.Load()
 	switch page {
+	case "recent":
+		return &music.Browse{
+			Title:    i18n.T("Recently Played"),
+			Sections: []music.Section{{Tracks: cat.resolve(s.RecentIDs())}},
+		}, nil
 	case "songs":
 		return &music.Browse{
 			Title:    i18n.T("Songs"),

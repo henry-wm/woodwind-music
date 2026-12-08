@@ -2,6 +2,9 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"%s Account Play History": "%s账号播放历史",
+	"No playback history yet": "暂无播放记录",
+
 	"The local audio file is missing or incomplete":                              "本地音频文件缺失或不完整",
 	"Scanning folder…":                                                           "正在扫描文件夹…",
 	"Folder access lost. Remove and add it again.":                               "目录访问权限已失效，请移除后重新添加。",

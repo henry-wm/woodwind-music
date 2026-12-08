@@ -91,13 +91,13 @@ func TestDesktopNSGoAudioTransport(t *testing.T) {
 }
 
 func TestDesktopPlayPauseButtonFadesAndPausesNSGoAudio(t *testing.T) {
-	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
 	musicDir := t.TempDir()
 	trackPath := filepath.Join(musicDir, "Haruhikage.wav")
 	writeToneWAV(t, trackPath)
 
 	for _, platform := range []core.OS{core.OSMacOS, core.OSWindows} {
 		t.Run(string(platform), func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
 			var a *app
 			ui := nsgotest.StartApp(t, func(cx *core.Scope) {
 				desktop.SetShutdownMode(cx, desktop.ShutdownOnExplicit)

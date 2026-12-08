@@ -33,6 +33,7 @@ type NativeEvents struct {
 type nativePlayback struct {
 	ready              bool
 	position, duration time.Duration
+	historyStart       time.Duration
 	ended              bool
 	mu                 sync.Mutex
 	ctx                context.Context
@@ -163,6 +164,9 @@ func (p *Player) nativeEvents(n *nativePlayback, t music.Track, skipped, dir int
 		},
 		Progress: func(pos, d time.Duration) {
 			current(func() {
+				if n.ready && pos > n.historyStart {
+					p.recordPlaybackStart()
+				}
 				n.position = max(0, pos)
 				if d > 0 {
 					n.duration = d
@@ -187,6 +191,9 @@ func (p *Player) nativeEvents(n *nativePlayback, t music.Track, skipped, dir int
 			current(func() {
 				if n.ended {
 					return
+				}
+				if n.ready && n.historyStart == 0 {
+					p.recordPlaybackStart()
 				}
 				p.Native.SetPaused(true)
 				n.ended = true
@@ -257,6 +264,7 @@ func (p *Player) nativeToggle() {
 	p.playing = !p.playing
 	if p.playing {
 		if n.ended {
+			p.startedTrack = false
 			p.nativeSeek(0)
 		}
 		if n.ready {
@@ -273,7 +281,7 @@ func (p *Player) nativeSeek(t time.Duration) {
 	if d := p.Duration(); d > 0 {
 		t = min(t, d)
 	}
-	n.position, n.ended = t, false
+	n.position, n.historyStart, n.ended = t, t, false
 	if n.ready {
 		p.Native.Seek(t)
 	} else {

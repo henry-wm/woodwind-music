@@ -272,7 +272,7 @@ func (a *app) pageBody(p palette) core.Node {
 		r := a.route.Get()
 		if r.page == pageHome {
 			a.navigationRev.Get()
-			return a.homeView(p)
+			return a.homeView(cx, p)
 		}
 		return core.Dynamic(func(cx *core.Scope) core.Node {
 			a.rev.Get()
@@ -284,9 +284,12 @@ func (a *app) pageBody(p palette) core.Node {
 	})
 }
 
-func (a *app) homeView(p palette) core.Node {
+func (a *app) homeView(cx *core.Scope, p palette) core.Node {
 	return core.Show{
-		When: func() bool { a.homeRev.Get(); return hasHome(a.home) },
+		When: func() bool {
+			a.homeRev.Get()
+			return hasHome(a.home) || !a.phoneLayout(cx) && len(a.recentTracks(1)) > 0
+		},
 		Then: func(cx *core.Scope) core.Node {
 			if a.phoneLayout(cx) {
 				return a.phoneHome(cx, p)
@@ -360,7 +363,7 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 			return key
 		}
 		for i, sec := range a.home.Sections {
-			if phone && sec.MorePage == "recent" {
+			if sec.MorePage == "recent" {
 				continue
 			}
 			if !phone {

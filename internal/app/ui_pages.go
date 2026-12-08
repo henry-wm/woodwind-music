@@ -24,8 +24,10 @@ func (a *app) page(cx *core.Scope, p palette) core.Node {
 	switch r.page {
 	case pageStored:
 		return a.storedPage(cx, p)
+	case pageRecent:
+		return a.recentPage(cx, p)
 	case pageHome:
-		return a.homeView(p)
+		return a.homeView(cx, p)
 	case pageStations:
 		return a.stationsPage(cx, p, r)
 	case pageShows, pageShow, pageComments, pageSavedAlbums:
@@ -132,14 +134,28 @@ func (a *app) homePage(cx *core.Scope, p palette) core.Node {
 	scroller := a.pageScroll(p,
 		core.Dynamic(func(*core.Scope) core.Node {
 			h := header.Get()
+			if h.title == "" {
+				return core.Group{}
+			}
 			body := core.Group{a.titleBlock(p, h.title, h.subtitle)}
 			if h.description != "" {
 				body = append(body, text(h.description, 14, core.FontWeightNormal, p.muted))
 			}
 			return body
 		}),
+		a.recentPreview(p),
 		a.homeRows(false, func(_ *core.Scope, r homeSectionRow) core.Node {
 			return core.Group(a.browseSection(p, r.section, "", r.index))
+		}),
+		core.Dynamic(func(*core.Scope) core.Node {
+			a.homeRev.Get()
+			if hasHome(a.home) || a.homeBusy && a.homeErr == "" {
+				return core.Group{}
+			}
+			if a.source() == a.local {
+				return a.emptyHome(p)
+			}
+			return core.Group(a.sourceEmptyContent(p))
 		}),
 	).(core.Scroll)
 	key := "desktop:" + phoneScrollKey(a.route.GetUntracked())
@@ -1048,8 +1064,12 @@ func (a *app) browsePage(cx *core.Scope, p palette, id string) core.Node {
 	if b.Description != "" {
 		body = append(body, text(b.Description, 14, core.FontWeightNormal, p.muted))
 	}
-	if b.Title != "" && !a.phoneLayout(cx) {
-		body = append(body, a.titleBlock(p, b.Title, b.Subtitle))
+	title := b.Title
+	if id == "recent" && a.source() != a.local {
+		title = a.accountPlayHistoryTitle()
+	}
+	if title != "" && !a.phoneLayout(cx) {
+		body = append(body, a.titleBlock(p, title, b.Subtitle))
 	} else if b.Subtitle != "" {
 		body = append(body, core.Text{Content: b.Subtitle, Style: core.Style{FontSize: 12, Color: p.muted, Margin: core.Edges{Bottom: 12}}})
 	}

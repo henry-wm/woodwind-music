@@ -54,13 +54,8 @@ const kugouHomeHeader = `export async function home() {
 const kugouHomeBridge = `
 export async function __woodwindHomePart({ part }) {
   if (part === "details") {
-    const [vip, played] = await Promise.all([
-      claimVip(false).catch(() => null),
-      signedIn() ? recent().catch(() => null) : [],
-    ]);
-    const sections = [];
-    if (played?.length) sections.push({ title: t("Recently played"), tracks: played.slice(0, 10), morePage: "recent" });
-    return { subtitle: vip || undefined, sections, incomplete: !played };
+    const vip = await claimVip(false).catch(() => null);
+    return { subtitle: vip || undefined };
   }
   const [daily, lists, fresh] = await Promise.all([
     dailyTracks().catch(() => null),
@@ -75,8 +70,8 @@ type kugouHomeResult struct {
 	Incomplete bool
 }
 
-// HomeWithPreview publishes discovery without waiting for history, VIP, or
-// optional rights checks. The complete page retains the plugin's usual order.
+// HomeWithPreview publishes discovery without waiting for VIP or optional
+// rights checks. Account play history is loaded on its own page.
 func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, error) {
 	if !p.Can(kugouHomePart) {
 		return p.Home()
@@ -106,8 +101,6 @@ func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, er
 	}
 	home := primary.Browse
 	home.Subtitle = details.page.Subtitle
-	p.stampBrowse(&details.page.Browse)
-	home.Sections = append(details.page.Sections, primary.Sections...)
 	if p.Can(kugouHomeRights) {
 		var rights music.Browse
 		if err := p.call(kugouHomeRights, home.Sections, &rights); err == nil {
@@ -115,7 +108,7 @@ func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, er
 			home.Sections = rights.Sections
 		}
 	}
-	if primary.Incomplete || details.page.Incomplete {
+	if primary.Incomplete {
 		return &home, music.ErrUnavailable
 	}
 	return &home, nil

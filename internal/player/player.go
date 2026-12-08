@@ -74,6 +74,8 @@ type Player struct {
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
+	// PlaybackStarted hears the first confirmed playback of each loaded track.
+	PlaybackStarted func(music.Track)
 	// Native plays local and streaming audio through NSGo.
 	Native NativeOutput
 	// Prefetch reserves the next desktop transfer while the current song plays.
@@ -129,7 +131,8 @@ type Player struct {
 	volumeAsked  int
 	volumeQueued bool
 
-	recorded string // the track last told its source it played
+	recorded     string // the track last told its source it played
+	startedTrack bool
 
 	prepared *preparedNative
 	ahead    *ahead // the next track's audio, asked for before its turn
@@ -627,6 +630,16 @@ func (p *Player) sourceOf(t *music.Track) music.Source {
 	return p.Source(t.Source)
 }
 
+func (p *Player) recordPlaybackStart() {
+	if p.track == nil || !p.playing || p.startedTrack {
+		return
+	}
+	p.startedTrack = true
+	if p.PlaybackStarted != nil {
+		p.PlaybackStarted(*p.track)
+	}
+}
+
 // record tells the source of the current track, if it wants to know, that it
 // plays, once for each time it's played.
 func (p *Player) record() {
@@ -697,7 +710,7 @@ func (p *Player) beginTrack(t music.Track, src music.Source, at int, play bool, 
 	p.loading, p.playing, p.err = true, play, ""
 	p.awaiting = false
 	p.lyrics, p.lyricsLoaded = nil, false
-	p.pending, p.recorded = from, ""
+	p.pending, p.recorded, p.startedTrack = from, "", false
 	p.announce(&t, nil)
 	p.loadCover(p.gen, &t)
 	p.loadLyrics(p.gen, src, t)

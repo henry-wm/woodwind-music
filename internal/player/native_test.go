@@ -174,3 +174,47 @@ func TestNativeErrorsSkipOrStay(t *testing.T) {
 		t.Fatal("explicit selection skipped its error")
 	}
 }
+
+func TestNativePlaybackHistoryConfirmsPlayback(t *testing.T) {
+	p, out, ch := newNativeTest()
+	var played []music.Track
+	p.PlaybackStarted = func(track music.Track) { played = append(played, track) }
+	t1 := music.Track{ID: "one", Source: "local", LocalOnly: true, Duration: 60000}
+	p.Restore(Session{Queue: []music.Track{t1}, Order: []int{0}, At: 0, Position: 12000})
+	nativeUntil(t, ch, func() bool { return out.source != "" })
+	out.events.Loaded(time.Minute)
+	nativeUntil(t, ch, p.Ready)
+	if len(played) != 0 {
+		t.Fatal("paused restore entered the history")
+	}
+
+	p.TogglePlay()
+	out.events.Progress(12*time.Second, time.Minute)
+	out.events.Progress(11*time.Second, time.Minute)
+	// The output may report the position from before the restore seek.
+	nativeUntil(t, ch, func() bool { return p.Position() == 11*time.Second })
+	out.events.Progress(12*time.Second, time.Minute)
+	nativeUntil(t, ch, func() bool { return p.Position() == 12*time.Second })
+	if len(played) != 0 {
+		t.Fatal("loading, resuming or seeking entered the history before audio advanced")
+	}
+	out.events.Progress(13*time.Second, time.Minute)
+	nativeUntil(t, ch, func() bool { return p.Position() == 13*time.Second })
+	p.TogglePlay()
+	p.TogglePlay()
+	out.events.Progress(14*time.Second, time.Minute)
+	nativeUntil(t, ch, func() bool { return p.Position() == 14*time.Second })
+	if len(played) != 1 || played[0].ID != t1.ID {
+		t.Fatalf("offline playback was missing or duplicated: %+v", played)
+	}
+
+	p.PlayTrack([]music.Track{{ID: "bad"}}, 0)
+	nativeUntil(t, ch, func() bool { return strings.Contains(out.source, "bad.mp3") })
+	out.events.Loaded(time.Minute)
+	nativeUntil(t, ch, p.Ready)
+	out.events.Error(errors.New("decode failed before the first frame"))
+	nativeUntil(t, ch, func() bool { return p.Err() != "" })
+	if len(played) != 1 {
+		t.Fatalf("failed playback entered the history: %+v", played)
+	}
+}

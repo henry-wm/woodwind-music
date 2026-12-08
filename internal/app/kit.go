@@ -362,6 +362,14 @@ func (a *app) sectionHeader(p palette, title, more string) core.Node {
 // sectionHeaderAt is a section's title, the first of its page with no room
 // above it, and See All at its end when the section has a page of its own.
 func (a *app) sectionHeaderAt(p palette, title, more string, first bool) core.Node {
+	var seeAll func()
+	if more != "" {
+		seeAll = func() { a.open(route{page: pageBrowse, id: more}) }
+	}
+	return a.sectionHeaderAction(p, title, first, seeAll)
+}
+
+func (a *app) sectionHeaderAction(p palette, title string, first bool, seeAll func()) core.Node {
 	top := a.headingSize(34, 20)
 	if first {
 		top = 0
@@ -373,12 +381,10 @@ func (a *app) sectionHeaderAt(p palette, title, more string, first bool) core.No
 	} else {
 		children = append(children, core.View{Style: core.Style{FlexGrow: 1}})
 	}
-	if more != "" {
-		page := more
-		children = append(children, base.Button{Label: i18n.T("See All"), OnPress: func(core.PressEvent) {
-			a.open(route{page: pageBrowse, id: page})
-		}, Style: core.Style{MinHeight: core.Pt(a.headingSize(0, 48)), Padding: core.Symmetric(2, 8), Direction: core.Row, AlignItems: core.AlignCenter,
-			CornerRadius: 6, Hover: &core.Style{Background: p.hover}},
+	if seeAll != nil {
+		children = append(children, base.Button{Label: i18n.T("See All"), OnPress: func(core.PressEvent) { seeAll() },
+			Style: core.Style{MinHeight: core.Pt(a.headingSize(0, 48)), Padding: core.Symmetric(2, 8), Direction: core.Row, AlignItems: core.AlignCenter,
+				CornerRadius: 6, Hover: &core.Style{Background: p.hover}},
 			Children: []core.Node{text(i18n.T("See All"), 13, core.FontWeightNormal, p.muted)}})
 	}
 	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Margin: core.Edges{Top: top, Bottom: 14}},

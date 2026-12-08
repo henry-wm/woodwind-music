@@ -164,6 +164,7 @@ func (p *Player) promote(next *preparedNative, pos time.Duration) {
 	}
 	p.beginTrack(t, p.sourceOf(&t), at, p.playing, 0)
 	p.loading = false
+	p.recordPlaybackStart()
 	p.record()
 	p.getAhead(next.quality)
 	p.applyGain()

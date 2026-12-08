@@ -249,6 +249,7 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 	showPlaylists := !phone && (a.can("playlists") || a.can("createPlaylist"))
 	if a.source() == a.local {
 		add("nav-home", i18n.T("Home"), lucideHome, route{page: pageHome})
+		add("nav-recent", i18n.T("Recently Played"), lucide.ClockArrowLeft(), route{page: pageRecent})
 		add("nav-songs", i18n.T("Songs"), lucideNote, route{page: pageBrowse, id: "songs"})
 		add("nav-albums", i18n.T("Albums"), lucideDisc, route{page: pageBrowse, id: "albums"})
 		add("nav-artists", i18n.T("Artists"), lucideUser, route{page: pageBrowse, id: "artists"})
@@ -312,6 +313,9 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 						title = item.Page
 					}
 				}
+				if item.Page == "recent" {
+					title = a.accountPlayHistoryTitle()
+				}
 				id := fmt.Sprintf("source-nav-%d", i)
 				if target.page == pagePlaylists {
 					id = "nav-playlists"
@@ -348,6 +352,7 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 			add("nav-playlists", i18n.T("Playlists"), lucideList, route{page: pagePlaylists})
 		}
 	}
+	add("nav-recent", i18n.T("Recently Played"), lucide.ClockArrowLeft(), route{page: pageRecent})
 	addStored()
 	return rows
 }
@@ -386,14 +391,14 @@ func (a *app) phoneSources(p palette) core.Node {
 			var actions []core.Node
 			if a.account.Page != "" {
 				actions = append(actions, base.Button{TestID: "phone-account-my-page", Label: i18n.T("My Page"),
-					OnPress: func(core.PressEvent) { closeAction(func() { a.openMyPage(src, a.account) })() },
-					Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(44), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.Symmetric(6, 12), CornerRadius: 12, Background: p.accentSoft, Active: &core.Style{Opacity: core.Alpha(0.75)}},
+					OnPress:  func(core.PressEvent) { closeAction(func() { a.openMyPage(src, a.account) })() },
+					Style:    core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(44), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.Symmetric(6, 12), CornerRadius: 12, Background: p.accentSoft, Active: &core.Style{Opacity: core.Alpha(0.75)}},
 					Children: []core.Node{icon(lucideUser, 15, p.accent), core.Text{Content: i18n.T("My Page"), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.accent}}}})
 			}
 			if a.can("signOut") {
 				actions = append(actions, base.Button{TestID: "phone-account-signout", Label: i18n.T("Sign Out"),
-					OnPress: func(core.PressEvent) { closeAction(func() { a.signOutSource(src) })() },
-					Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(44), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.Symmetric(6, 12), CornerRadius: 12, Background: p.hover, Active: &core.Style{Background: p.press}},
+					OnPress:  func(core.PressEvent) { closeAction(func() { a.signOutSource(src) })() },
+					Style:    core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(44), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, Padding: core.Symmetric(6, 12), CornerRadius: 12, Background: p.hover, Active: &core.Style{Background: p.press}},
 					Children: []core.Node{icon(lucide.LogOut(), 15, p.muted), core.Text{Content: i18n.T("Sign Out"), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.muted}}}})
 			}
 			if len(actions) > 0 {
@@ -407,8 +412,8 @@ func (a *app) phoneSources(p palette) core.Node {
 					core.Text{Content: i18n.Tf("Sign in to %s", a.sourceName()), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
 				}},
 				base.Button{TestID: "phone-account-signin", Label: i18n.T("Sign In"),
-					OnPress: func(core.PressEvent) { closeAction(func() { a.signInSource(src) })() },
-					Style: core.Style{MinHeight: core.Pt(44), Padding: core.Symmetric(8, 14), CornerRadius: 12, Background: p.accent, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.8)}},
+					OnPress:  func(core.PressEvent) { closeAction(func() { a.signInSource(src) })() },
+					Style:    core.Style{MinHeight: core.Pt(44), Padding: core.Symmetric(8, 14), CornerRadius: 12, Background: p.accent, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.8)}},
 					Children: []core.Node{text(i18n.T("Sign In"), phoneFontCaption, core.FontWeightMedium, p.onAccent)}},
 			}})
 		}

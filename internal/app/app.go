@@ -80,6 +80,7 @@ const (
 	pageComments
 	pageSavedAlbums
 	pageStored
+	pageRecent
 )
 
 // route identifies both the page and the source that owns its IDs.
@@ -242,6 +243,8 @@ type searchData struct {
 type app struct {
 	disk             *offline.Store
 	diskUI           storedUI
+	playHistory      playHistory
+	playHistoryRev   *core.Signal[int]
 	songQueries      map[songListKey]*core.Signal[string]
 	diskRev          *core.Signal[int]
 	navigationRev    *core.Signal[int]
@@ -413,6 +416,7 @@ func newApp(cx *core.Scope) *app {
 		set:              loadSettings(dir),
 		rev:              core.NewSignal(cx, 0),
 		homeRev:          core.NewSignal(cx, 0),
+		playHistoryRev:   core.NewSignal(cx, 0),
 		themeRev:         core.NewSignal(cx, 0),
 		playRev:          core.NewSignal(cx, 0),
 		mv:               core.NewSignal[*mvPlayback](cx, nil),
@@ -472,6 +476,7 @@ func newApp(cx *core.Scope) *app {
 	}
 	a.local.OnChange(func() {
 		a.post(func() {
+			a.playHistoryRev.Update(func(n int) int { return n + 1 })
 			if a.source() == a.local {
 				a.reload()
 			} else {
@@ -518,6 +523,8 @@ func newApp(cx *core.Scope) *app {
 			a.diskErr = err.Error()
 		}
 	}
+	a.loadPlayHistory()
+	a.pl.PlaybackStarted = a.recordPlay
 	a.pl.Changed = func() {
 		if r := a.mv.GetUntracked(); r != nil && r.started && a.pl.Playing() {
 			a.closeMV(false)
@@ -946,7 +953,7 @@ func (a *app) searchChanged(d *searchData) {
 
 // open shows r, remembering the page before.
 func (a *app) open(r route) {
-	if r.page != pageStored && r.src == "" && a.source() != a.local {
+	if r.page != pageStored && r.page != pageRecent && r.src == "" && a.source() != a.local {
 		r.src = a.source().Info().ID
 	}
 	if r == a.route.GetUntracked() {
@@ -963,7 +970,7 @@ func (a *app) show(r route) {
 	if target == "" {
 		target = local.ID
 	}
-	if r.page != pageStored && target != a.source().Info().ID {
+	if r.page != pageStored && r.page != pageRecent && target != a.source().Info().ID {
 		a.activateSource(target)
 	}
 	a.closeNowPlaying()

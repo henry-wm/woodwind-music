@@ -55,11 +55,11 @@ async function markSections(sections) {
 			t.Fatalf("unexpected first discovery result: %+v", page)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("discovery waited for history and VIP")
+		t.Fatal("discovery waited for VIP")
 	}
 	select {
 	case <-completed:
-		t.Fatal("the complete page arrived before the history gate was released")
+		t.Fatal("the complete page arrived before the VIP gate was released")
 	default:
 	}
 	if err := p.call("allowDetails", nil, nil); err != nil {
@@ -70,12 +70,16 @@ async function markSections(sections) {
 		if err := <-failed; err != nil {
 			t.Fatal(err)
 		}
-		if len(page.Sections) != 4 || page.Subtitle != "VIP" || page.Sections[0].Tracks[0].Name != "Online history 1" ||
-			!page.Sections[1].Tracks[0].Unavailable {
-			t.Fatalf("the completed page did not apply recent, VIP and rights: %+v", page)
+		if len(page.Sections) != 3 || page.Subtitle != "VIP" || page.Sections[0].MorePage != "daily" ||
+			!page.Sections[0].Tracks[0].Unavailable {
+			t.Fatalf("the completed discovery did not apply VIP and rights: %+v", page)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("the complete page did not arrive")
+	}
+	recent, err := p.Recent()
+	if err != nil || len(recent) != 1 || recent[0].Name != "Online history 1" {
+		t.Fatalf("account history should load on demand only: %+v, %v", recent, err)
 	}
 	if err := p.SetSetting("platform", "standard"); err != nil {
 		t.Fatal(err)

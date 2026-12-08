@@ -456,6 +456,25 @@ func (s *Store) Has(t music.Track) bool {
 	r, ok := s.Get(t)
 	return ok && slices.ContainsFunc(r.Variants, s.valid)
 }
+
+type PlayedTrack struct {
+	Track    music.Track
+	PlayedAt int64
+}
+
+// PlayedTracks returns the play times still available for history migration.
+func (s *Store) PlayedTracks() []PlayedTrack {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var tracks []PlayedTrack
+	for _, r := range s.records {
+		if r.Played > 0 && r.Track.ID != "" {
+			tracks = append(tracks, PlayedTrack{Track: cleanTrack(r.Track), PlayedAt: r.Played})
+		}
+	}
+	return tracks
+}
+
 func (s *Store) Touch(t music.Track) {
 	s.mu.Lock()
 	if s.closed {

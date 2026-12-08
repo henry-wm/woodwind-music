@@ -140,6 +140,7 @@ func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, pla
 			r.pos, r.at, r.command = from, p.now(), p.now()
 			p.pending = 0
 			if p.playing {
+				p.recordPlaybackStart()
 				p.record()
 				p.remotePoll(r)
 			} else {
@@ -329,6 +330,7 @@ func (p *Player) remotePositionStopped(r *remote) time.Duration {
 // remoteGoes takes the position of the track playing, as it's meant to.
 func (p *Player) remoteGoes(r *remote, st *music.RemoteState, settling bool) {
 	r.seen = true
+	p.recordPlaybackStart()
 	if settling {
 		return
 	}
@@ -413,7 +415,8 @@ func (p *Player) follow(r *remote, at int, st *music.RemoteState) {
 	p.refill()
 	p.loadCover(gen, &t)
 	p.loadLyrics(gen, r.src, t)
-	p.recorded = ""
+	p.recorded, p.startedTrack = "", false
+	p.recordPlaybackStart()
 	p.record()
 	p.remotePoll(r)
 	p.sync()

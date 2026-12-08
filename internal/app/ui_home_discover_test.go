@@ -93,7 +93,7 @@ func (s *discoverHomeSource) Stream(string, string) (*music.Stream, error) {
 }
 
 func (s *discoverHomeSource) Playlists() ([]music.Playlist, error) { return nil, nil }
-func (s *discoverHomeSource) Liked(int) (*music.Page, error)      { return &music.Page{}, nil }
+func (s *discoverHomeSource) Liked(int) (*music.Page, error)       { return &music.Page{}, nil }
 
 func makeDiscoverHomeSource(t *testing.T, base music.Source) *discoverHomeSource {
 	t.Helper()
@@ -300,12 +300,17 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 		a.applyLanguage()
 		a.sources.items[src.Info().ID] = src
 		a.switchSource(src.Info().ID)
+		a.recordPlay(music.Track{Source: src.Info().ID, ID: "local-play", Name: "本机播放过的歌曲"})
 	})
 	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && a.home != nil })
 	ui.Settle()
 
-	// Desktop keeps recently played and all 4 links untouched, only replacing gray boxes with compact tiles.
-	ui.Find("id:desktop-home-scroll >> text:最近播放")
+	ui.Find("id:desktop-home-scroll >> id:recent-preview >> text:本机播放过的歌曲")
+	if ui.Exists("text:不应出现在首页的最近歌曲") {
+		t.Fatal("desktop home showed the account's recent tracks")
+	}
+	ui.Find("id:nav-recent")
+	ui.Find("text:酷狗概念版账号播放历史")
 	ui.Find("id:desktop-compact-links")
 	for _, id := range []string{"desktop-link-charts", "desktop-link-fm", "desktop-link-discover", "desktop-link-audiobook"} {
 		bounds := reviewBounds(ui.Find("id:" + id))
@@ -326,4 +331,13 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 		r := a.route.GetUntracked()
 		return r.page == pageBrowse && r.id == "charts"
 	})
+	a.post(func() {
+		a.open(route{page: pageHome})
+		a.home = nil
+		a.homeErr = "Offline"
+		a.homeChanged()
+	})
+	ui.Settle()
+	ui.Find("id:desktop-home-scroll >> id:recent-preview >> text:本机播放过的歌曲")
+	ui.Find("id:source-refresh")
 }

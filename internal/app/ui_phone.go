@@ -160,6 +160,8 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 				switch r.page {
 				case pageStored:
 					title = i18n.T("Downloaded Music")
+				case pageRecent:
+					title = i18n.T("Recently Played")
 				case pageAlbum:
 					title = i18n.T("Album")
 				case pageArtist:
@@ -177,7 +179,9 @@ func (a *app) phoneHeader(cx *core.Scope, p palette) core.Node {
 				case pageStations:
 					title = a.stationsTitle()
 				case pageBrowse:
-					if d := a.browses[r.id]; d != nil && d.browse != nil {
+					if r.id == "recent" && a.source() != a.local {
+						title = a.accountPlayHistoryTitle()
+					} else if d := a.browses[r.id]; d != nil && d.browse != nil {
 						title = d.browse.Title
 					}
 				}

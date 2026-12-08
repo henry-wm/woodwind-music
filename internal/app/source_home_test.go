@@ -106,7 +106,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 				ui.WaitUntil(time.Second, func() bool {
 					return !a.homeBusy && readHomeCache(dir, id, key, time.Now()) != nil
 				})
-				if key == "" || a.home == nil || a.home.Sections[0].Tracks[0].Name != "Online history 1" {
+				if key == "" || a.home == nil || a.home.Sections[0].Tracks[0].Name != "Fresh daily" {
 					t.Fatalf("the app did not save its complete homepage: %+v", a.home)
 				}
 			})
@@ -115,7 +115,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 			t.Run("restore", func(t *testing.T) {
 				var initial *music.Browse
 				ui, a := start(t, func(a *app) { initial = a.home })
-				if initial == nil || initial.Sections[0].Tracks[0].Name != "Online history 1" {
+				if initial == nil || initial.Sections[0].Tracks[0].Name != "Fresh daily" {
 					t.Fatalf("the first render had no persisted homepage: %+v", initial)
 				}
 				scroll := ui.Find("id:" + layout.scroll).ID
@@ -132,7 +132,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 				a.post(func() {
 					updated := *a.home
 					updated.Sections = append([]music.Section(nil), a.home.Sections...)
-					updated.Sections[0].Title = "Updated history"
+					updated.Sections[0].Title = "Updated recommendations"
 					a.home = &updated
 					a.homeChanged()
 				})
@@ -143,7 +143,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 
 				a.post(func() { a.signOutSource(a.source()) })
 				ui.WaitUntil(time.Second, func() bool { return a.account == nil && !a.homeBusy })
-				if readHomeCache(dir, id, key, time.Now()) != nil || ui.Exists("text:Online history 1") {
+				if readHomeCache(dir, id, key, time.Now()) != nil {
 					t.Fatal("a signed-out user retained personalized home data")
 				}
 			})
