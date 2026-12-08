@@ -61,7 +61,7 @@ func (a *app) ensureStageTicker() {
 // stageView is the stage as the whole view: its tabs, the lyrics, and the
 // controls along the foot.
 func (a *app) stageView(cx *core.Scope, p palette, white core.Color) core.Node {
-	lines, loaded := a.pl.Lyrics()
+	words := a.currentLyrics(cx)
 	cx.Effect(func() {
 		a.playRev.Get()
 		a.ensureStageTicker()
@@ -70,11 +70,23 @@ func (a *app) stageView(cx *core.Scope, p palette, white core.Color) core.Node {
 		Padding: core.Edges{Left: 44, Right: 44, Top: 6, Bottom: 10}}, Children: []core.Node{
 		a.paneTabs(cx, white),
 		core.View{Style: core.Style{FlexGrow: 1}},
-		core.Show{When: func() bool { return len(lines) > 0 }, Then: func(*core.Scope) core.Node {
+		core.Show{When: func() bool { return len(words.Get().lines) > 0 }, Then: func(*core.Scope) core.Node {
 			return a.stageStyleMenu(white)
 		}},
 	}}
 
+	return core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
+		header,
+		core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column, Padding: core.Edges{Left: 44, Right: 44}},
+			Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
+				content := words.Get()
+				return a.stageLyrics(cx, p, white, content.lines, content.loaded)
+			})}},
+		a.stageBar(cx, p, white),
+	}}
+}
+
+func (a *app) stageLyrics(cx *core.Scope, p palette, white core.Color, lines []lyrics.Line, loaded bool) core.Node {
 	var content core.Node
 	switch {
 	case !loaded:
@@ -149,12 +161,7 @@ func (a *app) stageView(cx *core.Scope, p palette, white core.Color) core.Node {
 		}}
 	}
 
-	return core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column}, Children: []core.Node{
-		header,
-		core.View{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column, Padding: core.Edges{Left: 44, Right: 44}},
-			Children: []core.Node{content}},
-		a.stageBar(cx, p, white),
-	}}
+	return content
 }
 
 // stageStyleMenu names the style and offers the others, with sparks on or off.

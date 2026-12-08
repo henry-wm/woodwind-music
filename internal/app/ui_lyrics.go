@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -12,10 +13,34 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
-// lyricsPane centers the sung line on phones. Browsing the lyrics
-// temporarily suspends following; seeking a line returns to following at once.
+type playingLyrics struct {
+	lines  []lyrics.Line
+	loaded bool
+}
+
+func (a *app) currentLyrics(cx *core.Scope) *core.Memo[playingLyrics] {
+	return core.NewMemoFunc(cx, func() playingLyrics {
+		a.playRev.Get()
+		lines, loaded := a.pl.Lyrics()
+		return playingLyrics{lines: lines, loaded: loaded}
+	}, func(before, after playingLyrics) bool {
+		return before.loaded == after.loaded && reflect.DeepEqual(before.lines, after.lines)
+	})
+}
+
+// lyricsPane updates independently so fetching lyrics never recreates the
+// player's cover or controls.
 func (a *app) lyricsPane(cx *core.Scope, white core.Color) core.Node {
-	lines, loaded := a.pl.Lyrics()
+	content := a.currentLyrics(cx)
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		words := content.Get()
+		return a.lyricsContent(cx, white, words.lines, words.loaded)
+	})
+}
+
+// lyricsContent centers the sung line on phones. Browsing the lyrics
+// temporarily suspends following; seeking a line returns to following at once.
+func (a *app) lyricsContent(cx *core.Scope, white core.Color, lines []lyrics.Line, loaded bool) core.Node {
 	if !loaded {
 		var rows []core.Node
 		for i, width := range []float32{76, 92, 62, 84, 70, 88} {

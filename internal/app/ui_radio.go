@@ -428,14 +428,17 @@ func (a *app) radioCovers(p palette, tr *music.Track, size core.Points) core.Nod
 	return core.View{Style: core.Style{Width: core.Pt(size + 36), Height: core.Pt(size), FlexShrink: core.NoShrink}, Children: covers}
 }
 
-func (a *app) radioChip() core.Node {
-	_, _, label := radioParts(a.pl.Radio())
-	if label == "" {
-		return core.Group{}
-	}
-	white := core.RGB(0xffffff)
-	return base.Button{TestID: "radio-leave", Label: i18n.Tf("Leave %s", label), OnPress: func(core.PressEvent) { a.exitRadio() },
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, AlignSelf: core.AlignStart, Gap: 6, Padding: core.Symmetric(6, 10),
-			Margin: core.Edges{Bottom: 8}, CornerRadius: 999, Background: white.Faded(.12), Hover: &core.Style{Background: white.Faded(.2)}},
-		Children: []core.Node{icon(lucide.Radio(), 12, white.Faded(.8)), text(label, 12, core.FontWeightMedium, white.Faded(.8)), icon(lucideX, 12, white.Faded(.6))}}
+func (a *app) radioChip(cx *core.Scope) core.Node {
+	radio := core.NewMemo(cx, func() string { a.playRev.Get(); return a.pl.Radio() })
+	return core.Dynamic(func(*core.Scope) core.Node {
+		_, _, label := radioParts(radio.Get())
+		if label == "" {
+			return core.Group{}
+		}
+		white := core.RGB(0xffffff)
+		return base.Button{TestID: "radio-leave", Label: i18n.Tf("Leave %s", label), OnPress: func(core.PressEvent) { a.exitRadio() },
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, AlignSelf: core.AlignStart, Gap: 6, Padding: core.Symmetric(6, 10),
+				Margin: core.Edges{Bottom: 8}, CornerRadius: 999, Background: white.Faded(.12), Hover: &core.Style{Background: white.Faded(.2)}},
+			Children: []core.Node{icon(lucide.Radio(), 12, white.Faded(.8)), text(label, 12, core.FontWeightMedium, white.Faded(.8)), icon(lucideX, 12, white.Faded(.6))}}
+	})
 }

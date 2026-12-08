@@ -519,7 +519,7 @@ func (a *app) wallSongHeader(cx *core.Scope, p palette, tr *music.Track, top, h 
 	info := core.View{
 		Style: core.Style{Width: core.Pt(440), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 4},
 		Children: []core.Node{
-			a.radioChip(),
+			a.radioChip(cx),
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 				Children: []core.Node{

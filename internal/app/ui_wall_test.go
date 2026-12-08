@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -64,15 +65,14 @@ func TestWallShowsPlayingTrackAndVirtualizes(t *testing.T) {
 		t.Fatal("track 000 was mounted even though wall opened centered on track 250")
 	}
 
-	// Jumping to a track far away brings it into view.
+	// A distant track comes into view as the wall glides to it.
 	a.post(func() {
 		a.pl.Jump(10)
 		if a.pl.Playing() {
 			a.pl.TogglePlay()
 		}
 	})
-	ui.Settle()
-	ui.Find("id:wall-song-010")
+	ui.WaitFor("id:wall-song-010", time.Second)
 }
 
 func TestWallClickPlaysCoverAndContextMenuWorks(t *testing.T) {

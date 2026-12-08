@@ -12,31 +12,22 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
-type nowPlayingContent struct {
-	track        *music.Track
-	lyricsLoaded bool
-	lyricsCount  int
-	radio        string
-	queueFirst   *music.Track
-	queueLength  int
+type nowPlayingQueueState struct {
+	first   *music.Track
+	length  int
+	current int
 }
 
-// The player body follows song and queue content while the transport reacts
-// to playback state independently.
-func (a *app) nowPlayingContent(cx *core.Scope) *core.Memo[nowPlayingContent] {
-	track := a.displayedTrack(cx)
-	return core.NewMemo(cx, func() nowPlayingContent {
+func (a *app) nowPlayingQueue(cx *core.Scope) *core.Memo[nowPlayingQueueState] {
+	return core.NewMemo(cx, func() nowPlayingQueueState {
 		a.playRev.Get()
-		lines, loaded := a.pl.Lyrics()
 		queue := a.pl.Queue()
+		_, current := a.pl.PlayOrder()
 		var first *music.Track
 		if len(queue) > 0 {
 			first = &queue[0]
 		}
-		return nowPlayingContent{
-			track: track.Get(), lyricsLoaded: loaded, lyricsCount: len(lines),
-			radio: a.pl.Radio(), queueFirst: first, queueLength: len(queue),
-		}
+		return nowPlayingQueueState{first: first, length: len(queue), current: current}
 	})
 }
 
@@ -44,9 +35,10 @@ func (a *app) nowPlayingContent(cx *core.Scope) *core.Memo[nowPlayingContent] {
 // queue.
 func (a *app) nowPlayingView(cx *core.Scope, p palette) core.Node {
 	white := core.RGB(0xffffff)
-	content := a.nowPlayingContent(cx)
+	track := a.displayedTrack(cx)
+	queue := a.nowPlayingQueue(cx)
 	body := core.Dynamic(func(cx *core.Scope) core.Node {
-		return a.nowPlayingBody(cx, p, white, content.Get().track)
+		return a.nowPlayingBody(cx, p, white, track.Get(), queue)
 	})
 	cover := core.NewMemo(cx, func() string {
 		a.playRev.Get()
@@ -140,7 +132,7 @@ func (a *app) normalizeNowPlayingPane(tr *music.Track, current int) int {
 
 // nowPlayingBody shares a bounded viewport between the cover and the lyrics.
 // A zero flex basis is essential: a long lyric list must not size the window.
-func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *music.Track) core.Node {
+func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *music.Track, queue *core.Memo[nowPlayingQueueState]) core.Node {
 	if tr == nil {
 		return core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 			Children: []core.Node{text(i18n.T("Not Playing"), 22, core.FontWeightBold, core.RGBA(0xffffff, 0.5))}}
@@ -154,6 +146,7 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *mu
 		return a.stageView(cx, p, white)
 	}
 	if paneIdx == npPaneWall {
+		queue.Get()
 		return a.wallView(cx, p, white)
 	}
 	size := cx.Env().Window()
@@ -170,7 +163,7 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *mu
 			Children: []core.Node{a.cover(coverPal, tr.Album.ImageURL, coverSize, 12)}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Margin: core.Edges{Top: 36, Bottom: 18}}, Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Direction: core.Column, Gap: 4}, Children: []core.Node{
-				a.radioChip(),
+				a.radioChip(cx),
 				core.Text{TestID: "np-title", Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: 22, FontWeight: core.FontWeightBold, LetterSpacing: -0.3, Color: white}},
 				core.Text{Spans: a.artistSpans(palette{white: white}, *tr, 15, core.RGBA(0xffffff, 0.6)), MaxLines: 1,
 					Style: core.Style{FontSize: 15, Color: core.RGBA(0xffffff, 0.6)}},
@@ -224,6 +217,7 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *mu
 			idx := a.normalizeNowPlayingPane(tr, a.npPane.Get())
 			switch idx {
 			case npPaneQueue:
+				queue.Get()
 				a.modeRev.Get()
 				return a.queuePane(cx, white)
 			case npPaneComments:

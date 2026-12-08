@@ -14,7 +14,7 @@ import (
 // The cover and lyrics occupy the same stage; controls stay within thumb reach.
 func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 	lyrics := a.phoneLyrics
-	song := a.nowPlayingContent(cx)
+	track := a.displayedTrack(cx)
 	white := core.RGB(0xffffff)
 	ink := palette{bg: core.RGB(0x202024), text: white, muted: core.RGBA(0xffffff, 0.6), faint: core.RGBA(0xffffff, 0.3),
 		sidebar: core.RGBA(0xffffff, 0.1), hover: core.RGBA(0xffffff, 0.1), press: core.RGBA(0xffffff, 0.16), accent: white, onAccent: p.bg}
@@ -69,7 +69,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 			}),
 		}},
 		core.Dynamic(func(cx *core.Scope) core.Node {
-			tr := song.Get().track
+			tr := track.Get()
 			if tr == nil {
 				return a.emptyNote(ink, i18n.T("Not Playing"), i18n.T("Choose a song to start listening"))
 			}
@@ -97,7 +97,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 					return core.Style{Padding: core.Edges{Top: 8, Bottom: 10}}
 				}, Children: []core.Node{
 					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 6}, Children: []core.Node{
-						a.radioChip(),
+						a.radioChip(cx),
 						core.Text{TestID: "np-title", Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: white}},
 						core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 							core.Show{When: func() bool { return !lyrics.Get() }, Then: func(*core.Scope) core.Node {
