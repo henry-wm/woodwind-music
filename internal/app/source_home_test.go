@@ -101,21 +101,33 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 				}, nsgotest.Size(layout.width, 760), nsgotest.Environment(core.Environment{OS: layout.os, Locale: "en", ReduceMotion: true}))
 				return ui, a
 			}
-			t.Run("save", func(t *testing.T) {
+			if !t.Run("save", func(t *testing.T) {
 				ui, a := start(t, func(a *app) { key = a.homeIdentity })
 				ui.WaitUntil(time.Second, func() bool {
 					return !a.homeBusy && readHomeCache(dir, id, key, time.Now()) != nil
 				})
-				if key == "" || a.home == nil || a.home.Sections[0].Tracks[0].Name != "Fresh daily" {
+				if key == "" || a.home == nil || len(a.home.Sections) < 2 ||
+					a.home.Sections[0].MorePage != "recent" || a.home.Sections[1].Tracks[0].Name != "Fresh daily" {
 					t.Fatalf("the app did not save its complete homepage: %+v", a.home)
 				}
-			})
+			}) {
+				return
+			}
 
+			now := time.Now()
+			cached := readHomeCache(dir, id, key, now)
+			cached.Sections = cached.Sections[1:]
+			data, err := json.Marshal(homeCacheEntry{Identity: key, Day: kugouHomeDay(now), Home: cached})
+			if err != nil {
+				t.Fatal(err)
+			}
+			write("home-cache/"+id+".json", string(data))
 			write(storage, `{"auth":{"token":"test-only","userid":42},"offline":true}`)
 			t.Run("restore", func(t *testing.T) {
 				var initial *music.Browse
 				ui, a := start(t, func(a *app) { initial = a.home })
-				if initial == nil || initial.Sections[0].Tracks[0].Name != "Fresh daily" {
+				if initial == nil || len(initial.Sections) < 2 ||
+					initial.Sections[0].MorePage != "recent" || initial.Sections[1].Tracks[0].Name != "Fresh daily" {
 					t.Fatalf("the first render had no persisted homepage: %+v", initial)
 				}
 				scroll := ui.Find("id:" + layout.scroll).ID
@@ -132,7 +144,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 				a.post(func() {
 					updated := *a.home
 					updated.Sections = append([]music.Section(nil), a.home.Sections...)
-					updated.Sections[0].Title = "Updated recommendations"
+					updated.Sections[1].Title = "Updated recommendations"
 					a.home = &updated
 					a.homeChanged()
 				})

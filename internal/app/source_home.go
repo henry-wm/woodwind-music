@@ -72,7 +72,7 @@ func (a *app) reloadHome() {
 	}
 	if a.home == nil && identity != "" {
 		if cached := readHomeCache(a.dir, id, identity, now); cached != nil {
-			a.home, changed = cached, true
+			a.home, changed = p.WithHomeRecentSection(cached), true
 		}
 	}
 	hadHome := hasHome(a.home)

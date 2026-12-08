@@ -27,7 +27,7 @@ func (a *app) page(cx *core.Scope, p palette) core.Node {
 	case pageRecent:
 		return a.recentPage(cx, p)
 	case pageHome:
-		return a.homeView(cx, p)
+		return a.homeView(p)
 	case pageStations:
 		return a.stationsPage(cx, p, r)
 	case pageShows, pageShow, pageComments, pageSavedAlbums:
@@ -134,28 +134,14 @@ func (a *app) homePage(cx *core.Scope, p palette) core.Node {
 	scroller := a.pageScroll(p,
 		core.Dynamic(func(*core.Scope) core.Node {
 			h := header.Get()
-			if h.title == "" {
-				return core.Group{}
-			}
 			body := core.Group{a.titleBlock(p, h.title, h.subtitle)}
 			if h.description != "" {
 				body = append(body, text(h.description, 14, core.FontWeightNormal, p.muted))
 			}
 			return body
 		}),
-		a.recentPreview(p),
 		a.homeRows(false, func(_ *core.Scope, r homeSectionRow) core.Node {
-			return core.Group(a.browseSection(p, r.section, "", r.index))
-		}),
-		core.Dynamic(func(*core.Scope) core.Node {
-			a.homeRev.Get()
-			if hasHome(a.home) || a.homeBusy && a.homeErr == "" {
-				return core.Group{}
-			}
-			if a.source() == a.local {
-				return a.emptyHome(p)
-			}
-			return core.Group(a.sourceEmptyContent(p))
+			return core.Group(a.browseSection(p, r.section, "", r.index, r.first))
 		}),
 	).(core.Scroll)
 	key := "desktop:" + phoneScrollKey(a.route.GetUntracked())
@@ -249,12 +235,11 @@ func (a *app) sectionPage(cx *core.Scope, p palette, r route) core.Node {
 }
 
 // browseSection is one heading of a source's page, and what it lists.
-func (a *app) browseSection(p palette, sec music.Section, pageID string, index int) []core.Node {
+func (a *app) browseSection(p palette, sec music.Section, pageID string, index int, first bool) []core.Node {
 	if a.phoneLayout(a.cx) {
 		return a.phoneBrowseSection(p, sec, pageID, index)
 	}
 	var out []core.Node
-	first := index == 0
 	// The songs of a source's Home lead it with a card of their own.
 	feature := pageID == "" && first && len(sec.Tracks) > 0
 	if feature {
@@ -265,8 +250,11 @@ func (a *app) browseSection(p palette, sec music.Section, pageID string, index i
 		out = append(out, core.View{Style: core.Style{Padding: core.Edges{Right: 12, Bottom: below, Left: 12}},
 			Children: []core.Node{a.featureCard(p, sec, pageID, index, a.localTime())}})
 	} else if sec.Title != "" || sec.MorePage != "" {
-		out = append(out, core.View{Style: core.Style{Padding: core.Symmetric(0, 12)}, Children: []core.Node{
-			a.sectionHeaderAt(p, sec.Title, sec.MorePage, first)}})
+		heading := a.sectionHeaderAt(p, sec.Title, sec.MorePage, first)
+		if pageID == "" && sec.MorePage == "recent" {
+			heading = a.sectionHeaderAction(p, sec.Title, first, a.openRecent)
+		}
+		out = append(out, core.View{Style: core.Style{Padding: core.Symmetric(0, 12)}, Children: []core.Node{heading}})
 	}
 	if len(sec.Tracks) > 0 && !feature {
 		out = append(out, a.trackList(p, sec.Tracks, songListOptions{covers: true, compact: songBrowsePreview(pageID), section: index + 1}))
@@ -1075,7 +1063,7 @@ func (a *app) browsePage(cx *core.Scope, p palette, id string) core.Node {
 	}
 	longSongs := false
 	for i, sec := range b.Sections {
-		body = append(body, a.browseSection(p, sec, id, i)...)
+		body = append(body, a.browseSection(p, sec, id, i, i == 0)...)
 		longSongs = longSongs || len(sec.Tracks) >= minSongBrowseCount
 	}
 	if longSongs && !songBrowsePreview(id) {

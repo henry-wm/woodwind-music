@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
@@ -70,6 +71,18 @@ type kugouHomeResult struct {
 	Incomplete bool
 }
 
+// WithHomeRecentSection keeps the Kugou discovery layout available for the
+// app's device history, including when reading an older cached homepage.
+func (p *Plugin) WithHomeRecentSection(home *music.Browse) *music.Browse {
+	if home == nil || len(home.Sections) == 0 || !p.Can(kugouHomePart) ||
+		slices.ContainsFunc(home.Sections, func(sec music.Section) bool { return sec.MorePage == "recent" }) {
+		return home
+	}
+	page := *home
+	page.Sections = append([]music.Section{{MorePage: "recent"}}, home.Sections...)
+	return &page
+}
+
 // HomeWithPreview publishes discovery without waiting for VIP or optional
 // rights checks. Account play history is loaded on its own page.
 func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, error) {
@@ -93,7 +106,7 @@ func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, er
 		return nil, err
 	}
 	p.stampBrowse(&primary.Browse)
-	preview(&primary.Browse)
+	preview(p.WithHomeRecentSection(&primary.Browse))
 
 	details := <-done
 	if details.err != nil {
@@ -108,10 +121,11 @@ func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, er
 			home.Sections = rights.Sections
 		}
 	}
+	page := p.WithHomeRecentSection(&home)
 	if primary.Incomplete {
-		return &home, music.ErrUnavailable
+		return page, music.ErrUnavailable
 	}
-	return &home, nil
+	return page, nil
 }
 
 const kugouHomeRights = "__woodwindHomeRights"

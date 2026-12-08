@@ -325,7 +325,16 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && a.home != nil })
 	ui.Settle()
 
-	ui.Find("id:desktop-home-scroll >> id:recent-preview >> text:本机播放过的歌曲")
+	ui.Find("id:desktop-home-scroll >> id:daily >> text:最近播放")
+	if got := reviewBounds(ui.Find("id:daily")).Size.Height; got != dailyHeight {
+		t.Fatalf("the recent tracks changed the desktop hero height to %v", got)
+	}
+	ui.Press("id:daily")
+	ui.Find("id:track-local-play")
+	if r := a.route.GetUntracked(); r.page != pageRecent {
+		t.Fatalf("the recent hero opened %+v", r)
+	}
+	ui.Press("id:source-nav-0")
 	if ui.Exists("text:不应出现在首页的最近歌曲") {
 		t.Fatal("desktop home showed the account's recent tracks")
 	}
@@ -359,6 +368,7 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 		a.homeChanged()
 	})
 	ui.Settle()
-	ui.Find("id:desktop-home-scroll >> id:recent-preview >> text:本机播放过的歌曲")
 	ui.Find("id:source-refresh")
+	ui.Press("id:nav-recent")
+	ui.Find("id:track-local-play")
 }

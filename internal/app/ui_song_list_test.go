@@ -33,7 +33,7 @@ func TestDesktopSongListsRecycleRows(t *testing.T) {
 				case "tracks":
 					content = a.pageScroll(p, a.trackList(p, tracks, songListOptions{covers: true, album: true}))
 				case "browse":
-					content = a.pageScroll(p, a.browseSection(p, music.Section{Tracks: tracks}, "songs", 0)...)
+					content = a.pageScroll(p, a.browseSection(p, music.Section{Tracks: tracks}, "songs", 0, true)...)
 				case "playlist":
 					a.playlists["test"] = &playlistData{playlist: &music.Playlist{ID: "test", Name: "Test playlist", Tracks: tracks}}
 					content = a.playlistPage(cx, p, "test")
@@ -181,7 +181,7 @@ func TestShortSongListsOfferSortingAndFeaturedListsOmitControls(t *testing.T) {
 					case pagePlaylist:
 						return a.playlistPage(cx, p, "short")
 					default:
-						return a.pageScroll(p, a.browseSection(p, music.Section{Tracks: tracks}, "", 1)...)
+						return a.pageScroll(p, a.browseSection(p, music.Section{Tracks: tracks}, "", 1, false)...)
 					}
 				})
 			}, nsgotest.Size(layout.width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: layout.os}))

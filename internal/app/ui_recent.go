@@ -11,21 +11,6 @@ func (a *app) accountPlayHistoryTitle() string {
 	return i18n.Tf("%s Account Play History", a.sourceName())
 }
 
-func (a *app) recentPreview(p palette) core.Node {
-	return core.Dynamic(func(*core.Scope) core.Node {
-		tracks := a.recentTracks(5, "")
-		if len(tracks) == 0 {
-			return core.Group{}
-		}
-		return core.View{TestID: "recent-preview", Children: []core.Node{
-			core.View{Style: core.Style{Padding: core.Symmetric(0, 12)}, Children: []core.Node{
-				a.sectionHeaderAction(p, i18n.T("Recently Played"), true, a.openRecent),
-			}},
-			a.trackList(p, tracks, songListOptions{covers: true, compact: true}),
-		}}
-	})
-}
-
 func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 	tracks := a.recentTracks(0, "")
 	if len(tracks) == 0 {

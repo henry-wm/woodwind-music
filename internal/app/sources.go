@@ -252,19 +252,13 @@ func (a *app) signInSource(src music.Source) {
 
 // Plugins cannot silently fall back to the local library on an error.
 func (a *app) sourceEmpty(p palette) core.Node {
-	return a.pageScroll(p, a.sourceEmptyContent(p)...)
-}
-
-func (a *app) sourceEmptyContent(p palette) []core.Node {
 	msg := a.homeErr
 	if msg == "" {
 		msg = i18n.T("Nothing here")
 	}
-	return []core.Node{
-		a.titleBlock(p, a.sourceName(), msg),
+	return a.pageScroll(p, a.titleBlock(p, a.sourceName(), msg),
 		a.settingsAction(p, i18n.T("Refresh"), "source-refresh", false, a.reloadHome),
-		a.settingsAction(p, i18n.T("Settings"), "source-settings", false, func() { a.settingsPage = "plugins"; a.openSettings() }),
-	}
+		a.settingsAction(p, i18n.T("Settings"), "source-settings", false, func() { a.settingsPage = "plugins"; a.openSettings() }))
 }
 
 func (a *app) imageHeaders(u *url.URL) map[string]string {

@@ -272,7 +272,7 @@ func (a *app) pageBody(p palette) core.Node {
 		r := a.route.Get()
 		if r.page == pageHome {
 			a.navigationRev.Get()
-			return a.homeView(cx, p)
+			return a.homeView(p)
 		}
 		return core.Dynamic(func(cx *core.Scope) core.Node {
 			a.rev.Get()
@@ -284,12 +284,9 @@ func (a *app) pageBody(p palette) core.Node {
 	})
 }
 
-func (a *app) homeView(cx *core.Scope, p palette) core.Node {
+func (a *app) homeView(p palette) core.Node {
 	return core.Show{
-		When: func() bool {
-			a.homeRev.Get()
-			return hasHome(a.home) || !a.phoneLayout(cx) && len(a.recentTracks(1, "")) > 0
-		},
+		When: func() bool { a.homeRev.Get(); return hasHome(a.home) },
 		Then: func(cx *core.Scope) core.Node {
 			if a.phoneLayout(cx) {
 				return a.phoneHome(cx, p)
@@ -323,13 +320,14 @@ type homeSectionRow struct {
 	key           homeSectionKey
 	section       music.Section
 	index         int
+	first         bool
 	expandLink    music.Link
 	expandLoading bool
 	expandErr     string
 }
 
 func sameHomeRow(a, b homeSectionRow) bool {
-	return a.index == b.index && reflect.DeepEqual(a.section, b.section)
+	return a.index == b.index && a.first == b.first && reflect.DeepEqual(a.section, b.section)
 }
 
 func samePhoneHomeRow(a, b homeSectionRow) bool {
@@ -363,12 +361,33 @@ func (a *app) homeRows(phone bool, build func(*core.Scope, homeSectionRow) core.
 			return key
 		}
 		for i, sec := range a.home.Sections {
-			if sec.MorePage == "recent" || phone && sec.MorePage == "new" {
+			if !phone {
+				if sec.MorePage == "recent" {
+					limit := 10
+					if a.source() == a.local {
+						limit = 12
+					}
+					tracks := a.recentTracks(limit, "")
+					if len(tracks) == 0 {
+						continue
+					}
+					if a.disk != nil {
+						a.diskRev.Get()
+						for i := range tracks {
+							if tracks[i].Album.ImageURL == "" {
+								tracks[i].Album.ImageURL = a.disk.Cover(tracks[i])
+							}
+						}
+					}
+					sec.Title, sec.Tracks = i18n.T("Recently Played"), tracks
+				}
+				row := homeSectionRow{
+					key: nextKey(sec.MorePage, sec.Title), section: sec, index: i, first: len(rows) == 0,
+				}
+				rows = append(rows, row)
 				continue
 			}
-			if !phone {
-				row := homeSectionRow{key: nextKey(sec.MorePage, sec.Title), section: sec, index: i}
-				rows = append(rows, row)
+			if sec.MorePage == "recent" || sec.MorePage == "new" {
 				continue
 			}
 			var expanded []music.Link

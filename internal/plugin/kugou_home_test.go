@@ -50,8 +50,9 @@ async function markSections(sections) {
 	}()
 	select {
 	case page := <-previews:
-		if len(page.Sections) != 3 || page.Sections[0].MorePage != "daily" ||
-			page.Sections[0].Tracks[0].Unavailable || page.Sections[0].Tracks[0].Source != "kugou-lite" {
+		if len(page.Sections) != 4 || page.Sections[0].MorePage != "recent" || len(page.Sections[0].Tracks) != 0 ||
+			page.Sections[1].MorePage != "daily" || page.Sections[1].Tracks[0].Unavailable ||
+			page.Sections[1].Tracks[0].Source != "kugou-lite" {
 			t.Fatalf("unexpected first discovery result: %+v", page)
 		}
 	case <-time.After(time.Second):
@@ -70,8 +71,9 @@ async function markSections(sections) {
 		if err := <-failed; err != nil {
 			t.Fatal(err)
 		}
-		if len(page.Sections) != 3 || page.Subtitle != "VIP" || page.Sections[0].MorePage != "daily" ||
-			!page.Sections[0].Tracks[0].Unavailable {
+		if len(page.Sections) != 4 || page.Subtitle != "VIP" || page.Sections[0].MorePage != "recent" ||
+			len(page.Sections[0].Tracks) != 0 || page.Sections[1].MorePage != "daily" ||
+			!page.Sections[1].Tracks[0].Unavailable {
 			t.Fatalf("the completed discovery did not apply VIP and rights: %+v", page)
 		}
 	case <-time.After(time.Second):
@@ -115,7 +117,7 @@ func TestKugouHomeReportsAnIncompleteRefresh(t *testing.T) {
 	source := strings.Replace(string(src), `if (host.storage.get("offline"))`, `if (true)`, 1)
 	p := load(t, `{"id":"kugou-lite"}`, source)
 	page, err := p.HomeWithPreview(func(*music.Browse) {})
-	if !errors.Is(err, music.ErrUnavailable) || len(page.Sections) != 2 {
+	if !errors.Is(err, music.ErrUnavailable) || len(page.Sections) != 3 {
 		t.Fatalf("expected a partial result and an error, got %+v, %v", page, err)
 	}
 }

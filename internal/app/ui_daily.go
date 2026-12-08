@@ -49,6 +49,10 @@ func (a *app) featureCardNow(cx *core.Scope, p palette, sec music.Section, pageI
 	cx.Cleanup(func() { a.dailyHover.Set(false); a.dailyPlay.Set(false) })
 
 	open := func(core.PressEvent) {
+		if pageID == "" && sec.MorePage == "recent" {
+			a.openRecent()
+			return
+		}
 		if sec.MorePage != "" {
 			a.open(route{page: pageBrowse, id: sec.MorePage})
 			return
