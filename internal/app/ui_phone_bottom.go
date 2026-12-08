@@ -94,27 +94,6 @@ func (a *app) phoneDestination(p palette, active *core.Memo[int], tab int, id, l
 	tabHeight := phoneBottomBarHeight - phoneBottomBarInset - phoneBottomBarPadBottom
 	return core.Dynamic(func(*core.Scope) core.Node {
 		a.navigationRev.Get()
-		isSelected := selected()
-		color := p.muted
-		weight := core.FontWeightMedium
-		pillStyle := core.Style{
-			Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-			Gap: 2, MinWidth: core.Pt(78), MaxWidth: core.Pct(92),
-			Padding: core.Symmetric(4, 14), CornerRadius: 20,
-		}
-		if isSelected {
-			color = p.accent
-			weight = core.FontWeightSemibold
-			if p.themed {
-				pillStyle.Background = p.navActive
-				if p.navActiveBorder != 0 {
-					pillStyle.BorderWidth = 0.5
-					pillStyle.BorderColor = p.navActiveBorder
-				}
-			} else {
-				pillStyle.Background = p.accentSoft
-			}
-		}
 		name := i18n.T(label)
 		return base.Button{TestID: id, Label: name, Selected: selected,
 			OnPress: func(core.PressEvent) { a.selectPhoneTab(tab) }, Style: core.Style{
@@ -123,9 +102,12 @@ func (a *app) phoneDestination(p palette, active *core.Memo[int], tab int, id, l
 				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Active: &core.Style{Opacity: core.Alpha(0.72)},
 			}, Children: []core.Node{
-				core.View{PointerEvents: core.PointerEventsNone, Style: pillStyle, Children: []core.Node{
-					icon(svg, 20, color),
-					core.Text{Content: name, MaxLines: 1, Style: core.Style{FontSize: 10, FontWeight: weight, Color: color}},
+				core.View{PointerEvents: core.PointerEventsNone, Style: core.Style{
+					Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					Gap: 2, MinWidth: core.Pt(78), MaxWidth: core.Pct(92), Padding: core.Symmetric(4, 14),
+				}, Children: []core.Node{
+					icon(svg, 20, p.muted),
+					core.Text{Content: name, MaxLines: 1, Style: core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: p.muted}},
 				}},
 			}}
 	})

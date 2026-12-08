@@ -108,6 +108,39 @@ func TestPhoneNavigationAndSearch(t *testing.T) {
 	}
 }
 
+func TestPhoneNavigationPressFeedback(t *testing.T) {
+	for _, theme := range []themeID{themeDefault, themeSpring} {
+		t.Run(string(theme), func(t *testing.T) {
+			ui, a := startPhone(t)
+			a.post(func() { a.selectTheme(theme) })
+			ui.Settle()
+
+			for _, id := range []string{"id:phone-tab-library", "id:phone-tab-home"} {
+				tab := ui.Find(id)
+				if tab.Props.Selected || tab.Style.Opacity != 1 {
+					t.Fatalf("%s did not start unselected at full opacity", id)
+				}
+				touch := ui.Touch(id, core.Point{X: tab.Frame.Size.Width / 2, Y: tab.Frame.Size.Height / 2})
+				if pressed := ui.Find(id); pressed.Style.Opacity >= 1 || pressed.Props.Selected {
+					t.Fatalf("%s did not show press feedback before selection", id)
+				}
+				touch.Lift()
+
+				tab = ui.Find(id)
+				if !tab.Props.Selected || tab.Style.Opacity != 1 {
+					t.Fatalf("%s did not switch to the selected state at full opacity after release", id)
+				}
+				for _, view := range append([]*nsgotest.View{tab}, tab.Children...) {
+					_, _, _, alpha := view.Style.Background.Components()
+					if alpha != 0 || view.Style.BorderWidth != 0 {
+						t.Fatalf("%s showed a selected background or border", id)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestPhonePlayerAndSheets(t *testing.T) {
 	ui, a := startPhone(t)
 	ui.Find("id:phone-disc-cover")
