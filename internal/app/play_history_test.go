@@ -69,6 +69,10 @@ func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 	ui, a := startPhone(t)
 	src := makeDiscoverHomeSource(t, a.local)
 	ui.Press("id:phone-tab-library")
+	ui.Find("id:phone-recent-card >> text:暂无播放记录")
+	if ui.Exists("id:phone-recent-play") {
+		t.Fatal("an empty history should have no play button")
+	}
 	ui.Press("id:phone-recent")
 	ui.Find("text:暂无播放记录")
 
@@ -92,8 +96,24 @@ func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 	if a.route.GetUntracked().page != pageLibrary {
 		ui.Press("id:phone-tab-library")
 	}
-	ui.Find("text:酷狗概念版账号播放历史")
+	ui.Find("id:phone-recent-card >> text:Online play")
+	if ui.Exists("id:phone-account-history") {
+		t.Fatal("account history should be inside the device history page")
+	}
+	ui.Press("id:phone-recent-play")
+	ui.WaitUntil(2*time.Second, func() bool {
+		current := a.pl.Current()
+		return current != nil && current.ID == "same" && current.Source == src.Info().ID &&
+			a.pl.Playing() && !a.pl.Loading()
+	})
+	if a.route.GetUntracked().page != pageLibrary {
+		t.Fatal("playing a recent song left the library")
+	}
+	ui.Press("id:phone-recent-play")
+	ui.WaitUntil(time.Second, func() bool { return !a.pl.Playing() })
+
 	ui.Press("id:phone-recent")
+	ui.Find("id:phone-account-history >> text:酷狗概念版账号播放历史")
 	ui.Find("text:Online play")
 	ui.Find("text:Local play")
 	if a.source() != src {

@@ -517,42 +517,6 @@ func phoneSectionHeader(p palette, title string, action core.Node) core.Node {
 	}}
 }
 
-// Source navigation is promoted into listening destinations, with stable IDs
-// kept for source-provided pages. Unknown destinations remain available below
-// the listener's own collection rather than taking over its first screen.
-func phoneNavRoute(item music.NavItem) (route, string) {
-	switch item.Builtin {
-	case "home":
-		return route{page: pageHome}, "home"
-	case "liked":
-		return route{page: pageLiked}, "liked"
-	case "savedAlbums":
-		return route{page: pageSavedAlbums}, "savedAlbums"
-	case "stations":
-		return route{page: pageStations}, "stations"
-	case "shows":
-		return route{page: pageShows}, "shows"
-	default:
-		return route{page: pageBrowse, id: item.Page}, "browse"
-	}
-}
-func (a *app) phoneShortcut(p palette, id, label string, svg *core.SVG, action func()) core.Node {
-	tileStyle := core.Style{Width: core.Pt(34), Height: core.Pt(30), CornerRadius: 10, Background: p.accent.Faded(.07), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
-	if p.themed {
-		tileStyle.Width = core.Pt(38)
-		tileStyle.Height = core.Pt(34)
-		tileStyle.CornerRadius = 12
-		tileStyle.Background = p.accentSoft
-		tileStyle.Gradients = []core.Gradient{core.LinearGradient(135, p.accent.Faded(0.20), p.accentEnd.Faded(0.18))}
-		tileStyle.BorderWidth = 0.75
-		tileStyle.BorderColor = p.navActiveBorder
-	}
-	return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() }, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(68), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 7, Padding: core.Symmetric(8, 2), CornerRadius: 12, Active: &core.Style{Background: p.hover}}, Children: []core.Node{
-		core.View{Style: tileStyle, Children: []core.Node{icon(svg, 19, p.accent)}},
-		core.Text{Content: label, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.text}},
-	}}
-}
-
 func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 	var body []core.Node
 	likedID := "phone-liked"
@@ -561,146 +525,26 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 			likedID = fmt.Sprintf("source-nav-%d", i)
 		}
 	}
-	storedSub := i18n.T("Offline copies and automatic cache")
+	storedCount := 0
 	if a.disk != nil {
-		if count := len(a.disk.List()); count > 0 {
-			storedSub = i18n.Songs(count)
-		}
+		storedCount = len(a.disk.List())
 	}
-	storedBg := p.sidebar
-	storedBorder := p.hairline
-	if p.hasBackdrop() {
-		storedBg = p.trayBg
-		storedBorder = p.trayBorder
-	}
-	storedCard := base.Button{TestID: "phone-stored", Label: i18n.T("Downloaded Music"), OnPress: func(core.PressEvent) { a.openStored() },
-		Style: core.Style{
-			FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(96),
-			Direction: core.Column, JustifyContent: core.JustifySpaceBetween, Gap: 10, Padding: core.All(14),
-			CornerRadius: 16, Background: storedBg, BorderWidth: 0.75, BorderColor: storedBorder,
-			BackdropFilters: p.frostFilters(14), Active: &core.Style{Opacity: core.Alpha(0.78)},
-		}, Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween}, Children: []core.Node{
-				core.View{Style: core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 12, Background: p.accentSoft, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideDownload, 19, p.accent)}},
-				icon(lucideChevronRight, 16, p.faint),
-			}},
-			core.View{Style: core.Style{Gap: 3}, Children: []core.Node{
-				core.Text{Content: i18n.T("Downloaded Music"), MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightSemibold, Color: p.text}},
-				core.Text{Content: storedSub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
-			}},
-		}}
+	storedCard := phoneLibraryCollectionCard(p, "phone-stored", i18n.T("Downloaded Music"), i18n.Songs(storedCount), lucideDownload, a.openStored)
+	cards := []core.Node{storedCard}
 	if a.can("liked") {
 		likedCount := i18n.Songs(len(a.liked))
 		if a.likedBusy && len(a.liked) == 0 {
 			likedCount = i18n.T("Loading…")
 		}
-		likedBg := p.accentSoft
-		likedBorder := p.accent.Faded(0.16)
-		if p.hasBackdrop() {
-			likedBg = p.trayBg
-			likedBorder = p.trayBorder
-		}
-		likedCard := base.Button{TestID: likedID, Label: i18n.T("Liked Songs"), OnPress: func(core.PressEvent) { a.open(route{page: pageLiked}) },
-			Style: core.Style{
-				FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(96),
-				Direction: core.Column, JustifyContent: core.JustifySpaceBetween, Gap: 10, Padding: core.All(14),
-				CornerRadius: 16, Background: likedBg, BorderWidth: 0.75, BorderColor: likedBorder,
-				BackdropFilters: p.frostFilters(14), Active: &core.Style{Opacity: core.Alpha(0.78)},
-			}, Children: []core.Node{
-				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween}, Children: []core.Node{
-					core.View{Style: core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 12, Background: p.accent, Gradients: p.accentGradient(135), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideHeart, 19, p.onAccent)}},
-					icon(lucideChevronRight, 16, p.muted),
-				}},
-				core.View{Style: core.Style{Gap: 3}, Children: []core.Node{
-					core.Text{Content: i18n.T("Liked Songs"), MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightSemibold, Color: p.text}},
-					core.Text{Content: likedCount, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
-				}},
-			}}
-		body = append(body, core.View{TestID: "phone-library-hero", Style: core.Style{Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 2}}, Children: []core.Node{likedCard, storedCard}})
-	} else {
-		body = append(body, core.View{TestID: "phone-library-hero", Style: core.Style{Direction: core.Row, Margin: core.Edges{Top: 2}}, Children: []core.Node{storedCard}})
+		liked := phoneLibraryCollectionCard(p, likedID, i18n.T("Liked Songs"), likedCount, lucideHeart, func() {
+			a.open(route{page: pageLiked})
+		})
+		cards = []core.Node{liked, storedCard}
 	}
-	var shortcuts []core.Node
-	if a.source() == a.local {
-		for _, item := range []struct {
-			id, label, page string
-			svg             *core.SVG
-		}{{"phone-songs", i18n.T("Songs"), "songs", lucideNote}, {"phone-albums", i18n.T("Albums"), "albums", lucideDisc}, {"phone-artists", i18n.T("Artists"), "artists", lucideUser}} {
-			it := item
-			shortcuts = append(shortcuts, a.phoneShortcut(p, it.id, it.label, it.svg, func() { a.open(route{page: pageBrowse, id: it.page}) }))
-		}
-	} else {
-		for i, item := range a.phoneNavigationItems() {
-			target, cap := phoneNavRoute(item)
-			if !a.can(cap) || !(cap == "savedAlbums" || cap == "shows" || item.Page == "cloud") {
-				continue
-			}
-			title := item.Title
-			if title == "" {
-				if cap == "shows" {
-					title = i18n.T("Podcasts")
-				} else {
-					title = i18n.T("Saved Albums")
-				}
-			}
-			shortcuts = append(shortcuts, a.phoneShortcut(p, fmt.Sprintf("source-nav-%d", i), title, sourceNavIcon(item.Icon, target.page), func() { a.open(target) }))
-		}
-	}
-	if len(shortcuts) > 0 {
-		shortcutRowStyle := core.Style{Direction: core.Row, Gap: 6, Margin: core.Edges{Top: 10}}
-		if p.hasBackdrop() {
-			shortcutRowStyle.Background = p.trayBg
-			shortcutRowStyle.BorderWidth = 0.75
-			shortcutRowStyle.BorderColor = p.trayBorder
-			shortcutRowStyle.CornerRadius = 16
-			shortcutRowStyle.Padding = core.All(4)
-			shortcutRowStyle.BackdropFilters = p.frostFilters(14)
-		}
-		body = append(body, core.View{Style: shortcutRowStyle, Children: shortcuts})
-	}
-	body = append(body, a.phoneLibraryRow(p, "phone-recent", i18n.T("Recently Played"), "", lucide.ClockArrowLeft(), a.openRecent))
-	if a.source() != a.local {
-		var pills []core.Node
-		pillBg := p.sidebar
-		pillBorder := p.hairline
-		if p.hasBackdrop() {
-			pillBg = p.trayBg
-			pillBorder = p.trayBorder
-		}
-		for i, item := range a.phoneNavigationItems() {
-			target, cap := phoneNavRoute(item)
-			if !a.can(cap) || cap == "home" || cap == "liked" || cap == "savedAlbums" || cap == "shows" || item.Page == "cloud" {
-				continue
-			}
-			title := item.Title
-			if item.Page == "recent" {
-				title = a.accountPlayHistoryTitle()
-			} else if title == "" {
-				title = i18n.T("Radio")
-			}
-			dest := target
-			pills = append(pills, base.Button{TestID: fmt.Sprintf("source-nav-%d", i), Label: title,
-				OnPress: func(core.PressEvent) { a.open(dest) },
-				Style:   core.Style{MinHeight: core.Pt(48), FlexShrink: core.NoShrink, JustifyContent: core.JustifyCenter, Active: &core.Style{Opacity: core.Alpha(0.72)}},
-				Children: []core.Node{
-					core.View{Style: core.Style{
-						Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6,
-						Padding: core.Symmetric(8, 13), CornerRadius: 18, Background: pillBg,
-						BorderWidth: 0.75, BorderColor: pillBorder, BackdropFilters: p.frostFilters(14),
-					}, Children: []core.Node{
-						icon(sourceNavIcon(item.Icon, dest.page), 15, p.accent),
-						core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, FontWeight: core.FontWeightMedium, Color: p.text}},
-					}},
-				},
-			})
-		}
-		if len(pills) > 0 {
-			body = append(body, core.Scroll{TestID: "phone-library-explore", Horizontal: true, HideIndicator: true,
-				Style: core.Style{Margin: core.Edges{Top: 8}}, Children: []core.Node{
-					core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: pills},
-				}})
-		}
-	}
+	body = append(body, core.View{TestID: "phone-library-hero", Style: core.Style{
+		Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 2},
+	}, Children: cards}, a.phoneRecentCard(cx, p))
+
 	if a.can("playlists") || a.can("createPlaylist") || len(a.mine) > 0 {
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Margin: core.Edges{Top: 14, Bottom: 6}}, Children: []core.Node{
 			core.Text{Content: i18n.T("My Playlists"), Style: core.Style{FlexGrow: 1, FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}},
@@ -723,10 +567,28 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 		}
 	}
 
-	if a.source() == a.local {
-		body = append(body, core.View{Style: core.Style{Margin: core.Edges{Top: 20}}, Children: []core.Node{a.phoneLibraryRow(p, "phone-library-import", i18n.T("Add Folder…"), i18n.T("Import local music"), lucideFolder, a.pickFolders)}})
-	}
 	return a.pageScroll(p, body...)
+}
+
+func phoneLibraryCollectionCard(p palette, id, title, count string, glyph *core.SVG, open func()) core.Node {
+	background, border := phoneSettingsCardSurface(p)
+	return base.Button{TestID: id, Label: title, OnPress: func(core.PressEvent) { open() },
+		Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(96),
+			Direction: core.Column, JustifyContent: core.JustifySpaceBetween, Gap: 10, Padding: core.All(14),
+			CornerRadius: 16, Background: background, BorderWidth: 0.75, BorderColor: border,
+			BackdropFilters: p.frostFilters(14), Active: &core.Style{Opacity: core.Alpha(0.78)}},
+		Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween}, Children: []core.Node{
+				core.View{Style: core.Style{Width: core.Pt(38), Height: core.Pt(38), CornerRadius: 12,
+					Background: p.accentSoft, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+					Children: []core.Node{icon(glyph, 19, p.accent)}},
+				icon(lucideChevronRight, 16, p.muted),
+			}},
+			core.View{Style: core.Style{Gap: 3}, Children: []core.Node{
+				core.Text{Content: title, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightSemibold, Color: p.text}},
+				core.Text{Content: count, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
+			}},
+		}}
 }
 
 func (a *app) phonePlaylistRow(p palette, pl music.Playlist) core.Node {

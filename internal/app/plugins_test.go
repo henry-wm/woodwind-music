@@ -72,8 +72,16 @@ func TestPluginSourcesOnDesktopAndPhone(t *testing.T) {
 			}
 			if phone {
 				ui.Press("id:phone-tab-library")
+				ui.Find("id:phone-library-hero >> id:source-nav-2")
+				if ui.Exists("id:source-nav-1") {
+					t.Fatal("the discovery shortcut was repeated in the phone library")
+				}
+				ui.Press("id:phone-sources")
+				ui.Find("id:phone-saved-shows")
+				ui.Back()
+			} else {
+				ui.Find("id:source-nav-1")
 			}
-			ui.Find("id:source-nav-1")
 			a.post(func() { a.search("song") })
 			ui.WaitUntil(2*time.Second, func() bool { d := a.searches[a.route.GetUntracked()]; return d != nil && d.loaded })
 			d := a.searches[a.route.GetUntracked()]

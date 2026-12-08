@@ -38,6 +38,7 @@ func phoneWithin(t *testing.T, ui *nsgotest.App, id string, width, height core.P
 func TestPhoneNavigationAndSearch(t *testing.T) {
 	ui, a := startPhone(t)
 	ui.Press("id:phone-tab-library")
+	ui.Press("id:phone-sources")
 	ui.Press("id:phone-songs")
 	ui.WaitUntil(time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
 	libraryRoute := a.route.GetUntracked()

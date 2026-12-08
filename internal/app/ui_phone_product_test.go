@@ -113,7 +113,20 @@ func TestPhoneProductInformationHierarchy(t *testing.T) {
 	phoneWithin(t, ui, "playlist-evening", 390, 844)
 	phoneWithin(t, ui, "phone-sources", 390, 844)
 	phoneWithin(t, ui, "phone-library-hero", 390, 844)
-	phoneWithin(t, ui, "phone-library-explore", 390, 844)
+	phoneWithin(t, ui, "phone-recent-card", 390, 844)
+	for _, selector := range []string{
+		"id:phone-library-explore", "text:每日推荐", "text:排行榜", "text:私人 FM", "text:有声书",
+	} {
+		if ui.Exists("id:phone-page-scroll >> " + selector) {
+			t.Errorf("unexpected discovery shortcut in the library: %s", selector)
+		}
+	}
+	top := reviewBounds(ui.Find("id:phone-library-hero"))
+	recent := reviewBounds(ui.Find("id:phone-recent-card"))
+	playlists := reviewBounds(ui.Find("text:我的歌单"))
+	if recent.Origin.Y < top.Origin.Y+top.Size.Height || playlists.Origin.Y < recent.Origin.Y+recent.Size.Height {
+		t.Fatal("the recent card should sit between the top cards and My Playlists")
+	}
 	if ui.Exists("id:phone-account") {
 		t.Fatal("library header should not render a separate account button")
 	}
