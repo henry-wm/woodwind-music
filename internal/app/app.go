@@ -243,8 +243,15 @@ type searchData struct {
 type app struct {
 	disk             *offline.Store
 	diskUI           storedUI
-	playHistory      playHistory
-	playHistoryRev   *core.Signal[int]
+	playHistory       playHistory
+	playHistoryRev    *core.Signal[int]
+	recentCoverRev    *core.Signal[int]
+	recentTrackCovers map[[2]string]string
+	recentAlbumCovers map[[2]string]string
+	recentCoverTried  map[[2]string]bool
+	recentCoverSem    chan struct{}
+	lastTrackTapKey   [2]string
+	lastTrackTapTime  time.Time
 	songQueries      map[songListKey]*core.Signal[string]
 	diskRev          *core.Signal[int]
 	navigationRev    *core.Signal[int]
@@ -416,7 +423,12 @@ func newApp(cx *core.Scope) *app {
 		set:              loadSettings(dir),
 		rev:              core.NewSignal(cx, 0),
 		homeRev:          core.NewSignal(cx, 0),
-		playHistoryRev:   core.NewSignal(cx, 0),
+		playHistoryRev:    core.NewSignal(cx, 0),
+		recentCoverRev:    core.NewSignal(cx, 0),
+		recentTrackCovers: map[[2]string]string{},
+		recentAlbumCovers: map[[2]string]string{},
+		recentCoverTried:  map[[2]string]bool{},
+		recentCoverSem:    make(chan struct{}, 2),
 		themeRev:         core.NewSignal(cx, 0),
 		playRev:          core.NewSignal(cx, 0),
 		mv:               core.NewSignal[*mvPlayback](cx, nil),

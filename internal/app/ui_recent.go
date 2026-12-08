@@ -2,8 +2,10 @@ package app
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/local"
 	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -26,6 +28,365 @@ func (a *app) hasAccountPlayHistory() bool {
 		}
 	}
 	return false
+}
+
+func (a *app) resolvedTrackCover(tr music.Track) string {
+	if tr.Album.ImageURL != "" {
+		return tr.Album.ImageURL
+	}
+	if a.disk != nil {
+		if a.diskRev != nil {
+			a.diskRev.Get()
+		}
+		if cover := a.disk.Cover(tr); cover != "" {
+			return cover
+		}
+		if rec, ok := a.disk.Get(tr); ok && rec.CoverURL != "" {
+			return rec.CoverURL
+		}
+	}
+	if a.recentCoverRev != nil {
+		a.recentCoverRev.Get()
+	}
+	key := historyKey(tr)
+	if cover := a.recentTrackCovers[key]; cover != "" {
+		return cover
+	}
+	if tr.Album.ID != "" {
+		if cover := a.recentAlbumCovers[[2]string{key[0], tr.Album.ID}]; cover != "" {
+			return cover
+		}
+	}
+	return ""
+}
+
+func (a *app) knownCoverMaps() (map[[2]string]string, map[[2]string]string) {
+	trackCovers := map[[2]string]string{}
+	albumCovers := map[[2]string]string{}
+	recordTrack := func(tr music.Track) {
+		if tr.Album.ImageURL == "" {
+			return
+		}
+		key := historyKey(tr)
+		if trackCovers[key] == "" {
+			trackCovers[key] = tr.Album.ImageURL
+		}
+		if tr.Album.ID != "" {
+			albumKey := [2]string{key[0], tr.Album.ID}
+			if albumCovers[albumKey] == "" {
+				albumCovers[albumKey] = tr.Album.ImageURL
+			}
+		}
+	}
+	recordAlbum := func(srcID string, al music.Album) {
+		if al.ID == "" || al.ImageURL == "" {
+			return
+		}
+		if srcID == "" {
+			srcID = local.ID
+		}
+		albumKey := [2]string{srcID, al.ID}
+		if albumCovers[albumKey] == "" {
+			albumCovers[albumKey] = al.ImageURL
+		}
+	}
+	recordBrowse := func(srcID string, b *music.Browse) {
+		if b == nil {
+			return
+		}
+		for _, sec := range b.Sections {
+			for _, tr := range sec.Tracks {
+				if tr.Source == "" && srcID != "" {
+					tr.Source = srcID
+				}
+				recordTrack(tr)
+			}
+			for _, al := range sec.Albums {
+				recordAlbum(srcID, al)
+			}
+			for _, pl := range sec.Playlists {
+				for _, tr := range pl.Tracks {
+					if tr.Source == "" && srcID != "" {
+						tr.Source = srcID
+					}
+					recordTrack(tr)
+				}
+			}
+		}
+	}
+
+	activeID := ""
+	if a.active != nil {
+		activeID = a.active.Info().ID
+	} else if a.local != nil {
+		activeID = local.ID
+	}
+	if a.pl != nil {
+		if current := a.pl.Current(); current != nil {
+			recordTrack(*current)
+		}
+		for _, tr := range a.pl.Queue() {
+			recordTrack(tr)
+		}
+	}
+	for _, tr := range a.liked {
+		recordTrack(tr)
+	}
+	for _, pl := range a.mine {
+		for _, tr := range pl.Tracks {
+			recordTrack(tr)
+		}
+	}
+	recordBrowse(activeID, a.home)
+	for _, d := range a.browses {
+		if d != nil {
+			recordBrowse(activeID, d.browse)
+		}
+	}
+	for _, d := range a.playlists {
+		if d != nil && d.playlist != nil {
+			for _, tr := range d.playlist.Tracks {
+				recordTrack(tr)
+			}
+		}
+	}
+	for _, d := range a.albums {
+		if d != nil && d.album != nil {
+			recordAlbum(activeID, d.album.Album)
+			for _, tr := range d.album.Tracks {
+				recordTrack(tr)
+			}
+		}
+	}
+	for _, d := range a.artists {
+		if d != nil && d.page != nil {
+			for _, tr := range d.page.Tracks {
+				recordTrack(tr)
+			}
+			for _, al := range d.page.Albums {
+				recordAlbum(activeID, al)
+			}
+		}
+	}
+	for r, d := range a.searches {
+		if d == nil {
+			continue
+		}
+		srcID := r.src
+		if srcID == "" {
+			srcID = activeID
+		}
+		for _, tr := range d.res.Tracks {
+			recordTrack(tr)
+		}
+		for _, al := range d.res.Albums {
+			recordAlbum(srcID, al)
+		}
+	}
+	return trackCovers, albumCovers
+}
+
+func (a *app) enrichRecentTracks(tracks []music.Track) []music.Track {
+	if len(tracks) == 0 {
+		return tracks
+	}
+	out := slices.Clone(tracks)
+	var trackCovers, albumCovers map[[2]string]string
+	for i := range out {
+		if out[i].Album.ImageURL != "" {
+			continue
+		}
+		if cover := a.resolvedTrackCover(out[i]); cover != "" {
+			out[i].Album.ImageURL = cover
+			continue
+		}
+		if trackCovers == nil {
+			trackCovers, albumCovers = a.knownCoverMaps()
+		}
+		key := historyKey(out[i])
+		if cover := trackCovers[key]; cover != "" {
+			out[i].Album.ImageURL = cover
+			continue
+		}
+		if out[i].Album.ID != "" {
+			if cover := albumCovers[[2]string{key[0], out[i].Album.ID}]; cover != "" {
+				out[i].Album.ImageURL = cover
+			}
+		}
+	}
+	return out
+}
+
+func (a *app) cacheKnownRecentCovers(tracks []music.Track) {
+	if a.recentTrackCovers == nil {
+		a.recentTrackCovers = map[[2]string]string{}
+	}
+	if a.recentAlbumCovers == nil {
+		a.recentAlbumCovers = map[[2]string]string{}
+	}
+	changed := false
+	for _, tr := range tracks {
+		if tr.Album.ImageURL == "" {
+			continue
+		}
+		key := historyKey(tr)
+		if a.recentTrackCovers[key] == "" {
+			a.recentTrackCovers[key] = tr.Album.ImageURL
+			changed = true
+		}
+		if tr.Album.ID != "" {
+			albumKey := [2]string{key[0], tr.Album.ID}
+			if a.recentAlbumCovers[albumKey] == "" {
+				a.recentAlbumCovers[albumKey] = tr.Album.ImageURL
+				changed = true
+			}
+		}
+	}
+	if changed && a.recentCoverRev != nil {
+		a.recentCoverRev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *app) prefetchRecentCovers(tracks []music.Track) {
+	if len(tracks) == 0 {
+		return
+	}
+	if a.recentTrackCovers == nil {
+		a.recentTrackCovers = map[[2]string]string{}
+	}
+	if a.recentAlbumCovers == nil {
+		a.recentAlbumCovers = map[[2]string]string{}
+	}
+	if a.recentCoverTried == nil {
+		a.recentCoverTried = map[[2]string]bool{}
+	}
+	if a.recentCoverSem == nil {
+		a.recentCoverSem = make(chan struct{}, 2)
+	}
+	for _, tr := range tracks {
+		if tr.Album.ImageURL != "" || a.resolvedTrackCover(tr) != "" {
+			continue
+		}
+		key := historyKey(tr)
+		srcID := key[0]
+		if srcID == "" || srcID == local.ID || a.recentCoverTried[key] {
+			continue
+		}
+		src := a.sourceByID(srcID)
+		if src == nil || src == a.local {
+			continue
+		}
+		canAlbum := tr.Album.ID != "" && src.Can("album")
+		canSearch := tr.Name != "" && src.Can("search")
+		if !canAlbum && !canSearch {
+			continue
+		}
+		a.recentCoverTried[key] = true
+		sem := a.recentCoverSem
+		go func(src music.Source, tr music.Track, key [2]string) {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			cover, extras := lookupTrackCover(src, tr)
+			if cover == "" && len(extras) == 0 {
+				return
+			}
+			a.post(func() {
+				changed := false
+				if cover != "" {
+					if a.recentTrackCovers[key] != cover {
+						a.recentTrackCovers[key] = cover
+						changed = true
+					}
+					if tr.Album.ID != "" {
+						albumKey := [2]string{key[0], tr.Album.ID}
+						if a.recentAlbumCovers[albumKey] != cover {
+							a.recentAlbumCovers[albumKey] = cover
+							changed = true
+						}
+					}
+				}
+				for extraKey, extraURL := range extras {
+					if extraURL != "" && a.recentTrackCovers[extraKey] == "" {
+						a.recentTrackCovers[extraKey] = extraURL
+						changed = true
+					}
+				}
+				if changed && a.recentCoverRev != nil {
+					a.recentCoverRev.Update(func(n int) int { return n + 1 })
+				}
+			})
+		}(src, tr, key)
+	}
+}
+
+func lookupTrackCover(src music.Source, tr music.Track) (string, map[[2]string]string) {
+	srcID := historyKey(tr)[0]
+	var extras map[[2]string]string
+	if tr.Album.ID != "" && src.Can("album") {
+		if al, err := src.Album(tr.Album.ID); err == nil && al != nil {
+			cover := al.Album.ImageURL
+			for _, item := range al.Tracks {
+				if item.Source == "" {
+					item.Source = srcID
+				}
+				if item.Album.ImageURL == "" {
+					item.Album.ImageURL = cover
+				}
+				if item.Album.ImageURL != "" {
+					if extras == nil {
+						extras = map[[2]string]string{}
+					}
+					extras[historyKey(item)] = item.Album.ImageURL
+					if cover == "" && item.ID == tr.ID {
+						cover = item.Album.ImageURL
+					}
+				}
+			}
+			if cover == "" {
+				for _, item := range al.Tracks {
+					if item.Album.ImageURL != "" {
+						cover = item.Album.ImageURL
+						break
+					}
+				}
+			}
+			if cover != "" {
+				return cover, extras
+			}
+		}
+	}
+	if tr.Name != "" && src.Can("search") {
+		query := strings.TrimSpace(tr.Name)
+		if len(tr.Artists) > 0 && strings.TrimSpace(tr.Artists[0].Name) != "" {
+			query += " " + strings.TrimSpace(tr.Artists[0].Name)
+		}
+		if res, err := src.Search(query, music.SearchTracks, 0); err == nil && res != nil {
+			for _, cand := range res.Tracks {
+				if cand.ID == tr.ID && cand.Album.ImageURL != "" {
+					return cand.Album.ImageURL, extras
+				}
+			}
+			wantName := strings.TrimSpace(tr.Name)
+			wantArtist := strings.TrimSpace(tr.ArtistNames())
+			for _, cand := range res.Tracks {
+				if cand.Album.ImageURL == "" || !strings.EqualFold(strings.TrimSpace(cand.Name), wantName) {
+					continue
+				}
+				if wantArtist == "" || strings.EqualFold(strings.TrimSpace(cand.ArtistNames()), wantArtist) || samePrimaryArtist(cand.Artists, tr.Artists) {
+					return cand.Album.ImageURL, extras
+				}
+			}
+		}
+	}
+	return "", extras
+}
+
+func samePrimaryArtist(a, b []music.Artist) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	left, right := strings.TrimSpace(a[0].Name), strings.TrimSpace(b[0].Name)
+	return left != "" && strings.EqualFold(left, right)
 }
 
 func (a *app) mergePhoneRecentTracks(device []music.Track, account *browseData) []music.Track {
@@ -69,23 +430,20 @@ func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
 		name, artist, cover string
 	}) {
 		a.homeRev.Get() // An imported local track can recover its artwork.
-		tracks := a.recentTracks(1, "")
+		a.playRev.Get()
+		tracks := a.enrichRecentTracks(a.recentTracks(1, ""))
 		if len(tracks) == 0 {
 			return card
 		}
 		tr := tracks[0]
 		card.key, card.name, card.artist, card.cover = historyKey(tr), tr.Name, tr.ArtistNames(), tr.Album.ImageURL
-		if card.cover == "" {
-			a.playRev.Get()
-			if current := a.pl.Current(); current != nil && historyKey(*current) == card.key {
-				card.cover = current.Album.ImageURL
-			}
-		}
-		if card.cover == "" && a.disk != nil {
-			a.diskRev.Get()
-			card.cover = a.disk.Cover(tr)
-		}
 		return card
+	})
+	cx.Effect(func() {
+		card := latest.Get()
+		if card.name != "" && card.cover == "" {
+			a.prefetchRecentCovers(a.recentTracks(1, ""))
+		}
 	})
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		track := latest.Get()
@@ -158,6 +516,14 @@ func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 			accountLoading = account == nil || account.loading
 			tracks = a.mergePhoneRecentTracks(tracks, account)
 		}
+		tracks = a.enrichRecentTracks(tracks)
+		if len(tracks) > 0 {
+			snapshot := tracks
+			cx.Effect(func() {
+				a.cacheKnownRecentCovers(snapshot)
+				a.prefetchRecentCovers(snapshot)
+			})
+		}
 		if len(tracks) == 0 {
 			if accountLoading {
 				return a.pageScroll(p, a.phoneSkeletonRows(p, 4))
@@ -170,16 +536,24 @@ func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 			}
 			return a.emptyNote(p, i18n.T("No playback history yet"), "")
 		}
-		body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true}))
+		body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true, doublePressPlay: true}))
 		if account != nil && account.loading {
 			body = append(body, a.phoneSkeletonRows(p, 2))
 		}
 		return a.pageScroll(p, body...)
 	}
+	tracks = a.enrichRecentTracks(tracks)
+	if len(tracks) > 0 {
+		snapshot := tracks
+		cx.Effect(func() {
+			a.cacheKnownRecentCovers(snapshot)
+			a.prefetchRecentCovers(snapshot)
+		})
+	}
 	if len(tracks) == 0 {
 		return a.emptyNote(p, i18n.T("No playback history yet"), "")
 	}
 	body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
-	body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true}))
+	body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true, doublePressPlay: true}))
 	return a.pageScroll(p, body...)
 }

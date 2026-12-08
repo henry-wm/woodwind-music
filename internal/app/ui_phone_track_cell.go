@@ -10,7 +10,7 @@ import (
 // A ListRow changes its index as its native cell is recycled. Keep the
 // buttons and text views mounted, and bind their contents and actions to that
 // index. Only the artwork subtree changes when the actual cover URL changes.
-func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Track, row core.ListRow, playlist string, originalIndex func(int) int) core.Node {
+func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Track, row core.ListRow, playlist string, originalIndex func(int) int, doublePress bool) core.Node {
 	track := func() music.Track {
 		list, i := tracks(), row.Index()
 		if i < 0 || i >= len(list) {
@@ -18,7 +18,7 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 		}
 		return list[i]
 	}
-	artwork := core.NewMemo(cx, func() string { return track().Album.ImageURL })
+	artwork := core.NewMemo(cx, func() string { return a.resolvedTrackCover(track()) })
 	height := a.trackRowHeight()
 	return core.View{TestID: "phone-row-cell", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(height), CornerRadius: 12}, StyleFunc: func() core.Style {
 		a.playRev.Get()
@@ -28,10 +28,12 @@ func (a *app) phoneTrackCell(cx *core.Scope, p palette, tracks func() []music.Tr
 		return core.Style{}
 	}, Children: []core.Node{
 		base.Button{TestID: "phone-track-play", LabelFunc: func() string { return track().Name }, Disabled: func() bool { return track().Unavailable },
-			OnPress: func(core.PressEvent) {
+			OnPress: func(e core.PressEvent) {
 				list, i := tracks(), row.Index()
 				if i >= 0 && i < len(list) && !list[i].Unavailable {
-					a.playTracks(list, i)
+					if a.shouldPlayTrackOnPress(list[i], e, doublePress) {
+						a.playTracks(list, i)
+					}
 				}
 			},
 			Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 4), CornerRadius: 10, Active: &core.Style{Background: p.hover}}, Children: []core.Node{

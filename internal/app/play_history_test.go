@@ -138,6 +138,11 @@ func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 		t.Fatalf("unexpected merged recent tracks: %+v", merged)
 	}
 	ui.Press("text:账号历史歌曲")
+	ui.Settle()
+	if a.pl.Current() != nil {
+		t.Fatalf("single press in Recently Played should not start playback: %+v", a.pl.Current())
+	}
+	ui.DoublePress("text:账号历史歌曲")
 	ui.WaitUntil(2*time.Second, func() bool {
 		current := a.pl.Current()
 		return current != nil && current.ID == "account-only" && current.Source == src.Info().ID &&
@@ -197,4 +202,72 @@ func TestPhoneRecentKeepsDeviceHistoryWhenAccountHistoryFails(t *testing.T) {
 	if ui.Exists("id:phone-recent-retry-notice") || ui.Exists("id:phone-account-history") {
 		t.Fatal("device recent history should stay clean when account history fails")
 	}
+}
+
+type recentCoverLookupSource struct {
+	*discoverHomeSource
+	albumCovers  map[string]string
+	searchTracks []music.Track
+}
+
+func (s *recentCoverLookupSource) Can(cap string) bool {
+	if cap == "album" || cap == "search" {
+		return true
+	}
+	return s.discoverHomeSource.Can(cap)
+}
+
+func (s *recentCoverLookupSource) Album(id string) (*music.AlbumPage, error) {
+	if url := s.albumCovers[id]; url != "" {
+		return &music.AlbumPage{Album: music.Album{ID: id, ImageURL: url}}, nil
+	}
+	return &music.AlbumPage{Album: music.Album{ID: id}}, nil
+}
+
+func (s *recentCoverLookupSource) Search(query string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
+	return &music.SearchResult{Tracks: s.searchTracks}, nil
+}
+
+func TestPhoneRecentAutoFetchesMissingCovers(t *testing.T) {
+	ui, a := startPhone(t)
+	base := makeDiscoverHomeSource(t, a.local)
+	base.browses["recent"] = &music.Browse{Title: "最近播放"}
+	src := &recentCoverLookupSource{
+		discoverHomeSource: base,
+		albumCovers:        map[string]string{"alb-1": base.art},
+		searchTracks: []music.Track{{
+			Source:  base.Info().ID,
+			ID:      "search-1",
+			Name:    "无专辑编号歌曲",
+			Artists: []music.Artist{{Name: "木听风"}},
+			Album:   music.Album{ImageURL: base.art},
+		}},
+	}
+	a.post(func() {
+		a.sources.items[src.Info().ID] = src
+		a.switchSource(src.Info().ID)
+		a.recordPlay(music.Track{
+			Source:  src.Info().ID,
+			ID:      "album-track-1",
+			Name:    "带专辑编号歌曲",
+			Artists: []music.Artist{{Name: "木听风"}},
+			Album:   music.Album{ID: "alb-1", Name: "专辑一"},
+		})
+		a.recordPlay(music.Track{
+			Source:  src.Info().ID,
+			ID:      "search-1",
+			Name:    "无专辑编号歌曲",
+			Artists: []music.Artist{{Name: "木听风"}},
+		})
+	})
+	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	ui.Press("id:phone-tab-library")
+	ui.Press("id:phone-recent")
+	ui.WaitUntil(2*time.Second, func() bool {
+		return a.resolvedTrackCover(music.Track{Source: src.Info().ID, ID: "album-track-1", Album: music.Album{ID: "alb-1"}}) == base.art &&
+			a.resolvedTrackCover(music.Track{Source: src.Info().ID, ID: "search-1"}) == base.art
+	})
+	ui.Settle()
+	ui.Find("text:带专辑编号歌曲")
+	ui.Find("text:无专辑编号歌曲")
 }

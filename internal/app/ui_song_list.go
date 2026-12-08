@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
 	"github.com/HengWh/woodwind-music/internal/music"
@@ -28,15 +29,39 @@ const (
 )
 
 type songListOptions struct {
-	covers, album bool
-	compact       bool
-	playlist      string
-	section       int
-	defaultSort   songSort
-	originalLabel string
-	recentlyAdded bool
-	manualOrder   bool
-	newestFirst   bool
+	covers, album   bool
+	compact         bool
+	doublePressPlay bool
+	playlist        string
+	section         int
+	defaultSort     songSort
+	originalLabel   string
+	recentlyAdded   bool
+	manualOrder     bool
+	newestFirst     bool
+}
+
+const doublePressPlayWindow = 450 * time.Millisecond
+
+func (a *app) shouldPlayTrackOnPress(tr music.Track, e core.PressEvent, doublePress bool) bool {
+	if !doublePress {
+		return true
+	}
+	key := historyKey(tr)
+	now := time.Now()
+	if e.Clicks >= 2 {
+		a.lastTrackTapKey = [2]string{}
+		a.lastTrackTapTime = time.Time{}
+		return e.Clicks%2 == 0
+	}
+	if a.lastTrackTapKey == key && !a.lastTrackTapTime.IsZero() && now.Sub(a.lastTrackTapTime) <= doublePressPlayWindow {
+		a.lastTrackTapKey = [2]string{}
+		a.lastTrackTapTime = time.Time{}
+		return true
+	}
+	a.lastTrackTapKey = key
+	a.lastTrackTapTime = now
+	return false
 }
 
 func (o songListOptions) sortOptions() []songSort {
@@ -303,14 +328,14 @@ func (a *app) trackRows(p palette, rows func() *songRows, options songListOption
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
 			originalIndex := func(i int) int { return rows().originalIndex(i) }
 			if a.phoneLayout(cx) {
-				return a.phoneTrackCell(cx, p, tracks, row, options.playlist, originalIndex)
+				return a.phoneTrackCell(cx, p, tracks, row, options.playlist, originalIndex, options.doublePressPlay)
 			}
 			return core.Dynamic(func(*core.Scope) core.Node {
 				list, i := tracks(), row.Index()
 				if i < 0 || i >= len(list) {
 					return core.Group{}
 				}
-				r := a.trackRow(p, list, i, options.covers, options.album, false, false)
+				r := a.trackRow(p, list, i, options.covers, options.album, false, options.doublePressPlay)
 				return ui.ContextMenu{Trigger: r, Children: a.liveTrackMenu(list[i], options.playlist, originalIndex(i))}
 			})
 		},

@@ -214,7 +214,7 @@ const trackRowGroup = "track-row"
 
 // trackRow is a row of a track list: its number, cover, title, artist, album
 // and length.
-func (a *app) trackRow(p palette, tracks []music.Track, i int, showCover bool, showAlbum bool, playing bool, _ bool) core.Node {
+func (a *app) trackRow(p palette, tracks []music.Track, i int, showCover bool, showAlbum bool, playing bool, doublePress bool) core.Node {
 	if a.phoneLayout(a.cx) {
 		return a.phoneTrackRow(p, tracks, i, "")
 	}
@@ -226,7 +226,11 @@ func (a *app) trackRow(p palette, tracks []music.Track, i int, showCover bool, s
 		}
 		return false
 	}
-	row := base.Button{Label: tr.Name, TestID: "track-" + tr.ID, OnPress: func(core.PressEvent) { a.playTracks(tracks, i) },
+	row := base.Button{Label: tr.Name, TestID: "track-" + tr.ID, OnPress: func(e core.PressEvent) {
+		if a.shouldPlayTrackOnPress(tr, e, doublePress) {
+			a.playTracks(tracks, i)
+		}
+	},
 		StyleFunc: func() core.Style {
 			s := core.Style{Height: core.Pt(54), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14,
 				Padding: core.Symmetric(4, 12), CornerRadius: 10, Color: p.text, Group: trackRowGroup,
@@ -270,7 +274,9 @@ func (a *app) trackRow(p palette, tracks []music.Track, i int, showCover bool, s
 		core.View{StyleFunc: play, Children: []core.Node{icon(lucidePlay, 13, p.text)}},
 	}}}
 	if showCover {
-		children = append(children, core.View{Style: core.Style{Width: core.Pt(38), FlexShrink: core.NoShrink}, Children: []core.Node{a.cover(p, tr.Album.ImageURL, 38, 6)}})
+		children = append(children, core.View{Style: core.Style{Width: core.Pt(38), FlexShrink: core.NoShrink}, Children: []core.Node{
+			core.Dynamic(func(*core.Scope) core.Node { return a.cover(p, a.resolvedTrackCover(tr), 38, 6) }),
+		}})
 	}
 	children = append(children, core.View{Style: core.Style{FlexGrow: 3, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: []core.Node{
 		core.Text{Content: tr.Name, MaxLines: 1, StyleFunc: func() core.Style {
