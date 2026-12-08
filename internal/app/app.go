@@ -719,6 +719,10 @@ func (a *app) reloadPage(r route) {
 		if a.phoneLayout(a.cx) {
 			a.prefetchPhoneHomeBrowses()
 		}
+	case pageRecent:
+		if a.phoneLayout(a.cx) && a.hasAccountPlayHistory() {
+			a.loadBrowse("recent", false)
+		}
 	case pageLiked:
 		// Read by reload.
 	case pagePlaylists:

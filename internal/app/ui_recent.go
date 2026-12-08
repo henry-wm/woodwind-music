@@ -1,7 +1,10 @@
 package app
 
 import (
+	"slices"
+
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -11,6 +14,53 @@ func (a *app) openRecent() { a.open(route{page: pageRecent}) }
 
 func (a *app) accountPlayHistoryTitle() string {
 	return i18n.Tf("%s Account Play History", a.sourceName())
+}
+
+func (a *app) hasAccountPlayHistory() bool {
+	if a.source() == a.local || !a.can("browse") {
+		return false
+	}
+	for _, item := range a.phoneNavigationItems() {
+		if item.Page == "recent" {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *app) mergePhoneRecentTracks(device []music.Track, account *browseData) []music.Track {
+	tracks := slices.Clone(device)
+	if account == nil || account.browse == nil {
+		return tracks
+	}
+	srcID := ""
+	if src := a.source(); src != a.local {
+		srcID = src.Info().ID
+	}
+	index := make(map[[2]string]int, len(tracks))
+	for i, tr := range tracks {
+		index[historyKey(tr)] = i
+	}
+	for _, sec := range account.browse.Sections {
+		for _, tr := range sec.Tracks {
+			if tr.Source == "" && srcID != "" {
+				tr.Source = srcID
+			}
+			if tr.Name == "" {
+				continue
+			}
+			key := historyKey(tr)
+			if existing, ok := index[key]; ok {
+				if tracks[existing].Album.ImageURL == "" && tr.Album.ImageURL != "" {
+					tracks[existing].Album.ImageURL = tr.Album.ImageURL
+				}
+				continue
+			}
+			index[key] = len(tracks)
+			tracks = append(tracks, tr)
+		}
+	}
+	return tracks
 }
 
 func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
@@ -37,15 +87,10 @@ func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
 		}
 		return card
 	})
-	isCurrent := func() bool {
-		a.playRev.Get()
-		current := a.pl.Current()
-		return current != nil && historyKey(*current) == latest.Get().key
-	}
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		track := latest.Get()
 		background, border := phoneSettingsCardSurface(p)
-		style := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Edges{Right: 12},
+		style := core.Style{Direction: core.Row, AlignItems: core.AlignCenter,
 			MinHeight: core.Pt(88), Margin: core.Edges{Top: 12}, CornerRadius: 16, Background: background,
 			BorderWidth: 0.75, BorderColor: border, BackdropFilters: p.frostFilters(14)}
 		color := core.NewMemo(cx, func() core.Color {
@@ -80,28 +125,12 @@ func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
 		}
 		open := base.Button{TestID: "phone-recent", Label: title, OnPress: func(core.PressEvent) { a.openRecent() },
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, FlexShrink: core.Shrink(1),
-				MinWidth: core.Pt(0), MinHeight: core.Pt(86), Gap: 10, Padding: core.Edges{Top: 10, Bottom: 10, Left: 14},
+				MinWidth: core.Pt(0), MinHeight: core.Pt(86), Gap: 12, Padding: core.Symmetric(10, 14),
 				Active: &core.Style{Opacity: core.Alpha(.78)}},
 			Children: []core.Node{
 				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: labels},
 				core.View{Style: core.Style{FlexShrink: core.NoShrink}, Children: []core.Node{cover}},
 			}}
-		children := []core.Node{open}
-		if track.name != "" {
-			children = append(children, phoneHomeHeroPlay("phone-recent-play", func() [2]core.Color {
-				if tint := color.Get(); tint != 0 {
-					deep, rich, _ := dailyColors(tint)
-					return [2]core.Color{deep, rich}
-				}
-				return [2]core.Color{p.accent, p.accentEnd}
-			}, func() bool { return isCurrent() && a.pl.Playing() }, nil, func() {
-				if isCurrent() {
-					a.toggle()
-				} else {
-					a.playTracks(a.recentTracks(0, ""), 0)
-				}
-			}))
-		}
 
 		return core.View{TestID: "phone-recent-card", Style: style, StyleFunc: func() core.Style {
 			tint := color.Get()
@@ -109,7 +138,7 @@ func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
 				return core.Style{}
 			}
 			return core.Style{Gradients: []core.Gradient{core.LinearGradient(115, tint.Faded(.06), tint.Faded(.25))}}
-		}, Children: children}
+		}, Children: []core.Node{open}}
 	})
 }
 
@@ -117,27 +146,40 @@ func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 	tracks := a.recentTracks(0, "")
 	var body []core.Node
 	if a.phoneLayout(cx) {
-		if a.source() != a.local && a.can("browse") {
-			for _, item := range a.phoneNavigationItems() {
-				if item.Page == "recent" {
-					body = append(body, a.phoneLibraryRow(p, "phone-account-history", a.accountPlayHistoryTitle(), "", lucide.ClockArrowLeft(), func() {
-						a.open(route{page: pageBrowse, id: "recent"})
-					}))
-					break
+		var account *browseData
+		accountLoading := false
+		if a.hasAccountPlayHistory() {
+			cx.Effect(func() {
+				if a.browses["recent"] == nil {
+					a.loadBrowse("recent", false)
 				}
-			}
+			})
+			account = a.browses["recent"]
+			accountLoading = account == nil || account.loading
+			tracks = a.mergePhoneRecentTracks(tracks, account)
 		}
-	} else if len(tracks) > 0 {
-		body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
+		if len(tracks) == 0 {
+			if accountLoading {
+				return a.pageScroll(p, a.phoneSkeletonRows(p, 4))
+			}
+			if account != nil && account.err != "" && a.account != nil {
+				return a.pageScroll(p, a.phoneNotice(p, "phone-recent-retry", i18n.T("Couldn't load this page"), account.err, func() {
+					a.loadBrowse("recent", true)
+					a.bump()
+				}))
+			}
+			return a.emptyNote(p, i18n.T("No playback history yet"), "")
+		}
+		body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true}))
+		if account != nil && account.loading {
+			body = append(body, a.phoneSkeletonRows(p, 2))
+		}
+		return a.pageScroll(p, body...)
 	}
 	if len(tracks) == 0 {
-		empty := a.emptyNote(p, i18n.T("No playback history yet"), "")
-		if len(body) == 0 {
-			return empty
-		}
-		body = append(body, empty)
-	} else {
-		body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true}))
+		return a.emptyNote(p, i18n.T("No playback history yet"), "")
 	}
+	body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
+	body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true}))
 	return a.pageScroll(p, body...)
 }

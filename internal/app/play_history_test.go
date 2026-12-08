@@ -68,10 +68,17 @@ func TestPlayHistoryMigratesAndSurvivesCacheCleanup(t *testing.T) {
 func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 	ui, a := startPhone(t)
 	src := makeDiscoverHomeSource(t, a.local)
+	src.browses["recent"] = &music.Browse{
+		Title: "最近播放",
+		Sections: []music.Section{{Tracks: []music.Track{
+			{Source: src.Info().ID, ID: "same", Name: "Online play", Album: music.Album{ImageURL: src.art}},
+			{Source: src.Info().ID, ID: "account-only", Name: "账号历史歌曲", Album: music.Album{ImageURL: src.art}},
+		}}},
+	}
 	ui.Press("id:phone-tab-library")
 	ui.Find("id:phone-recent-card >> text:暂无播放记录")
 	if ui.Exists("id:phone-recent-play") {
-		t.Fatal("an empty history should have no play button")
+		t.Fatal("the phone recent card should not show a play button")
 	}
 	ui.Press("id:phone-recent")
 	ui.Find("text:暂无播放记录")
@@ -97,26 +104,97 @@ func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 		ui.Press("id:phone-tab-library")
 	}
 	ui.Find("id:phone-recent-card >> text:Online play")
+	if ui.Exists("id:phone-recent-play") {
+		t.Fatal("the phone recent card should not show a play button when history is populated")
+	}
 	if ui.Exists("id:phone-account-history") {
-		t.Fatal("account history should be inside the device history page")
+		t.Fatal("account history should not appear as a separate library entry")
 	}
-	ui.Press("id:phone-recent-play")
-	ui.WaitUntil(2*time.Second, func() bool {
-		current := a.pl.Current()
-		return current != nil && current.ID == "same" && current.Source == src.Info().ID &&
-			a.pl.Playing() && !a.pl.Loading()
-	})
-	if a.route.GetUntracked().page != pageLibrary {
-		t.Fatal("playing a recent song left the library")
+	src.mu.Lock()
+	recentCallsBeforeOpen := src.calls["recent"]
+	src.mu.Unlock()
+	if recentCallsBeforeOpen != 0 {
+		t.Fatalf("account history loaded before opening Recently Played: %d", recentCallsBeforeOpen)
 	}
-	ui.Press("id:phone-recent-play")
-	ui.WaitUntil(time.Second, func() bool { return !a.pl.Playing() })
 
 	ui.Press("id:phone-recent")
-	ui.Find("id:phone-account-history >> text:酷狗概念版账号播放历史")
-	ui.Find("text:Online play")
-	ui.Find("text:Local play")
+	ui.WaitUntil(2*time.Second, func() bool {
+		d := a.browses["recent"]
+		return d != nil && !d.loading && d.browse != nil
+	})
+	ui.Settle()
+	if ui.Exists("id:phone-account-history") || ui.Exists("text:酷狗概念版账号播放历史") {
+		t.Fatal("account history should be merged into Recently Played instead of shown separately")
+	}
+	onlineBounds := reviewBounds(ui.Find("text:Online play"))
+	localBounds := reviewBounds(ui.Find("text:Local play"))
+	accountBounds := reviewBounds(ui.Find("text:账号历史歌曲"))
+	if !(onlineBounds.Origin.Y < localBounds.Origin.Y && localBounds.Origin.Y < accountBounds.Origin.Y) {
+		t.Fatalf("expected account history below device history: online=%+v local=%+v account=%+v", onlineBounds, localBounds, accountBounds)
+	}
+	merged := a.mergePhoneRecentTracks(a.recentTracks(0, ""), a.browses["recent"])
+	if len(merged) != 3 || merged[0].ID != "same" || merged[0].Source != src.Info().ID || merged[0].Album.ImageURL != src.art ||
+		merged[1].ID != "same" || merged[1].Source != local.ID || merged[2].ID != "account-only" {
+		t.Fatalf("unexpected merged recent tracks: %+v", merged)
+	}
+	ui.Press("text:账号历史歌曲")
+	ui.WaitUntil(2*time.Second, func() bool {
+		current := a.pl.Current()
+		return current != nil && current.ID == "account-only" && current.Source == src.Info().ID &&
+			a.pl.Playing() && !a.pl.Loading()
+	})
 	if a.source() != src {
-		t.Fatal("opening the device history switched the music source")
+		t.Fatal("opening or playing merged recent history switched the music source")
+	}
+}
+
+func TestPhoneRecentShowsAccountHistoryWhenDeviceHistoryEmpty(t *testing.T) {
+	ui, a := startPhone(t)
+	src := makeDiscoverHomeSource(t, a.local)
+	src.browses["recent"] = &music.Browse{
+		Title: "最近播放",
+		Sections: []music.Section{{Tracks: []music.Track{
+			{ID: "cloud-1", Name: "云端最近播放"},
+		}}},
+	}
+	a.post(func() {
+		a.sources.items[src.Info().ID] = src
+		a.switchSource(src.Info().ID)
+	})
+	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	ui.Press("id:phone-tab-library")
+	ui.Find("id:phone-recent-card >> text:暂无播放记录")
+	ui.Press("id:phone-recent")
+	ui.WaitUntil(2*time.Second, func() bool {
+		d := a.browses["recent"]
+		return d != nil && !d.loading && d.browse != nil
+	})
+	ui.Settle()
+	if ui.Exists("id:phone-account-history") || ui.Exists("text:暂无播放记录") {
+		t.Fatal("expected merged account history tracks without separate entry or empty note")
+	}
+	ui.Find("text:云端最近播放")
+}
+
+func TestPhoneRecentKeepsDeviceHistoryWhenAccountHistoryFails(t *testing.T) {
+	ui, a := startPhone(t)
+	src := makeDiscoverHomeSource(t, a.local)
+	src.errs["recent"] = os.ErrPermission
+	a.post(func() {
+		a.sources.items[src.Info().ID] = src
+		a.switchSource(src.Info().ID)
+		a.recordPlay(music.Track{Source: local.ID, ID: "local-1", Name: "本机历史歌曲"})
+	})
+	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	ui.Press("id:phone-tab-library")
+	ui.Press("id:phone-recent")
+	ui.WaitUntil(2*time.Second, func() bool {
+		d := a.browses["recent"]
+		return d != nil && !d.loading && d.err != ""
+	})
+	ui.Settle()
+	ui.Find("text:本机历史歌曲")
+	if ui.Exists("id:phone-recent-retry-notice") || ui.Exists("id:phone-account-history") {
+		t.Fatal("device recent history should stay clean when account history fails")
 	}
 }
