@@ -19,7 +19,7 @@ type phoneProductSource struct{ music.Source }
 
 func (s *phoneProductSource) Info() music.Info {
 	return music.Info{ID: "phone-product", Name: "酷狗概念版", Navigation: []music.NavItem{
-		{Builtin: "home"}, {Title: "每日推荐", Page: "daily", Icon: "calendar"}, {Title: "排行榜", Page: "charts", Icon: "chart"}, {Title: "私人 FM", Builtin: "stations", Icon: "radio"}, {Builtin: "liked"}, {Title: "最近播放", Page: "recent", Icon: "star"}, {Title: "音乐云盘", Page: "cloud", Icon: "playlist"},
+		{Builtin: "home"}, {Title: "每日推荐", Page: "daily", Icon: "calendar"}, {Title: "排行榜", Page: "charts", Icon: "chart"}, {Title: "私人 FM", Builtin: "stations", Icon: "radio"}, {Builtin: "liked"}, {Title: "最近播放", Page: "recent", Icon: "star"},
 	}}
 }
 func (s *phoneProductSource) Can(cap string) bool { return cap != "remotePlay" && cap != "remoteState" }

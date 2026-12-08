@@ -105,6 +105,51 @@ func TestPluginSourcesOnDesktopAndPhone(t *testing.T) {
 	}
 }
 
+func TestKugouMusicCloudNavigationRemoved(t *testing.T) {
+	for _, layout := range []struct {
+		name, stored string
+		os           core.OS
+		width        core.Points
+	}{
+		{"desktop", "nav-stored", core.OSMacOS, 1180},
+		{"phone", "phone-stored", core.OSAndroid, 390},
+	} {
+		t.Run(layout.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+			installed := filepath.Join(dir, "plugins", "kugou-lite")
+			if err := os.MkdirAll(installed, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for path, contents := range map[string]string{
+				filepath.Join(dir, "settings.json"):     `{"source":"kugou-lite","language":"en"}`,
+				filepath.Join(installed, "plugin.json"): `{"id":"kugou-lite","navigation":[{"builtin":"home"},{"page":"cloud","title":"Music cloud"},{"page":"charts","title":"Charts"}]}`,
+				filepath.Join(installed, "index.js"): `export function home() { return { title: "Kugou" }; }
+export function browse({ page }) { return { title: page }; }`,
+			} {
+				if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var a *app
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node { a = newApp(cx); return a.view(cx) },
+				nsgotest.Size(layout.width, 844), nsgotest.Environment(core.Environment{OS: layout.os, Locale: "en"}))
+			t.Cleanup(a.closePlugins)
+			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy && a.source().Info().ID == "kugou-lite" })
+			if layout.os == core.OSAndroid {
+				ui.Press("id:phone-tab-library")
+			}
+			ui.Find(`label:"Charts"`)
+			if ui.Exists(`label:"Music cloud"`) {
+				t.Fatal("Kugou music cloud is still in navigation")
+			}
+			ui.Press("id:" + layout.stored)
+			ui.Find("id:stored-page")
+		})
+	}
+}
+
 func TestPhonePluginInstallReviewAndRemove(t *testing.T) {
 	ui, a := startPhone(t)
 	a.post(func() {

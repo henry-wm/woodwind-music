@@ -10,6 +10,8 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
+const kugouCloudPage = "cloud"
+
 // The answers of a plugin name their tracks without their source, which is
 // the plugin: it can't get that wrong, and needn't know its own ID.
 
@@ -79,6 +81,9 @@ func (p *Plugin) Home() (*music.Browse, error) {
 }
 
 func (p *Plugin) Browse(page string) (*music.Browse, error) {
+	if p.manifest.ID == "kugou-lite" && page == kugouCloudPage {
+		return nil, music.ErrUnsupported
+	}
 	var b music.Browse
 	if err := p.call("browse", map[string]string{"page": page}, &b); err != nil {
 		return nil, err
@@ -287,6 +292,10 @@ func (p *Plugin) Lyrics(id string) (*music.Lyrics, error) {
 }
 
 func (p *Plugin) Stream(id, quality string) (*music.Stream, error) {
+	// Kugou appends "_c" to cloud tracks, including those in old playback queues.
+	if p.manifest.ID == "kugou-lite" && strings.HasSuffix(id, "_c") {
+		return nil, music.ErrUnavailable
+	}
 	var s music.Stream
 	if err := p.call("stream", map[string]string{"id": id, "quality": quality}, &s); err != nil {
 		return nil, err

@@ -68,6 +68,41 @@ func load(t *testing.T, manifest, source string) *Plugin {
 
 const plain = `{"id":"x"}`
 
+func TestKugouMusicCloudIsUnavailable(t *testing.T) {
+	const fixture = `
+export function browse({ page }) { return { title: page }; }
+export function stream({ id }) { return { url: "https://example.com/" + id + ".mp3" }; }
+`
+	const manifest = `{"id":%q,"navigation":[{"page":"daily"},{"page":"cloud"},{"page":"charts"}]}`
+	p := load(t, fmt.Sprintf(manifest, "kugou-lite"), fixture)
+	if nav := p.Info().Navigation; len(nav) != 2 || nav[0].Page != "daily" || nav[1].Page != "charts" {
+		t.Fatalf("Kugou navigation: %+v", nav)
+	}
+	if _, err := p.Browse("cloud"); !errors.Is(err, music.ErrUnsupported) {
+		t.Fatalf("browsing the Kugou cloud returned %v", err)
+	}
+	if _, err := p.Stream("hash_42_1_c", "high"); !errors.Is(err, music.ErrUnavailable) {
+		t.Fatalf("streaming a Kugou cloud track returned %v", err)
+	}
+	if page, err := p.Browse("daily"); err != nil || page.Title != "daily" {
+		t.Fatalf("daily picks: %+v, %v", page, err)
+	}
+	if _, err := p.Stream("hash_42_1", "high"); err != nil {
+		t.Fatalf("streaming a catalog track: %v", err)
+	}
+
+	other := load(t, fmt.Sprintf(manifest, "other-source"), fixture)
+	if nav := other.Info().Navigation; len(nav) != 3 || nav[1].Page != "cloud" {
+		t.Fatalf("other source navigation: %+v", nav)
+	}
+	if _, err := other.Browse("cloud"); err != nil {
+		t.Fatalf("other source cloud page: %v", err)
+	}
+	if _, err := other.Stream("hash_42_1_c", "high"); err != nil {
+		t.Fatalf("other source track: %v", err)
+	}
+}
+
 // An export answers plainly or through a promise, and the tracks it answers
 // are of the plugin, whatever they say, as that's what they'll play through.
 func TestAnswersStampedWithThePlugin(t *testing.T) {

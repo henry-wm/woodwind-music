@@ -203,6 +203,12 @@ func Load(dir, dataDir string) (*Plugin, error) {
 	if m.ID == local.ID || !pluginName.MatchString(m.ID) {
 		return nil, fmt.Errorf("%s: a plugin can't be called %q", dir, m.ID)
 	}
+	// Existing installations can still declare the Kugou music cloud in plugin.json.
+	if m.ID == "kugou-lite" {
+		m.Navigation = slices.DeleteFunc(m.Navigation, func(item music.NavItem) bool {
+			return item.Page == kugouCloudPage
+		})
+	}
 	if m.Name == "" {
 		m.Name = m.ID
 	}
