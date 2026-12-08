@@ -94,8 +94,12 @@ func phoneProductFixture(t *testing.T) (*nsgotest.App, *app) {
 func TestPhoneProductInformationHierarchy(t *testing.T) {
 	ui, a := phoneProductFixture(t)
 	ui.SetEnvironment(core.Environment{OS: core.OSAndroid, Locale: "zh-CN", FontScale: 1.15, SafeArea: core.Edges{Top: 24, Bottom: 24}})
-	if label := ui.Find("id:daily").Props.Label; label != "每日推荐" {
-		t.Fatalf("history displaced recommendations: %q", label)
+	if ui.Exists("id:daily") {
+		t.Fatal("the daily list should not also appear as a hero")
+	}
+	ui.Find("text:每日推荐")
+	if hero := reviewBounds(ui.Find("id:phone-fm-card")); hero.Size.Height > 195 {
+		t.Fatalf("the FM hero dominates the phone: %+v", hero)
 	}
 	if ui.Exists("id:phone-discovery-shortcuts") {
 		t.Fatal("discover page should not repeat plugin shortcuts below the hero card")
@@ -104,10 +108,6 @@ func TestPhoneProductInformationHierarchy(t *testing.T) {
 		t.Fatal("plugin header should merge account avatar into the source switcher")
 	}
 	ui.Find("id:phone-source-switcher >> id:phone-account-avatar")
-	hero := reviewBounds(ui.Find("id:daily"))
-	if hero.Size.Height > 195 {
-		t.Fatalf("feature dominates the phone: %+v", hero)
-	}
 	phoneWithin(t, ui, "track-light", 390, 844)
 	ui.Press("id:phone-tab-library")
 	phoneWithin(t, ui, "playlist-evening", 390, 844)

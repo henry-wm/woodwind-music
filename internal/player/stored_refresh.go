@@ -11,6 +11,10 @@ func (p *Player) RefreshStored() {
 	}
 	local := p.Library.Track(r)
 	local.LocalOnly = p.track.LocalOnly
+	if !local.LocalOnly && local.Album.ImageURL == "" {
+		// Audio can be cached before the artwork. Keep the live cover available.
+		local.Album.ImageURL = p.track.Album.ImageURL
+	}
 	coverChanged := local.Album.ImageURL != p.track.Album.ImageURL
 	p.track = &local
 	if p.at >= 0 && p.at < len(p.order) {
