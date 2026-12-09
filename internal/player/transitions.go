@@ -148,6 +148,9 @@ func (p *Player) promote(next *preparedNative, pos time.Duration) {
 		p.cancelPrepared()
 		return
 	}
+	if at == 0 && p.at == len(p.order)-1 {
+		p.restartShuffleRound()
+	}
 	previous := p.native
 	p.prepared = nil
 	p.native, p.info = next.native, next.info

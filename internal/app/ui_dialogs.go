@@ -13,12 +13,14 @@ func (a *app) nameDialog(cx *core.Scope, p palette) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		a.rev.Get()
 		title := i18n.T("New Playlist")
-		if !a.namingNew {
+		if len(a.namingQueue) > 0 {
+			title = i18n.T("Save Queue as Playlist…")
+		} else if !a.namingNew {
 			title = i18n.T("Rename Playlist")
 		}
 		dialog := ui.Dialog{Open: func() bool { return a.naming }, OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
-				a.naming = false
+				a.naming, a.namingQueue = false, nil
 				a.bump()
 			}
 		}, Title: title, Children: []core.Node{
@@ -27,7 +29,7 @@ func (a *app) nameDialog(cx *core.Scope, p palette) core.Node {
 				Style: core.Style{Height: core.Pt(30), Padding: core.Symmetric(0, 10), CornerRadius: 8, FontSize: 13,
 					Background: p.hover, Color: p.text, PlaceholderColor: p.faint, BorderWidth: 0}},
 		}, Footer: []core.Node{
-			ui.Button{Text: i18n.T("Cancel"), Variant: ui.ButtonSecondary, TestID: "name-cancel", OnPress: func() { a.naming = false; a.bump() }},
+			ui.Button{Text: i18n.T("Cancel"), Variant: ui.ButtonSecondary, TestID: "name-cancel", OnPress: func() { a.naming, a.namingQueue = false, nil; a.bump() }},
 			ui.Button{Text: i18n.T("Save"), TestID: "name-save", OnPress: a.saveName},
 		}}
 		return a.fitPhoneDialog(cx, p, dialog)

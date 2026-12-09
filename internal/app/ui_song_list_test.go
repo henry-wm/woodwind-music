@@ -38,6 +38,7 @@ func TestDesktopSongListsRecycleRows(t *testing.T) {
 					a.playlists["test"] = &playlistData{playlist: &music.Playlist{ID: "test", Name: "Test playlist", Tracks: tracks}}
 					content = a.playlistPage(cx, p, "test")
 				case "queue":
+					scrollSel = "id:desktop-queue-list"
 					a.pl.Cue(tracks)
 					content = a.queuePane(cx, p.text)
 				}

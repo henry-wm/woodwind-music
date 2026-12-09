@@ -33,6 +33,8 @@ type Album struct {
 
 type Track struct {
 	ID string `json:"id"`
+	// PlaylistEntryID identifies an occurrence in an app-local playlist.
+	PlaylistEntryID string `json:"-"`
 	// StoredID identifies an application-managed copy, independently of its plugin.
 	StoredID string `json:"storedId,omitempty"`
 	// LocalOnly keeps saved-library queues from falling back to the network.

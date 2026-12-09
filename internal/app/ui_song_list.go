@@ -323,7 +323,7 @@ func (a *app) trackRows(p palette, rows func() *songRows, options songListOption
 		Count: func() int { return len(tracks()) }, EstimatedSize: a.trackRowHeight(),
 		Key: func(i int) any {
 			tr := tracks()[i]
-			return [2]string{tr.Source, tr.ID}
+			return [3]string{tr.Source, tr.ID, tr.PlaylistEntryID}
 		},
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
 			originalIndex := func(i int) int { return rows().originalIndex(i) }

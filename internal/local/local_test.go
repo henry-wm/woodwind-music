@@ -1538,3 +1538,36 @@ func TestCloseStopsDiskWrites(t *testing.T) {
 		t.Fatalf("data dir reappeared after Close: %v", err)
 	}
 }
+
+func TestSavedQueueKeepsMixedSourcesAndRepeatedEntries(t *testing.T) {
+	folder, data := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(folder, "a.mp3"), mp3With(t, [2]string{"TIT2", "Local"}))
+	src := New(data)
+	t.Cleanup(src.Close)
+	src.AddFolders(folder)
+	wait(t, src)
+	local := songNamed(t, src, "Local")
+	remote := music.Track{ID: local.ID, Source: "other", Name: "Online"}
+	offline := music.Track{ID: "stored", Source: "missing-plugin", Name: "Saved audio", LocalOnly: true, StoredID: "copy"}
+	saved, err := src.SaveQueue("Mix", []music.Track{remote, local, offline, local})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := New(data)
+	t.Cleanup(restarted.Close)
+	list, err := restarted.Playlist(saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.DefaultRecentlyAdded || !slices.Equal(names(list.Tracks), []string{"Online", "Local", "Saved audio", "Local"}) ||
+		list.Tracks[2].StoredID != "copy" || !list.Tracks[2].LocalOnly {
+		t.Fatalf("reopened queue saved as %+v", list)
+	}
+	if err := restarted.RemoveFromPlaylist(list.ID, []string{list.Tracks[1].PlaylistEntryID}); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = restarted.Playlist(list.ID)
+	if !slices.Equal(names(list.Tracks), []string{"Online", "Saved audio", "Local"}) {
+		t.Fatalf("removing one occurrence changed other entries: %v", names(list.Tracks))
+	}
+}

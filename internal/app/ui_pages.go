@@ -631,12 +631,17 @@ func (a *app) liveTrackMenu(tr music.Track, playlist string, index int) []core.N
 // trackMenu is what a track's menu offers.
 func (a *app) trackMenu(tr music.Track, playlist string, index int) []core.Node {
 	items := a.storedMenu(tr)
+	if !tr.Unavailable {
+		items = append(items, ui.MenuItem{Text: i18n.T("Play Next"), Icon: lucide.ListStart, OnSelect: func() { a.playNextTrack(tr) }})
+	}
 	src := a.sourceByID(tr.Source)
 	if tr.Source == "" {
 		src = a.source()
 	}
 	if src == nil {
-		return append(items, ui.MenuItem{Text: i18n.T("Play"), OnSelect: func() { a.playTracks([]music.Track{tr}, 0) }}, ui.MenuItem{Text: i18n.T("Copy Title"), OnSelect: func() { a.cx.SetClipboard(tr.Name) }})
+		items = append(items, ui.MenuItem{Text: i18n.T("Play"), OnSelect: func() { a.playTracks([]music.Track{tr}, 0) }},
+			ui.MenuItem{Text: i18n.T("Copy Title"), OnSelect: func() { a.cx.SetClipboard(tr.Name) }})
+		return append(items, a.playlistTrackMenu(tr, playlist, index)...)
 	}
 	if src.Can("comments") {
 		items = append(items, ui.MenuItem{Text: i18n.T("Comments"), OnSelect: func() { a.openTrackPage(tr, pageComments, tr.ID) }})
@@ -692,8 +697,20 @@ func (a *app) trackMenu(tr music.Track, playlist string, index int) []core.Node 
 			a.openTrackPage(tr, pageArtist, id)
 		}})
 	}
+	return append(items, a.playlistTrackMenu(tr, playlist, index)...)
+}
+
+func playlistEntryID(tr music.Track) string {
+	if tr.PlaylistEntryID != "" {
+		return tr.PlaylistEntryID
+	}
+	return tr.ID
+}
+
+func (a *app) playlistTrackMenu(tr music.Track, playlist string, index int) []core.Node {
+	var items []core.Node
 	if playlist != "" && a.canEditPlaylistTracks(playlist) {
-		id, at := tr.ID, index
+		id, at := playlistEntryID(tr), index
 		canMove := a.canMovePlaylistSongs(playlist)
 		if at > 0 && canMove {
 			items = append(items, ui.MenuItem{Text: i18n.T("Move Up"), Icon: lucide.ArrowUp, OnSelect: func() {

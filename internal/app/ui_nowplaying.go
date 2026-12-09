@@ -217,8 +217,6 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *mu
 			idx := a.normalizeNowPlayingPane(tr, a.npPane.Get())
 			switch idx {
 			case npPaneQueue:
-				queue.Get()
-				a.modeRev.Get()
 				return a.queuePane(cx, white)
 			case npPaneComments:
 				return a.commentsPane(cx, p, tr, white)
@@ -291,49 +289,4 @@ func (a *app) paneTabs(_ *core.Scope, white core.Color) core.Node {
 			Children: []core.Node{child}})
 	}
 	return core.View{Style: core.Style{Direction: core.Row, Gap: 6}, Children: buttons}
-}
-
-// queuePane lists the whole queue in play order, the track playing marked.
-func (a *app) queuePane(cx *core.Scope, white core.Color) core.Node {
-	order, at := a.pl.PlayOrder()
-	queue := a.pl.Queue()
-	list := &core.Ref{}
-	last := -2
-	cx.Effect(func() {
-		a.tick.Get()
-		_, now := a.pl.PlayOrder()
-		if now != last {
-			last = now
-			if now >= 0 {
-				list.ScrollToIndex(now, true)
-			}
-		}
-	})
-	return core.List{Ref: list, Count: func() int { return len(order) }, Key: func(i int) any { return i },
-		EstimatedSize: 56, Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Gap: 2,
-		Row: func(cx *core.Scope, row core.ListRow) core.Node {
-			return core.Dynamic(func(cx *core.Scope) core.Node {
-				r := row.Index()
-				i := order[r]
-				tr := queue[i]
-				playing := r == at
-				item := base.Button{Label: tr.Name, OnPress: func(core.PressEvent) { a.pl.Jump(i) },
-					StyleFunc: func() core.Style {
-						s := core.Style{Height: core.Pt(54), Padding: core.Symmetric(0, 10), Gap: 12, Direction: core.Row, AlignItems: core.AlignCenter,
-							CornerRadius: 10, Hover: &core.Style{Background: core.RGBA(0xffffff, 0.07)}}
-						if playing {
-							s.Background = core.RGBA(0xffffff, 0.12)
-						}
-						return s
-					}, Children: []core.Node{
-						a.cover(palette{faint: core.RGBA(0xffffff, 0.3), hover: core.RGBA(0xffffff, 0.08)}, tr.Album.ImageURL, 40, 6),
-						core.View{Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column, Gap: 2}, Children: []core.Node{
-							core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: white}},
-							core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FontSize: 12, Color: core.RGBA(0xffffff, 0.55)}},
-						}},
-						core.Text{Content: clock(tr.Length()), Style: core.Style{FontSize: 12, Color: core.RGBA(0xffffff, 0.4)}},
-					}}
-				return ui.ContextMenu{Trigger: item, Children: a.trackMenu(tr, "", -1)}
-			})
-		}}
 }

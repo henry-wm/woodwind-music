@@ -3,10 +3,10 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
@@ -107,93 +107,6 @@ func (a *app) phoneSheetAction(p palette, id, label string, svg *core.SVG, actio
 		}}
 }
 
-func (a *app) phoneQueue(cx *core.Scope, p palette) core.Node {
-	// Pause, likes and progress must not replace the list being browsed.
-	contents := core.NewMemo(cx, func() string {
-		a.playRev.Get()
-		a.modeRev.Get()
-		order, _ := a.pl.PlayOrder()
-		var key strings.Builder
-		for _, i := range order {
-			tr := a.pl.Queue()[i]
-			fmt.Fprintf(&key, "%d:%s:%s:%s\x00", i, tr.Source, tr.ID, tr.Name)
-		}
-		return key.String()
-	})
-	current := core.NewMemo(cx, func() int { a.playRev.Get(); a.modeRev.Get(); _, at := a.pl.PlayOrder(); return at })
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		contents.Get()
-		order, _ := a.pl.PlayOrder()
-		tracks := a.pl.Queue()
-		list := new(core.Ref)
-		heading := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexShrink: core.NoShrink}, Children: []core.Node{
-			core.Text{Content: i18n.T("Queue") + fmt.Sprintf(" · %d", len(order)), Style: core.Style{FlexGrow: 1, FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: p.text}},
-			a.phoneIcon(p, "phone-queue-current", i18n.T("Current song"), lucideVolume, p.accent, func() {
-				if at := current.Get(); at >= 0 {
-					list.ScrollToIndexAt(at, .5, 0, !cx.Env().ReduceMotion())
-				}
-			}),
-			a.phoneIcon(p, "phone-sheet-close", i18n.T("Close"), lucideX, p.muted, func() { a.phoneSheet.Set("") }),
-		}}
-		if len(order) == 0 {
-			return core.View{Children: []core.Node{heading, a.emptyNote(p, i18n.T("Not Playing"), i18n.T("Choose a song to start listening"))}}
-		}
-		initial := 0
-		if !a.phoneQueueVisited {
-			initial = max(0, current.GetUntracked())
-			a.phoneQueueVisited = true
-		}
-		save := func(e core.ScrollEvent) { a.phoneQueueOffset = e.Offset }
-		return core.View{TestID: "phone-queue", Style: core.Style{Direction: core.Column, MinHeight: core.Pt(0)}, Children: []core.Node{
-			heading,
-			core.List{Ref: list, TestID: "phone-queue-list", Count: func() int { return len(order) }, Key: func(i int) any { return order[i] }, EstimatedSize: phoneTwoLineHeight(cx, phoneFontSong),
-				InitialScrollIndex: initial, ContentOffset: a.phoneQueueOffset, OnScroll: save, OnScrollEnd: save, ScrollEventThrottle: 80 * time.Millisecond,
-				Style: core.Style{Height: core.Pt(min(420, cx.Env().Window().Height*.52)), MinHeight: core.Pt(0)},
-				Row: func(cx *core.Scope, row core.ListRow) core.Node {
-					return core.Dynamic(func(*core.Scope) core.Node {
-						index := order[row.Index()]
-						at := row.Index()
-						tr := tracks[index]
-						color := func() core.Color {
-							if current.Get() == at {
-								return p.accent
-							}
-							if tr.Unavailable {
-								return p.faint
-							}
-							return p.text
-						}
-						return base.Button{TestID: fmt.Sprintf("phone-queue-%d", index), Label: tr.Name, Disabled: func() bool { return tr.Unavailable }, OnPress: func(core.PressEvent) { a.pl.Jump(index); a.heartbeat() },
-							Style: core.Style{Height: core.Pt(phoneTwoLineHeight(cx, phoneFontSong)), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(0, 8), CornerRadius: 12, Active: &core.Style{Background: p.hover}},
-							StyleFunc: func() core.Style {
-								if current.Get() == at {
-									return core.Style{Background: p.accentSoft}
-								}
-								return core.Style{}
-							}, Children: []core.Node{
-								a.cover(p, tr.Album.ImageURL, 44, 8), core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 4}, Children: []core.Node{
-									core.Text{Content: tr.Name, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong}, StyleFunc: func() core.Style {
-										weight := core.FontWeightNormal
-										if current.Get() == at {
-											weight = core.FontWeightMedium
-										}
-										return core.Style{Color: color(), FontWeight: weight}
-									}},
-									core.Text{Content: phoneTrackSubtitle(tr), MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
-								}}, core.Icon{SVGFunc: func() *core.SVG {
-									if current.Get() == at {
-										return lucideMic
-									}
-									return lucideNote
-								}, Style: core.Style{Width: core.Pt(18), Height: core.Pt(18)}, StyleFunc: func() core.Style { return core.Style{Color: color()} }},
-							}}
-					})
-				},
-			},
-		}}
-	})
-}
-
 func (a *app) phoneActions(cx *core.Scope, p palette, kind string) core.Node {
 	tr := a.phoneTrack
 	src := a.sourceByID(tr.Source)
@@ -284,6 +197,9 @@ func (a *app) phoneActions(cx *core.Scope, p palette, kind string) core.Node {
 			}
 
 		default:
+			if !tr.Unavailable {
+				body = append(body, a.phoneSheetAction(p, "phone-track-play-next", i18n.T("Play Next"), lucide.ListStart(), close(func() { a.playNextTrack(tr) })))
+			}
 			for i, node := range a.storedMenu(tr) {
 				if item, ok := node.(ui.MenuItem); ok {
 					if item.Text == i18n.T("Song Info") {
@@ -315,21 +231,21 @@ func (a *app) phoneActions(cx *core.Scope, p palette, kind string) core.Node {
 				}
 			}
 			body = append(body, a.phoneSheetAction(p, "phone-track-info", i18n.T("Song Info"), lucideNote, func() { a.phoneSheet.Set("info") }))
-			if a.phonePlaylist != "" && src == a.source() && a.canEditPlaylistTracks(a.phonePlaylist) {
+			if a.phonePlaylist != "" && a.canEditPlaylistTracks(a.phonePlaylist) {
 				playlist, index := a.phonePlaylist, a.phoneTrackIndex
 				move := func(to int) func() {
 					return close(func() {
 						a.movePlaylistTrack(playlist, index, to)
 					})
 				}
-				if index > 0 && can("movePlaylistTrack") {
+				if index > 0 && a.can("movePlaylistTrack") {
 					body = append(body, a.phoneSheetAction(p, "phone-track-up", i18n.T("Move Up"), lucideArrowUp, move(index-1)))
 				}
-				if data := a.playlists[playlist]; can("movePlaylistTrack") && data != nil && data.playlist != nil && index+1 < len(data.playlist.Tracks) {
+				if data := a.playlists[playlist]; a.can("movePlaylistTrack") && data != nil && data.playlist != nil && index+1 < len(data.playlist.Tracks) {
 					body = append(body, a.phoneSheetAction(p, "phone-track-down", i18n.T("Move Down"), lucideArrowDown, move(index+1)))
 				}
-				if can("removeFromPlaylist") {
-					body = append(body, a.phoneSheetAction(p, "phone-track-remove", i18n.T("Remove from Playlist"), lucideTrash, close(func() { a.removeFromPlaylist(playlist, []string{tr.ID}) })))
+				if a.can("removeFromPlaylist") {
+					body = append(body, a.phoneSheetAction(p, "phone-track-remove", i18n.T("Remove from Playlist"), lucideTrash, close(func() { a.removeFromPlaylist(playlist, []string{playlistEntryID(tr)}) })))
 				}
 			}
 		}

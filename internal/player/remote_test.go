@@ -587,3 +587,22 @@ func TestSourceGone(t *testing.T) {
 		t.Errorf("err %q, playing %v", p.Err(), p.Playing())
 	}
 }
+
+func TestRemoteQueueEditsWaitForResume(t *testing.T) {
+	r := newRemoteRig(t, 3)
+	r.now = r.now.Add(20 * time.Second)
+	r.p.TogglePlay()
+	r.await("pause")
+
+	r.p.PlayNext([]music.Track{{ID: "inserted", Source: "remote"}})
+	r.p.RemoveQueueTrack(2)
+	if len(r.src.cmd) != 0 || r.p.Playing() || r.p.Position() != 20*time.Second {
+		t.Fatal("editing a paused remote queue changed playback")
+	}
+	r.p.TogglePlay()
+	r.await("play")
+	r.settle()
+	if got := r.src.played[1]; !reflect.DeepEqual(got, []string{"a", "inserted", "c"}) || r.src.from[1] != 20000 {
+		t.Fatalf("resumed remote queue %v at %d", got, r.src.from[1])
+	}
+}

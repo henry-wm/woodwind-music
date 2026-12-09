@@ -2,7 +2,6 @@ package player
 
 import (
 	"errors"
-	"math/rand/v2"
 	"time"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
@@ -89,13 +88,14 @@ type Player struct {
 	sleepUntil        time.Time
 	sleepGen          int
 
-	queue   []music.Track
-	order   []int // the queue's indices in play order: shuffled or not
-	at      int   // where in order the current track is, -1 for none
-	shuffle bool
-	repeat  RepeatMode
-	volume  float64
-	speed   float64
+	queueRev int
+	queue    []music.Track
+	order    []int // the queue's indices in play order: shuffled or not
+	at       int   // where in order the current track is, -1 for none
+	shuffle  bool
+	repeat   RepeatMode
+	volume   float64
+	speed    float64
 
 	// A radio goes on with the tracks its feed gives, as the queue nears
 	// its end, for as long as nothing else is played.
@@ -233,6 +233,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 		return
 	}
 	p.endRadio()
+	p.queueRev++
 	start = min(start, len(tracks)-1)
 	p.queue = append([]music.Track(nil), tracks...)
 	p.order = make([]int, len(p.queue))
@@ -248,9 +249,11 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 
 // Clear stops playback and forgets its queue, for a source being removed.
 func (p *Player) Clear() {
-	if r := p.remote; r != nil && r.started && p.playing {
+	if r := p.remote; r != nil && (r.started && p.playing || p.loading) {
 		p.command(r.src, r.src.RemotePause)
 	}
+	p.queueRev++
+	p.err = ""
 	p.dropAhead()
 	p.pending = 0
 	p.lyrics, p.lyricsLoaded = nil, false
@@ -299,6 +302,7 @@ func (p *Player) EndRadio() {
 		for i, k := range p.order[:p.at+1] {
 			kept[i] = p.queue[k]
 		}
+		p.queueRev++
 		p.queue, p.order = kept, make([]int, len(kept))
 		for i := range p.order {
 			p.order[i] = i
@@ -332,10 +336,14 @@ func (p *Player) refill() {
 			return
 		}
 		p.feeding = false
+		before := len(p.order)
 		p.appendTracks(more)
 		p.prepareNext()
 		switch {
 		case !p.awaiting:
+			if before != len(p.order) {
+				p.sync()
+			}
 		case p.at+1 < len(p.order):
 			p.awaiting = false
 			p.load(p.at + 1)
@@ -356,6 +364,7 @@ func (p *Player) awaitFeed() {
 
 // appendTracks adds tracks to the end of the queue, but those in it.
 func (p *Player) appendTracks(tracks []music.Track) {
+	before := len(p.order)
 	type key struct{ source, id string }
 	in := make(map[key]bool, len(p.queue))
 	for _, t := range p.queue {
@@ -368,16 +377,8 @@ func (p *Player) appendTracks(tracks []music.Track) {
 			p.queue = append(p.queue, t)
 		}
 	}
-}
-
-// shuffleOrder puts the order in a random one with first at its head, or
-// with any at its head when first is below 0.
-func (p *Player) shuffleOrder(first int) {
-	rand.Shuffle(len(p.order), func(i, j int) { p.order[i], p.order[j] = p.order[j], p.order[i] })
-	for i, v := range p.order {
-		if v == first {
-			p.order[0], p.order[i] = p.order[i], p.order[0]
-		}
+	if before != len(p.order) {
+		p.queueRev++
 	}
 }
 
@@ -396,7 +397,7 @@ func (p *Player) ToggleShuffle() {
 		}
 		p.at = cur
 	}
-	p.prepareNext()
+	p.queueEdited()
 }
 
 func (p *Player) CycleRepeat() {
@@ -479,6 +480,7 @@ func (p *Player) Next() {
 			p.awaitFeed()
 			return
 		}
+		p.restartShuffleRound()
 		at = 0
 	}
 	p.load(at)
@@ -682,7 +684,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 			p.queue[p.order[at]] = t
 		}
 	}
-	if was := p.remote; was != nil && was.started && p.playing && (src == nil || src.Info().ID != was.src.Info().ID) {
+	if was := p.remote; was != nil && (was.started && p.playing || p.loading) && (!play || src == nil || src.Info().ID != was.src.Info().ID || !p.isRemote(t, src)) {
 		// Whatever plays next isn't its to play.
 		p.command(was.src, was.src.RemotePause)
 	}
@@ -694,10 +696,10 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 		return
 	}
 	if p.Native == nil {
-		p.loadFailed(t.Source, music.ErrUnsupported, at, skipped, dir)
+		p.loadFailed(t.Source, music.ErrUnsupported, p.at, skipped, dir)
 		return
 	}
-	p.loadNative(p.gen, src, t, p.quality(), at, skipped, dir)
+	p.loadNative(p.gen, src, t, p.quality(), skipped, dir)
 }
 
 func (p *Player) isRemote(t music.Track, src music.Source) bool {
@@ -867,6 +869,7 @@ func (p *Player) Restore(s Session) {
 		seen[i] = true
 	}
 	p.speed = normalizedSpeed(s.Speed)
+	p.queueRev++
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
 	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)

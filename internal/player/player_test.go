@@ -172,7 +172,8 @@ func TestPrevSkipsBack(t *testing.T) {
 // Shuffling a whole list may start on any song, not always its first; a
 // song picked to start stays first.
 func TestShuffleOrderHead(t *testing.T) {
-	p := &Player{order: make([]int, 10)}
+	p := &Player{}
+	p.Cue(make([]music.Track, 10))
 	heads := map[int]bool{}
 	for range 200 {
 		for i := range p.order {

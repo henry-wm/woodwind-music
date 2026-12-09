@@ -36,12 +36,13 @@ const (
 
 // remote is how a track of a remote source is going.
 type remote struct {
-	src     music.Source
-	started bool // the source was told to play it
-	seen    bool // the source was seen playing it
-	polling bool // an answer is on its way
-	polls   int  // answers since it was told, until it was seen playing it
-	fails   int  // answers failed in a row
+	src                       music.Source
+	started                   bool // the source was told to play it
+	seen                      bool // the source was seen playing it
+	polling                   bool // an answer is on its way
+	queueDirty, updatingQueue bool
+	polls                     int // answers since it was told, until it was seen playing it
+	fails                     int // answers failed in a row
 
 	pos      time.Duration // the position at the time of at
 	at       time.Time
@@ -133,7 +134,7 @@ func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, pla
 			p.loading = false
 			if err != nil {
 				p.remote = nil
-				p.loadFailed(src.Info().ID, err, at, skipped, dir)
+				p.loadFailed(src.Info().ID, err, p.at, skipped, dir)
 				return
 			}
 			r.started, r.running = true, true
@@ -142,6 +143,7 @@ func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, pla
 			if p.playing {
 				p.recordPlaybackStart()
 				p.record()
+				p.refreshRemoteQueue(r)
 				p.remotePoll(r)
 			} else {
 				// Paused while it was on its way.
@@ -153,21 +155,62 @@ func (p *Player) loadRemote(gen int, src music.Source, at, skipped, dir int, pla
 	})
 }
 
-// remoteQueue returns the IDs of the queue's tracks of source, in play order,
-// and where among them order[at] is: the source goes on through them itself,
-// as it would with the app closed.
+// remoteQueue returns the run of tracks this source can advance through on
+// its own. A track played locally or by another plugin ends that run.
 func (p *Player) remoteQueue(source string, at int) ([]string, int) {
-	var ids []string
-	start := 0
-	for k, i := range p.order {
-		if k == at {
-			start = len(ids)
-		}
-		if p.queue[i].Source == source {
-			ids = append(ids, p.queue[i].ID)
-		}
+	owns := func(pos int) bool {
+		t := p.queue[p.order[pos]]
+		return t.Source == source && p.isRemote(t, p.sourceOf(&t))
 	}
-	return ids, start
+	start, end := at, at+1
+	for start > 0 && owns(start-1) {
+		start--
+	}
+	for end < len(p.order) && owns(end) {
+		end++
+	}
+	ids := make([]string, end-start)
+	for i := range ids {
+		ids[i] = p.queue[p.order[start+i]].ID
+	}
+	return ids, at - start
+}
+
+func (p *Player) updateRemoteQueue() {
+	if r := p.remote; r != nil {
+		r.queueDirty = true
+		p.refreshRemoteQueue(r)
+	}
+}
+
+// Remote sources own their queue. Send the new order at the current position
+// and defer it while paused, so editing a paused queue never resumes it.
+func (p *Player) refreshRemoteQueue(r *remote) {
+	if !r.queueDirty || r.updatingQueue || !r.started || !p.playing {
+		return
+	}
+	r.queueDirty, r.updatingQueue = false, true
+	ids, start := p.remoteQueue(r.src.Info().ID, p.at)
+	pos := p.remotePosition()
+	p.cmds.add(func() {
+		err := r.src.RemotePlay(ids, start, pos.Milliseconds())
+		p.post(func() {
+			if p.remote != r {
+				return
+			}
+			r.updatingQueue = false
+			if err != nil {
+				r.queueDirty = true
+				p.remoteFailed(r.src, err)
+			} else {
+				r.command = p.now()
+				r.pos, r.at = pos, r.command
+				r.seen, r.near, r.polls = false, false, 0
+				p.refreshRemoteQueue(r)
+			}
+			p.remotePoll(r)
+		})
+	})
 }
 
 // remotePosition is where the track is by the last answer and the clock.
@@ -198,7 +241,11 @@ func (p *Player) remoteToggle() {
 	}
 	p.playing = true
 	r.running, r.at, r.command = true, p.now(), p.now()
-	p.command(r.src, r.src.RemoteResume)
+	if r.queueDirty {
+		p.refreshRemoteQueue(r)
+	} else {
+		p.command(r.src, r.src.RemoteResume)
+	}
 	p.remotePoll(r)
 	p.sync()
 }
@@ -241,7 +288,7 @@ func (p *Player) remoteVolume(v float64) {
 // remotePoll asks the source how it's going in a moment, unless it's asked
 // already. Nothing is asked unless the listener wants it to play.
 func (p *Player) remotePoll(r *remote) {
-	if r.polling || !p.playing || p.remote != r {
+	if r.polling || r.updatingQueue || !p.playing || p.remote != r {
 		return
 	}
 	r.polling = true
@@ -253,7 +300,7 @@ func (p *Player) remotePoll(r *remote) {
 		}
 		quiet(func() {
 			r.polling = false
-			if p.remote == r && p.playing && r.started {
+			if p.remote == r && p.playing && r.started && !r.updatingQueue {
 				p.remoteAnswered(r, st, err)
 			}
 		})
@@ -368,7 +415,7 @@ func (p *Player) remoteEnded(r *remote) {
 		p.stopForFeed()
 		p.awaitFeed()
 	case p.repeat == RepeatAll:
-		p.load(0)
+		p.Next()
 	default:
 		p.playing, r.running = false, false
 		r.pos, r.at, r.near = 0, p.now(), false

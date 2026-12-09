@@ -18,7 +18,9 @@ func (p *Player) Cue(tracks []music.Track) {
 		p.order[i] = i
 	}
 	p.at = 0
-	p.track = &p.queue[0]
+	t := p.queue[0]
+	p.track = &t
+	p.queueRev++
 }
 
 // SetLyrics gives the current track lines, as loaded.

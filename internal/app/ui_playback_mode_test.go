@@ -117,12 +117,12 @@ func TestPlaybackModeRefreshesQueueWithoutRecreatingCover(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy })
 	ui.Advance(time.Second)
 	cover := ui.Find("id:np-cover")
-	if got := ui.Find("id:np-pane >> role:button >> nth=1").Props.Label; got != "Fourth" {
-		t.Fatalf("initial shuffled queue: second track %q", got)
+	if reviewBounds(ui.Find("id:desktop-queue-3")).Origin.Y >= reviewBounds(ui.Find("id:desktop-queue-1")).Origin.Y {
+		t.Fatal("shuffled queue did not place Fourth before Second")
 	}
 	ui.Press("id:np-controls >> id:playback-mode")
-	if got := ui.Find("id:np-pane >> role:button >> nth=1").Props.Label; got != "Second" {
-		t.Fatalf("queue did not return to list order: second track %q", got)
+	if reviewBounds(ui.Find("id:desktop-queue-1")).Origin.Y >= reviewBounds(ui.Find("id:desktop-queue-3")).Origin.Y {
+		t.Fatal("queue did not return to list order")
 	}
 	if ui.Find("id:np-cover") != cover {
 		t.Fatal("queue mode change recreated the cover")

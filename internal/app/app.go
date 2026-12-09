@@ -393,6 +393,7 @@ type app struct {
 	naming           bool
 	namingNew        bool
 	namingText       string
+	namingQueue      []music.Track
 	namingID         string
 	deleting         bool
 	deletingID       string
@@ -1186,11 +1187,13 @@ func (a *app) say(msg string) {
 
 // newPlaylist opens the dialog that names one.
 func (a *app) newPlaylist() {
+	a.namingQueue = nil
 	a.naming, a.namingNew, a.namingText, a.namingID = true, true, "", ""
 	a.bump()
 }
 
 func (a *app) renamePlaylist(id, name string) {
+	a.namingQueue = nil
 	a.naming, a.namingNew, a.namingText, a.namingID = true, false, name, id
 	a.bump()
 }
@@ -1202,8 +1205,22 @@ func (a *app) saveName() {
 	}
 	src := a.source()
 	isNew, id := a.namingNew, a.namingID
-	a.naming = false
+	tracks := a.namingQueue
+	a.naming, a.namingQueue = false, nil
 	a.bump()
+	if len(tracks) > 0 {
+		go func() {
+			_, err := a.local.SaveQueue(name, tracks)
+			a.post(func() {
+				if err != nil {
+					a.say(err.Error())
+					return
+				}
+				a.say(i18n.T("Queue saved to local playlists"))
+			})
+		}()
+		return
+	}
 	var made *music.Playlist
 	a.sourceAction(src, func() error {
 		if isNew {
@@ -1409,6 +1426,18 @@ func (a *app) saveSession() {
 	}
 	if os.WriteFile(path+".part", b, 0o600) == nil {
 		_ = os.Rename(path+".part", path)
+	}
+}
+
+func (a *app) saveQueueEdit() {
+	if len(a.pl.Queue()) > 0 {
+		a.saveSession()
+		return
+	}
+	if path := a.sessionPath(); path != "" {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			a.say(err.Error())
+		}
 	}
 }
 

@@ -216,7 +216,7 @@ func (p *Player) nativeEvents(n *nativePlayback, t music.Track, skipped, dir int
 	}
 }
 
-func (p *Player) loadNative(gen int, src music.Source, t music.Track, quality string, at, skipped, dir int) {
+func (p *Player) loadNative(gen int, src music.Source, t music.Track, quality string, skipped, dir int) {
 	n := &nativePlayback{position: p.pending, handle: p.takeAhead(t, quality)}
 	n.ctx, n.cancel = context.WithCancel(context.Background())
 	p.native = n
@@ -237,7 +237,7 @@ func (p *Player) loadNative(gen int, src music.Source, t music.Track, quality st
 				n.release()
 				p.native = nil
 				p.loading = false
-				p.loadFailed(t.Source, err, at, skipped, dir)
+				p.loadFailed(t.Source, err, p.at, skipped, dir)
 				return
 			}
 			p.info = info
