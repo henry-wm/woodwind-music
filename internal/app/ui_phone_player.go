@@ -73,6 +73,10 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 			if tr == nil {
 				return a.emptyNote(ink, i18n.T("Not Playing"), i18n.T("Choose a song to start listening"))
 			}
+			status := core.NewMemo(cx, func() string {
+				a.playRev.Get()
+				return a.phonePlayerStatusText()
+			})
 			safe, size := cx.Env().SafeArea(), cx.Env().Window()
 			coverSize := min(size.Width-safe.Left-safe.Right-64, max(100, size.Height-safe.Top-safe.Bottom-350-core.Points(max(0, cx.Env().FontScale()-1))*100), 340)
 			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Edges{Left: 24, Right: 24, Bottom: 8}, Direction: core.Column}, Children: []core.Node{
@@ -104,9 +108,8 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 								return core.Text{Content: tr.ArtistNames(), MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontTranslation, Color: ink.muted}}
 							}},
 							core.Dynamic(func(*core.Scope) core.Node {
-								a.tick.Get()
-								status := a.phonePlayerStatusText()
-								if status == "" {
+								label := status.Get()
+								if label == "" {
 									return core.Group{}
 								}
 								badgeBg := core.RGBA(0xffffff, 0.13)
@@ -124,7 +127,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 										a.openPhoneSheet("info")
 									}
 								}, Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Symmetric(3, 8), CornerRadius: 9, Background: badgeBg, BorderWidth: 0.5, BorderColor: core.RGBA(0xffffff, 0.18), Active: &core.Style{Opacity: core.Alpha(0.75)}}, Children: []core.Node{
-									core.Text{TestID: "np-status", Content: status, MaxLines: 1, Style: core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: badgeColor}},
+									core.Text{TestID: "np-status", Content: label, MaxLines: 1, Style: core.Style{FontSize: 10, FontWeight: core.FontWeightMedium, Color: badgeColor}},
 								}}
 							}),
 						}},
@@ -164,9 +167,6 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 func (a *app) phonePlayerStatusText() string {
 	if a.pl.Err() != "" {
 		return i18n.T("Playback unavailable") + " · " + i18n.T("Details")
-	}
-	if a.pl.Loading() {
-		return i18n.T("Buffering…")
 	}
 	if stream := a.pl.Stream(); stream != nil {
 		label := strings.ToUpper(stream.Type)
