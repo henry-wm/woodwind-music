@@ -187,19 +187,25 @@ func TestPhonePluginInstallReviewAndRemove(t *testing.T) {
 	}
 }
 
-func TestPhonePluginCatalog(t *testing.T) {
-	ui, _ := startPhone(t)
+func TestPhonePluginMarketplace(t *testing.T) {
+	ui, a := startPhone(t)
 	ui.Press("id:phone-tab-library")
 	ui.Press("id:open-settings")
 	ui.Press("id:phone-settings-plugins")
 	ui.Find("id:plugin-install")
-	for _, id := range []string{"kugou-lite", "bilibili"} {
-		for _, action := range []string{"repo", "license", "install"} {
-			testID := "plugin-catalog-" + action + "-" + id
-			if height := ui.Find("id:" + testID).Frame.Size.Height; height < 48 {
-				t.Errorf("%s has a %g-point touch target, want at least 48", testID, height)
-			}
-		}
+	ui.Find("id:plugin-feed-url")
+	if ui.Exists("id:plugin-catalog-install-kugou-lite") || ui.Exists("id:plugin-catalog-install-bilibili") {
+		t.Fatal("settings still offer preselected plugins")
+	}
+	if height := ui.Find("id:plugin-marketplace").Frame.Size.Height; height < 48 {
+		t.Errorf("marketplace has a %g-point touch target, want at least 48", height)
+	}
+	ui.Press("id:plugin-marketplace")
+	if got := ui.OpenedURLs; len(got) != 1 || got[0] != "https://music.egoist.dev/zh/plugins/" {
+		t.Fatalf("opened %v, want the Chinese marketplace URL", got)
+	}
+	if a.installer.open || a.installer.busy || len(a.plugins) != 0 {
+		t.Fatal("opening the marketplace started an install")
 	}
 }
 

@@ -27,7 +27,7 @@ func TestDesktopSettingsDialog(t *testing.T) {
 				a.closeNowPlaying()
 				a.open(route{page: pageLiked})
 				cx.SetMainView(a.view)
-			}, nsgotest.Environment(core.Environment{OS: platform.os, Idiom: core.IdiomDesktop}), nsgotest.Size(880, 580))
+			}, nsgotest.Environment(core.Environment{OS: platform.os, Idiom: core.IdiomDesktop, Locale: "en"}), nsgotest.Size(880, 580))
 
 			ui.Press("id:open-settings")
 			dialog := ui.Find("id:settings-dialog")
@@ -68,6 +68,10 @@ func TestDesktopSettingsDialog(t *testing.T) {
 			ui.Press("id:settings-nav-playback")
 			ui.Press("id:settings-normalize")
 			ui.Press("id:settings-nav-plugins")
+			ui.Press("id:plugin-marketplace")
+			if got := ui.OpenedURLs; len(got) != 1 || got[0] != "https://music.egoist.dev/plugins/" {
+				t.Fatalf("opened %v, want the English marketplace URL", got)
+			}
 			ui.Press("id:plugin-install")
 			ui.Press("id:plugin-install-github")
 			ui.Find("id:plugin-dialog")

@@ -31,7 +31,6 @@ const pluginCheckEvery = 24 * time.Hour
 // tests replace these to avoid real network access.
 var (
 	fetchPlugin     = plugin.Fetch
-	fetchPinned     = plugin.FetchPinned
 	fetchRelease    = plugin.FetchRelease
 	latestPlugin    = plugin.Latest
 	openPlugin      = plugin.Open
@@ -921,12 +920,25 @@ func (a *app) pluginCategories() settingsCatDef {
 		groups = append(groups, settingsGroupDef{
 			rows: []settingsRowDef{{
 				label: i18n.T("No plugins installed"),
-				sub:   i18n.T("Use + above to install from GitHub or a ZIP file, or choose a plugin below."),
+				sub:   i18n.T("Install from GitHub or a ZIP file"),
 			}},
 		})
 	}
-	groups = append(groups, a.pluginFeedsGroup())
-	groups = append(groups, a.pluginCatalog())
+	groups = append(groups, settingsGroupDef{
+		rows: []settingsRowDef{{
+			label: i18n.T("Plugin Marketplace"),
+			sub:   i18n.T("Browse the third-party MyGo Music catalog in your browser."),
+			control: func(p palette) core.Node {
+				return a.settingsAction(p, i18n.T("Open"), "plugin-marketplace", false, func() {
+					url := "https://music.egoist.dev/plugins/"
+					if i18n.Language() == i18n.Chinese {
+						url = "https://music.egoist.dev/zh/plugins/"
+					}
+					a.cx.OpenURL(url, nil)
+				})
+			},
+		}},
+	}, a.pluginFeedsGroup())
 	groups = append(groups, a.subscribedCatalogGroups()...)
 
 	badge := ""
