@@ -131,19 +131,21 @@ func (a *app) phonePlayerDisc(cx *core.Scope, p palette, cradleBg core.Color, cr
 		}
 		return ""
 	})
-	playing := func() bool {
+	rotating := core.NewMemo(cx, func() bool {
 		a.playRev.Get()
-		return a.pl.Playing() && !a.pl.Loading()
-	}
-	loading := func() bool {
-		a.playRev.Get()
-		return a.pl.Loading() && a.pl.Err() == ""
-	}
+		return a.pl.Playing() && !cx.Env().ReduceMotion() && !a.np.Get()
+	})
+	angle := core.NewAnimatedValue(cx, 0)
+	cx.Effect(func() {
+		if rotating.Get() {
+			angle.Set(0)
+			cx.StartAnimation(core.AtFrameRate(core.Loop(core.Timing(angle, 360, core.TimingConfig{Duration: 12 * time.Second}), 0), 30), nil)
+		}
+	})
 	paused := func() bool {
 		a.playRev.Get()
-		return track.Get() != nil && !a.pl.Playing() && !a.pl.Loading() && a.pl.Err() == ""
+		return track.Get() != nil && !a.pl.Playing() && a.pl.Err() == ""
 	}
-	angle := a.phoneDiscRotation(cx, 12*time.Second, playing)
 	open := func(core.PressEvent) {
 		if err := a.pl.Err(); err != "" {
 			a.phoneMessage = err
@@ -163,9 +165,6 @@ func (a *app) phonePlayerDisc(cx *core.Scope, p palette, cradleBg core.Color, cr
 		a.playRev.Get()
 		if a.pl.Err() != "" {
 			return i18n.T("Playback unavailable")
-		}
-		if loading() {
-			return i18n.T("Buffering…")
 		}
 		if tr := track.Get(); tr != nil {
 			return i18n.T("Now Playing") + " · " + tr.Name
@@ -220,7 +219,7 @@ func (a *app) phonePlayerDisc(cx *core.Scope, p palette, cradleBg core.Color, cr
 			}}
 		}},
 		core.Show{When: func() bool { return track.Get() != nil }, Then: func(cx *core.Scope) core.Node {
-			return a.phoneDiscRing(cx, p, loading)
+			return a.phoneDiscRing(cx, p)
 		}},
 		core.Show{When: func() bool { a.playRev.Get(); return a.pl.Err() != "" }, Then: func(*core.Scope) core.Node {
 			return core.View{TestID: "phone-disc-error", PointerEvents: core.PointerEventsNone, Style: core.Style{
@@ -231,33 +230,17 @@ func (a *app) phonePlayerDisc(cx *core.Scope, p palette, cradleBg core.Color, cr
 	}}
 }
 
-func (a *app) phoneDiscRotation(cx *core.Scope, period time.Duration, active func() bool) *core.AnimatedValue {
-	angle := core.NewAnimatedValue(cx, 0)
-	var run *core.AnimationRun
-	cx.Effect(func() {
-		if active() && !cx.Env().ReduceMotion() && !a.np.Get() {
-			if run == nil {
-				angle.Set(0)
-				run = cx.StartAnimation(core.AtFrameRate(core.Loop(core.Timing(angle, 360, core.TimingConfig{Duration: period}), 0), 30), nil)
-			}
-		} else if run != nil {
-			run.Stop()
-			run = nil
+func (a *app) phoneDiscRing(cx *core.Scope, p palette) core.Node {
+	progress := core.NewMemo(cx, func() float32 {
+		a.tick.Get()
+		if duration := a.pl.Duration(); duration > 0 {
+			return min(1, max(0, float32(a.pl.Position())/float32(duration)))
 		}
+		return 0
 	})
-	return angle
-}
-
-func (a *app) phoneDiscRing(cx *core.Scope, p palette, loading func() bool) core.Node {
-	spin := a.phoneDiscRotation(cx, 1400*time.Millisecond, loading)
 	return core.Canvas{TestID: "phone-disc-progress", Style: core.Style{
 		Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Width: core.Pct(100), Height: core.Pct(100),
 		PointerEvents: core.PointerEventsNone,
-	}, StyleFunc: func() core.Style {
-		if loading() {
-			return core.Style{Animated: &core.AnimatedStyle{Rotate: spin}}
-		}
-		return core.Style{}
 	}, Draw: func(d *core.Drawing, size core.Size) {
 		const top = -math.Pi / 2
 		const turn = 2 * math.Pi
@@ -270,15 +253,7 @@ func (a *app) phoneDiscRing(cx *core.Scope, p palette, loading func() bool) core
 		}
 		d.SetLineWidth(strokeWidth).SetLineCap(core.CapRound).SetStrokeColor(trackColor).
 			BeginPath().Arc(center, center, radius, top, top+turn, false).Stroke()
-		a.tick.Get()
-		var fraction float32
-		isLoading := loading()
-		if isLoading {
-			fraction = .26
-		} else if duration := a.pl.Duration(); duration > 0 {
-			fraction = min(1, max(0, float32(a.pl.Position())/float32(duration)))
-		}
-		if fraction > 0 {
+		if fraction := progress.Get(); fraction > 0 {
 			if p.accentEnd != 0 {
 				d.SetStrokeGradient(core.CanvasLinear(0, 0, 2*center, 2*center,
 					core.GradientStop{Offset: 0, Color: p.accent}, core.GradientStop{Offset: 1, Color: p.accentEnd}))
@@ -287,7 +262,7 @@ func (a *app) phoneDiscRing(cx *core.Scope, p palette, loading func() bool) core
 			}
 			end := top + turn*fraction
 			d.BeginPath().Arc(center, center, radius, top, end, false).Stroke()
-			if !isLoading && fraction > 0.01 && fraction < 0.995 {
+			if fraction > 0.01 && fraction < 0.995 {
 				hx := center + radius*float32(math.Cos(float64(end)))
 				hy := center + radius*float32(math.Sin(float64(end)))
 				d.SetFillColor(core.RGBA(0xffffff, 0.92)).

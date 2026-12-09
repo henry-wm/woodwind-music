@@ -66,11 +66,41 @@ func TestStartupBufferingKeepsArtworkMounted(t *testing.T) {
 			ui.WaitUntil(3*time.Second, func() bool {
 				return out.events.Loaded != nil && a.pl.Loading()
 			})
+			phone := layout.os == core.OSAndroid
+			wantStatus := "Buffering…"
+			if phone {
+				wantStatus = "Lossless · WAV"
+				ui.Advance(300 * time.Millisecond)
+				if got := ui.Find("id:bar-open").Props.Label; got != "Now Playing · "+first.Name {
+					t.Fatalf("startup disc label = %q", got)
+				}
+				angle := ui.Find("id:phone-disc-cover").Animated.Rotate
+				if angle == 0 {
+					t.Fatal("disc cover did not rotate during startup")
+				}
+				a.post(func() { out.events.Buffer(true) })
+				ui.Advance(300 * time.Millisecond)
+				if got := ui.Find("id:phone-disc-cover").Animated.Rotate; got <= angle {
+					t.Fatal("disc cover stopped or restarted on a buffering event")
+				}
+				ring := ui.Find("id:phone-disc-progress")
+				strokes := 0
+				for _, op := range ring.Drawing.Ops {
+					if op.Kind == core.DrawStroke {
+						strokes++
+					}
+				}
+				if strokes != 1 || ring.Animated.Set != 0 {
+					t.Fatal("disc ring rendered a buffering animation at zero progress")
+				}
+			}
 			ui.Press("id:bar-open")
 			ui.Advance(300 * time.Millisecond)
-			if got := ui.Find("id:np-status").Text; got != "Buffering…" {
-				t.Fatalf("startup status = %q, want Buffering…", got)
+			status := ui.Find("id:np-status")
+			if status.Text != wantStatus {
+				t.Fatalf("startup status = %q, want %q", status.Text, wantStatus)
 			}
+			statusID := status.ID
 			mini := artworkViews(ui.Find("id:bar-open"))
 			full := artworkViews(ui.Find("id:np-cover"))
 			if len(mini) != 1 || len(full) != 1 {
@@ -78,6 +108,12 @@ func TestStartupBufferingKeepsArtworkMounted(t *testing.T) {
 			}
 			checkCovers := func(phase string) {
 				t.Helper()
+				if phone {
+					badge := ui.Find("id:np-status")
+					if badge.ID != statusID || badge.Text != wantStatus {
+						t.Errorf("%s: format badge was replaced or changed to %q", phase, badge.Text)
+					}
+				}
 				for selector, want := range map[string]*nsgotest.View{
 					"id:bar-open": mini[0],
 					"id:np-cover": full[0],
@@ -124,7 +160,27 @@ func TestStartupBufferingKeepsArtworkMounted(t *testing.T) {
 			if ui.Exists("id:np-status") && ui.Find("id:np-status").Text == "Buffering…" {
 				t.Fatal("player still shows buffering after audio loads")
 			}
-			if layout.os == core.OSAndroid {
+			if phone {
+				a.post(func() { out.events.Progress(20*time.Second, time.Minute) })
+				ui.Advance(300 * time.Millisecond)
+				drawing := ui.Find("id:phone-disc-progress").Drawing
+				hasPlayhead := false
+				for _, op := range drawing.Ops {
+					hasPlayhead = hasPlayhead || op.Kind == core.DrawFill
+				}
+				if !hasPlayhead {
+					t.Fatal("disc ring did not draw the current playhead")
+				}
+				for _, buffering := range []bool{true, false} {
+					a.post(func() { out.events.Buffer(buffering) })
+					ui.WaitUntil(time.Second, func() bool { return a.pl.Loading() == buffering })
+					ui.Advance(300 * time.Millisecond)
+					checkCovers("after a playback buffer event")
+					ring := ui.Find("id:phone-disc-progress")
+					if ring.Drawing != drawing || ring.Animated.Set != 0 {
+						t.Fatal("buffer event changed the disc's progress drawing")
+					}
+				}
 				ui.Press("id:phone-toggle-lyrics")
 				ui.Find(`text:"First lyric"`)
 			}
