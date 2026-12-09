@@ -1,9 +1,6 @@
 package app
 
 import (
-	"fmt"
-	"strconv"
-
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -13,8 +10,6 @@ import (
 
 const eqBands = 10
 
-var eqFrequencies = [eqBands]int{31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000}
-
 type eqGains [eqBands]int8
 
 type equalizerProfile struct {
@@ -22,15 +17,44 @@ type equalizerProfile struct {
 	Gains  eqGains `json:"gains"`
 }
 
-var equalizerPresets = []struct {
+type equalizerPreset struct {
 	id, label string
 	gains     eqGains
-}{
-	{"flat", "Flat", eqGains{}},
-	{"bass", "Bass Boost", eqGains{7, 6, 4, 2}},
-	{"vocal", "Vocal", eqGains{-3, -2, -1, 0, 2, 4, 4, 2, 0, -1}},
-	{"treble", "Treble Boost", eqGains{0, 0, 0, 0, 0, 0, 1, 3, 5, 6}},
-	{"custom", "Custom", eqGains{}},
+}
+
+// Gains are ordered from 31 Hz to 16 kHz across the ten octave bands.
+var equalizerPresets = [...]equalizerPreset{
+	{"flat", i18n.N("Flat"), eqGains{}},
+	{"bass", i18n.N("Bass Boost"), eqGains{7, 6, 4, 2}},
+	{"vocal", i18n.N("Vocal"), eqGains{-3, -2, -1, 0, 2, 4, 4, 2, 0, -1}},
+	{"treble", i18n.N("Treble Boost"), eqGains{0, 0, 0, 0, 0, 0, 1, 3, 5, 6}},
+	{"bass-reducer", i18n.N("Bass Reducer"), eqGains{-6, -5, -4, -2, -1}},
+	{"treble-reducer", i18n.N("Treble Reducer"), eqGains{0, 0, 0, 0, 0, 0, -1, -2, -4, -6}},
+	{"acoustic", i18n.N("Acoustic"), eqGains{3, 3, 2, 1, 0, 1, 2, 3, 3, 2}},
+	{"classical", i18n.N("Classical"), eqGains{3, 2, 1, 0, -1, -1, 0, 1, 2, 3}},
+	{"dance", i18n.N("Dance"), eqGains{4, 5, 3, 0, -2, -1, 1, 2, 1, 0}},
+	{"electronic", i18n.N("Electronic"), eqGains{4, 3, 1, 0, -2, -1, 1, 2, 4, 3}},
+	{"hip-hop", i18n.N("Hip-Hop"), eqGains{5, 4, 2, -1, -1, 0, 2, 0, 1, 2}},
+	{"jazz", i18n.N("Jazz"), eqGains{2, 2, 1, 1, -1, 0, 1, 2, 3, 2}},
+	{"latin", i18n.N("Latin"), eqGains{3, 2, 1, 0, -1, 0, 1, 2, 3, 4}},
+	{"pop", i18n.N("Pop"), eqGains{-1, 0, 1, 2, 3, 2, 1, 0, -1, -1}},
+	{"r-and-b", i18n.N("R&B"), eqGains{4, 3, 2, 0, -1, 1, 2, 1, 0, 0}},
+	{"rock", i18n.N("Rock"), eqGains{4, 3, 2, 0, -2, -1, 1, 3, 4, 3}},
+	{"soft-rock", i18n.N("Soft Rock"), eqGains{2, 2, 1, 0, -1, 0, 1, 2, 1, -1}},
+	{"spoken-word", i18n.N("Spoken Word"), eqGains{-6, -5, -3, -1, 1, 2, 4, 3, 0, -2}},
+}
+
+func equalizerPresetFor(id string) equalizerPreset {
+	for _, preset := range equalizerPresets {
+		if preset.id == id {
+			return preset
+		}
+	}
+	return equalizerPresets[0]
+}
+
+func (p equalizerPreset) profile() equalizerProfile {
+	return equalizerProfile{Preset: p.id, Gains: p.gains}
 }
 
 // migrateEqualizer keeps the old default, or a profile shared by all saved
@@ -44,7 +68,7 @@ func migrateEqualizer(profiles map[string]equalizerProfile) equalizerProfile {
 		if profile.Preset == "" {
 			continue
 		}
-		if selected.Preset != "" && selected != profile {
+		if selected.Preset != "" && selected.Preset != profile.Preset {
 			return equalizerProfile{}
 		}
 		selected = profile
@@ -52,16 +76,14 @@ func migrateEqualizer(profiles map[string]equalizerProfile) equalizerProfile {
 	return selected
 }
 
-func (a *app) equalizerProfile() equalizerProfile {
-	if profile := a.set.Equalizer; profile.Preset != "" {
-		return profile
-	}
-	return equalizerProfile{Preset: "flat"}
+func (a *app) currentEqualizerPreset() equalizerPreset {
+	return equalizerPresetFor(a.set.Equalizer.Preset)
 }
 
-func (a *app) setEqualizerProfile(profile equalizerProfile) {
-	a.set.Equalizer = profile
-	a.applyEqualizer(profile.Gains)
+func (a *app) setEqualizerPreset(id string) {
+	preset := equalizerPresetFor(id)
+	a.set.Equalizer = preset.profile()
+	a.applyEqualizer(preset.gains)
 	a.set.save()
 	a.bump()
 }
@@ -99,72 +121,25 @@ func (a *app) crossfadeChoice(p palette, touch bool, id string) core.Node {
 
 func (a *app) equalizerSettings() settingsGroupDef {
 	touch := a.settingsInMain && a.phoneLayout(a.cx)
-	width := core.Pt(200)
-	if touch {
-		width = core.Pct(100)
-	}
-	return settingsGroupDef{title: i18n.T("Equalizer"), rows: a.equalizerRows(touch, width, "settings")}
+	return settingsGroupDef{title: i18n.T("Equalizer"), rows: []settingsRowDef{a.equalizerRow(touch, "settings")}}
 }
 
-func (a *app) equalizerRows(touch bool, width core.Length, idPrefix string) []settingsRowDef {
-	rows := []settingsRowDef{{
-		label: i18n.T("Equalizer Preset"), sub: i18n.T("Use a 10-band equalizer profile for playback"),
-		control: func(p palette) core.Node { return a.equalizerPresetChoice(p, touch, idPrefix+"-equalizer-preset") },
-	}}
-	for band, hz := range eqFrequencies {
-		label := fmt.Sprintf("%d Hz", hz)
-		rows = append(rows, settingsRowDef{label: label, small: true,
-			control: func(p palette) core.Node { return a.equalizerBandControl(p, band, label, width, idPrefix) }})
-	}
-	return rows
-}
-
-func (a *app) equalizerPresetChoice(p palette, touch bool, id string) core.Node {
-	var options []ui.Option[string]
-	for _, preset := range equalizerPresets {
-		options = append(options, ui.Option[string]{Value: preset.id, Label: i18n.T(preset.label)})
-	}
-	return settingsChoice[string]{palette: p, Touch: touch,
-		Options: options, Value: func() string { return a.equalizerProfile().Preset }, OnChange: func(id string) {
+func (a *app) equalizerRow(touch bool, idPrefix string) settingsRowDef {
+	label := i18n.T("Equalizer Preset")
+	return settingsRowDef{
+		label: label,
+		control: func(p palette) core.Node {
+			options := make([]ui.Option[string], 0, len(equalizerPresets))
 			for _, preset := range equalizerPresets {
-				if id == preset.id {
-					profile := equalizerProfile{Preset: id, Gains: preset.gains}
-					if id == "custom" {
-						profile.Gains = a.equalizerProfile().Gains
-					}
-					a.setEqualizerProfile(profile)
-					break
-				}
+				options = append(options, ui.Option[string]{Value: preset.id, Label: i18n.T(preset.label)})
 			}
-		}, Label: i18n.T("Equalizer Preset"), TestID: id, Style: core.Style{Width: core.Pt(160)}}
-}
-
-func (a *app) equalizerBandControl(p palette, band int, label string, width core.Length, idPrefix string) core.Node {
-	val := core.NewSignal(a.cx, int(a.equalizerProfile().Gains[band]))
-	update := func(v float64) equalizerProfile {
-		gain := min(12, max(-12, int(v)))
-		val.Set(gain)
-		profile := a.equalizerProfile()
-		profile.Preset = "custom"
-		profile.Gains[band] = int8(gain)
-		return profile
+			var presentation base.Presentation
+			if touch {
+				presentation = base.PresentSheet
+			}
+			return settingsChoice[string]{palette: p, Touch: touch, Presentation: presentation, Options: options,
+				Value: func() string { return a.currentEqualizerPreset().id }, OnChange: a.setEqualizerPreset,
+				Label: label, TestID: idPrefix + "-equalizer-preset", Style: core.Style{Width: core.Pt(160)}}
+		},
 	}
-	return core.View{Style: core.Style{Width: width, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12},
-		Children: []core.Node{base.Slider{
-			TestID: idPrefix + "-eq-" + strconv.Itoa(band), Label: label,
-			Value: func() base.SliderValue { return base.SingleValue(float64(val.Get())) },
-			Min:   func() float64 { return -12 }, Max: func() float64 { return 12 }, Step: func() float64 { return 1 },
-			ValueText:      func(v float64) string { return fmt.Sprintf("%+d dB", int(v)) },
-			OnChange:       func(v base.SliderValue) { a.applyEqualizer(update(v.End).Gains) },
-			OnChangeEnd:    func(v base.SliderValue) { a.setEqualizerProfile(update(v.End)) },
-			Style:          core.Style{FlexGrow: 1, MinWidth: core.Pt(48), Height: core.Pt(32)},
-			TrackStyle:     core.Style{Height: core.Pt(32)},
-			IndicatorStyle: core.Style{Height: core.Pt(4), Margin: core.Edges{Top: 14, Left: 6, Right: 6}, CornerRadius: 2, Background: p.press},
-			RangeStyle:     core.Style{Height: core.Pt(4), CornerRadius: 2, Background: p.accent},
-			ThumbStyle: core.Style{Width: core.Pt(12), Height: core.Pt(12), CornerRadius: 6, Background: p.text,
-				FocusVisible: &core.Style{OutlineColor: p.accent, OutlineWidth: 2}},
-		}, core.Dynamic(func(*core.Scope) core.Node {
-			return core.Text{Content: fmt.Sprintf("%+d dB", val.Get()), MaxLines: 1,
-				Style: core.Style{FontSize: 11, Width: core.Pt(56), Color: p.muted, TextAlign: core.TextAlignEnd}}
-		})}}
 }

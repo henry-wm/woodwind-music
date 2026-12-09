@@ -28,7 +28,8 @@ func TestReplayGainSettingsMigration(t *testing.T) {
 
 func TestGlobalEqualizerSettingsMigration(t *testing.T) {
 	bass := equalizerProfile{Preset: "bass", Gains: eqGains{7, 6, 4, 2}}
-	vocal := equalizerProfile{Preset: "vocal", Gains: eqGains{0, 0, 0, 0, 2, 4}}
+	vocal := equalizerProfile{Preset: "vocal", Gains: eqGains{-3, -2, -1, 0, 2, 4, 4, 2, 0, -1}}
+	custom := equalizerProfile{Preset: "custom", Gains: eqGains{5, 6, 1}}
 	flat := equalizerProfile{Preset: "flat"}
 
 	for _, tc := range []struct {
@@ -42,6 +43,11 @@ func TestGlobalEqualizerSettingsMigration(t *testing.T) {
 		{name: "same old profiles", legacy: map[string]equalizerProfile{"headphones": bass, "speakers": bass}, want: bass},
 		{name: "conflicting old profiles", legacy: map[string]equalizerProfile{"headphones": bass, "speakers": vocal}, want: flat},
 		{name: "saved global profile", legacy: map[string]equalizerProfile{"": vocal}, global: bass, want: bass},
+		{name: "built-in preset uses catalog gains", global: equalizerProfile{Preset: "bass", Gains: eqGains{-9}}, want: bass},
+		{name: "saved global custom profile", legacy: map[string]equalizerProfile{"": vocal}, global: custom, want: flat},
+		{name: "old default custom profile", legacy: map[string]equalizerProfile{"": custom, "headphones": bass}, want: flat},
+		{name: "unknown preset", global: equalizerProfile{Preset: "unknown", Gains: eqGains{6}}, want: flat},
+		{name: "no saved preset", want: flat},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -57,12 +63,12 @@ func TestGlobalEqualizerSettingsMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := &app{set: loadSettings(dir)}
-			if a.set.Crossfade != 12 || a.equalizerProfile() != tc.want {
-				t.Fatalf("loaded crossfade=%d and equalizer=%+v, want 12 and %+v", a.set.Crossfade, a.equalizerProfile(), tc.want)
+			if got := a.currentEqualizerPreset().profile(); a.set.Crossfade != 12 || got != tc.want {
+				t.Fatalf("loaded crossfade=%d and equalizer=%+v, want 12 and %+v", a.set.Crossfade, got, tc.want)
 			}
 			a.set.save()
 			a.set = loadSettings(dir)
-			if got := a.equalizerProfile(); got != tc.want {
+			if got := a.currentEqualizerPreset().profile(); got != tc.want {
 				t.Fatalf("equalizer after saving and reopening = %+v, want %+v", got, tc.want)
 			}
 		})

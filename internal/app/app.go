@@ -158,6 +158,9 @@ func loadSettings(dir string) settings {
 		if s.Equalizer.Preset == "" {
 			s.Equalizer = migrateEqualizer(saved.LegacyEqualizer)
 		}
+		if s.Equalizer.Preset != "" {
+			s.Equalizer = equalizerPresetFor(s.Equalizer.Preset).profile()
+		}
 		switch saved.ReplayGain {
 		case player.ReplayGainOff, player.ReplayGainTrack, player.ReplayGainAlbum:
 			s.ReplayGain = saved.ReplayGain
@@ -506,7 +509,7 @@ func newApp(cx *core.Scope) *app {
 		a.pl.Prefetch = true
 	}
 	a.sequence, _ = a.pl.Native.(*sequenceOutput)
-	a.applyEqualizer(a.equalizerProfile().Gains)
+	a.applyEqualizer(a.currentEqualizerPreset().gains)
 	a.pl.Source = a.sourceByID
 	a.pl.CompleteLocal = a.completeLocalTrack
 	a.pl.Failed = func(id string, err error) {

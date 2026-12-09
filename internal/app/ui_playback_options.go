@@ -49,13 +49,7 @@ func (a *app) playbackOptions(phone bool) []playbackOption {
 		{id: "equalizer", label: i18n.T("Equalizer"), icon: lucide.SlidersHorizontal(), action: adjust("equalizer"),
 			value: func() string {
 				a.rev.Get()
-				current := a.equalizerProfile().Preset
-				for _, preset := range equalizerPresets {
-					if preset.id == current {
-						return i18n.T(preset.label)
-					}
-				}
-				return ""
+				return i18n.T(a.currentEqualizerPreset().label)
 			}},
 		{id: "crossfade", label: i18n.T("Crossfade"), icon: lucide.AudioWaveform(), action: adjust("crossfade"),
 			value: func() string {
@@ -205,12 +199,8 @@ func (a *app) playbackAdjustmentDialog(p palette) core.Node {
 func (a *app) playbackEqualizer(p palette, phone bool) core.Node {
 	return core.Dynamic(func(*core.Scope) core.Node {
 		a.rev.Get()
-		var rows []core.Node
-		for _, row := range a.equalizerRows(phone, core.Pt(200), "playback") {
-			row.sub = ""
-			rows = append(rows, core.View{Style: core.Style{MinHeight: core.Pt(36), FlexShrink: core.NoShrink,
-				Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{row.info(p), row.control(p)}})
-		}
-		return core.View{Children: rows}
+		row := a.equalizerRow(phone, "playback")
+		return core.View{Style: core.Style{MinHeight: core.Pt(36), FlexShrink: core.NoShrink,
+			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{row.info(p), row.control(p)}}
 	})
 }
