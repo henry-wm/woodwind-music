@@ -72,7 +72,14 @@ func TestWallShowsPlayingTrackAndVirtualizes(t *testing.T) {
 			a.pl.TogglePlay()
 		}
 	})
-	ui.WaitFor("id:wall-song-010", time.Second)
+	ui.Settle()
+	// Advance the test clock past the spring's rest point so the wall commits
+	// its final layout before the headless visibility check.
+	ui.Advance(3 * time.Second)
+	ui.Find("id:wall-song-010")
+	if len(ui.QueryMounted("id:wall-song-250")) > 0 {
+		t.Fatal("track 250 was still mounted after the wall centered on track 010")
+	}
 }
 
 func TestWallClickPlaysCoverAndContextMenuWorks(t *testing.T) {

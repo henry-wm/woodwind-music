@@ -147,8 +147,12 @@ export function browse({ page }) { return { title: page }; }`,
 			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy && a.source().Info().ID == "kugou-lite" })
 			if layout.os == core.OSAndroid {
 				ui.Press("id:phone-tab-library")
+				if ui.Exists(`label:"Charts"`) {
+					t.Fatal("the discovery shortcut was repeated in the phone library")
+				}
+			} else {
+				ui.Find(`label:"Charts"`)
 			}
-			ui.Find(`label:"Charts"`)
 			if ui.Exists(`label:"Music cloud"`) {
 				t.Fatal("Kugou music cloud is still in navigation")
 			}
