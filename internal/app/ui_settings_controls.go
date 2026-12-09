@@ -12,15 +12,16 @@ import (
 // settingsChoice uses the app's compact field and menu rather than the
 // framework's form field. base.Select still owns keyboard and menu behavior.
 type settingsChoice[T comparable] struct {
-	palette  palette
-	Touch    bool
-	Options  []ui.Option[T]
-	Value    func() T
-	OnChange func(T)
-	Disabled func() bool
-	Label    string
-	TestID   string
-	Style    core.Style
+	palette      palette
+	Touch        bool
+	Options      []ui.Option[T]
+	Value        func() T
+	OnChange     func(T)
+	Disabled     func() bool
+	Label        string
+	TestID       string
+	Style        core.Style
+	Presentation base.Presentation
 }
 
 func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
@@ -48,7 +49,15 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 		valueColor = p.muted
 		align = core.TextAlignEnd
 	}
-	return base.Select{Label: s.Label, TestID: s.TestID, Disabled: s.Disabled,
+	popupStyle := core.Style{Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 8,
+		Padding: core.All(4), ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}}
+	listStyle := core.Style{MaxHeight: core.Pt(280)}
+	if s.Presentation == base.PresentSheet {
+		popupStyle = core.Style{Background: p.sidebar, CornerRadii: core.Corners{TopLeft: 20, TopRight: 20},
+			Padding: core.All(12), PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: core.EnvSafeArea, Bottom: core.EnvSafeArea}}
+		listStyle.MaxHeight = core.Pt(360)
+	}
+	return base.Select{Label: s.Label, TestID: s.TestID, Disabled: s.Disabled, Presentation: s.Presentation,
 		Items: func() []base.SelectItem {
 			items := make([]base.SelectItem, len(s.Options))
 			for i, o := range s.Options {
@@ -75,9 +84,8 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 			core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: valueColor, TextAlign: align}},
 			icon(lucideChevronDown, 11, p.muted),
 		}},
-		PopupStyle: core.Style{Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 8,
-			Padding: core.All(4), ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}},
-		ListStyle: core.Style{MaxHeight: core.Pt(280)}, Margin: 8,
+		PopupStyle: popupStyle, BackdropStyle: core.Style{Background: core.RGBA(0x000000, .45)},
+		ListStyle: listStyle, Margin: 8,
 		ItemStyle: core.Style{MinHeight: core.Pt(height), Padding: core.Symmetric(3, 7), CornerRadius: 5,
 			Focus: &core.Style{Background: p.accent, Color: p.onAccent}, Color: p.text},
 		RenderItem: func(e base.SelectEntry) core.Node {
