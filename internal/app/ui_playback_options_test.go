@@ -52,21 +52,40 @@ func TestPlaybackOptionsAudioAdjustmentsAcrossLayouts(t *testing.T) {
 				t.Fatalf("crossfade summary is %q", got)
 			}
 			ui.Press("id:playback-option-equalizer")
-			ui.Find("id:playback-equalizer-preset")
+			group := ui.Find("id:playback-equalizer-preset")
+			if group.Props.Role != core.RoleRadioGroup {
+				t.Fatal("playback presets are not a radio group")
+			}
+			for _, preset := range equalizerPresets {
+				sel := "id:playback-equalizer-preset-" + preset.id
+				option := ui.Find(sel)
+				if option.Props.Role != core.RoleRadio || option.Props.Checked != (preset.id == "flat") {
+					t.Fatalf("unexpected initial radio state for %s", preset.id)
+				}
+				ui.Find(sel + " >> text:" + strconv.Quote(i18n.T(preset.label)))
+			}
 			if ui.Exists("id:playback-adjustment-scroll >> role:adjustable") {
 				t.Fatal("playback equalizer still shows band sliders")
 			}
-			ui.Press("id:playback-equalizer-preset")
-			ui.Press("id:playback-equalizer-preset-1")
+			ui.Press("id:playback-equalizer-preset-bass")
+			if !ui.Find("id:playback-equalizer-preset-bass").Props.Checked || ui.Find("id:playback-equalizer-preset-flat").Props.Checked {
+				t.Fatal("bass should be the only checked preset after selection")
+			}
 			if profile := a.set.Equalizer; profile.Preset != "bass" || profile.Gains[0] != 7 {
 				t.Fatalf("existing preset did not apply: %+v", profile)
 			}
 
-			ui.Press("id:playback-equalizer-preset")
-			ui.Scroll("role:listbox", 1000)
-			lastOption := "playback-equalizer-preset-17"
+			if tc.os == core.OSMacOS {
+				ui.Focus("id:playback-equalizer-preset-bass")
+				ui.Key("right")
+				if vocal := ui.Find("id:playback-equalizer-preset-vocal"); !vocal.Props.Checked || !vocal.Focused {
+					t.Fatalf("after right arrow, vocal checked=%t focused=%t, current preset=%q", vocal.Props.Checked, vocal.Focused, a.set.Equalizer.Preset)
+				}
+			}
+
+			ui.Scroll("id:playback-adjustment-scroll", 1000)
+			lastOption := "playback-equalizer-preset-spoken-word"
 			spokenWord := i18n.T("Spoken Word")
-			ui.Find("id:" + lastOption + " >> text:" + strconv.Quote(spokenWord))
 			if tc.os == core.OSAndroid {
 				phoneWithin(t, ui, lastOption, tc.width, 568)
 			}
@@ -94,13 +113,16 @@ func TestPlaybackOptionsAudioAdjustmentsAcrossLayouts(t *testing.T) {
 				category = "phone-settings-playback"
 			}
 			ui.Press("id:" + category)
-			ui.Find("id:settings-equalizer-preset >> text:" + strconv.Quote(spokenWord))
+			if !ui.Find("id:settings-equalizer-preset-spoken-word").Props.Checked {
+				t.Fatal("settings did not reflect the preset selected in playback options")
+			}
 			if ui.Exists("id:settings-content >> role:adjustable") {
 				t.Fatal("playback settings still show equalizer band sliders")
 			}
-			ui.Press("id:settings-equalizer-preset")
-			ui.Scroll("role:listbox", -1000)
-			ui.Press("id:settings-equalizer-preset-0")
+			ui.Press("id:settings-equalizer-preset-flat")
+			if !ui.Find("id:settings-equalizer-preset-flat").Props.Checked || ui.Find("id:settings-equalizer-preset-spoken-word").Props.Checked {
+				t.Fatal("flat should be the only checked preset after selection")
+			}
 			if got := loadSettings(a.dir).Equalizer; got != (equalizerProfile{Preset: "flat"}) {
 				t.Fatalf("settings did not save the flat preset: %+v", got)
 			}
