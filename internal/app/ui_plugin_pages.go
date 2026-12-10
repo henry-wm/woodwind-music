@@ -271,9 +271,6 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 		}
 		playlistsAdded := false
 		for i, item := range nav {
-			if item.Page == "recent" {
-				continue
-			}
 			target := route{page: pageBrowse, id: item.Page}
 			capability := "browse"
 			switch item.Builtin {
@@ -295,6 +292,9 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 			case "savedAlbums":
 				target = route{page: pageSavedAlbums}
 				capability = "savedAlbums"
+			}
+			if target.page == pageBrowse && (target.id == "daily" || target.id == "recent") {
+				continue // Daily picks live on Home, and account history is part of Recently Played.
 			}
 			if a.can(capability) {
 				title := item.Title

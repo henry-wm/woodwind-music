@@ -344,6 +344,18 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 	if ui.Exists("id:source-nav-5") || ui.Exists("text:酷狗概念版账号播放历史") {
 		t.Fatal("desktop sidebar should only show the unified Recently Played entry")
 	}
+	if ui.Exists("id:source-nav-1") {
+		t.Fatal("the sidebar repeats the daily picks from Home")
+	}
+	ui.Find("id:source-nav-2 >> text:排行榜")
+	ui.Find("id:desktop-home-scroll >> text:每日推荐")
+	ui.Press(`id:desktop-home-scroll >> label:"查看全部" >> nth=0`)
+	ui.WaitUntil(time.Second, func() bool {
+		r := a.route.GetUntracked()
+		return r.page == pageBrowse && r.id == "daily"
+	})
+	ui.WaitFor("text:完整列表第三首", time.Second)
+	ui.Press("id:source-nav-0")
 	ui.Find("id:desktop-home-scroll >> text:新歌速递")
 	ui.Find("id:desktop-compact-links")
 	for _, id := range []string{"desktop-link-charts", "desktop-link-fm", "desktop-link-discover", "desktop-link-audiobook"} {
