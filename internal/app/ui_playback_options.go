@@ -153,7 +153,7 @@ func (a *app) playbackAdjustmentDialog(p palette) core.Node {
 		case "speed":
 			title, body = i18n.T("Playback Speed"), a.playbackSpeedChoices(p, phone)
 		case "equalizer":
-			title, body = i18n.T("Equalizer"), a.playbackEqualizer(p, phone)
+			title, body = i18n.T("Equalizer"), a.equalizerPresetPicker(p, "playback")
 		case "crossfade":
 			title = i18n.T("Crossfade")
 			body = core.Dynamic(func(*core.Scope) core.Node {
@@ -193,14 +193,5 @@ func (a *app) playbackAdjustmentDialog(p palette) core.Node {
 			return sheet
 		}
 		return panel
-	})
-}
-
-func (a *app) playbackEqualizer(p palette, phone bool) core.Node {
-	return core.Dynamic(func(*core.Scope) core.Node {
-		a.rev.Get()
-		row := a.equalizerRow(phone, "playback")
-		return core.View{Style: core.Style{MinHeight: core.Pt(36), FlexShrink: core.NoShrink,
-			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{row.info(p), row.control(p)}}
 	})
 }
