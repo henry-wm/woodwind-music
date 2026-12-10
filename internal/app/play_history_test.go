@@ -10,6 +10,8 @@ import (
 	"github.com/HengWh/woodwind-music/internal/local"
 	"github.com/HengWh/woodwind-music/internal/music"
 	"github.com/HengWh/woodwind-music/internal/offline"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
 func TestPlayHistoryMigratesAndSurvivesCacheCleanup(t *testing.T) {
@@ -132,7 +134,7 @@ func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 	if !(onlineBounds.Origin.Y < localBounds.Origin.Y && localBounds.Origin.Y < accountBounds.Origin.Y) {
 		t.Fatalf("expected account history below device history: online=%+v local=%+v account=%+v", onlineBounds, localBounds, accountBounds)
 	}
-	merged := a.mergePhoneRecentTracks(a.recentTracks(0, ""), a.browses["recent"])
+	merged := a.mergeRecentTracks(a.recentTracks(0, ""), a.browses["recent"])
 	if len(merged) != 3 || merged[0].ID != "same" || merged[0].Source != src.Info().ID || merged[0].Album.ImageURL != src.art ||
 		merged[1].ID != "same" || merged[1].Source != local.ID || merged[2].ID != "account-only" {
 		t.Fatalf("unexpected merged recent tracks: %+v", merged)
@@ -202,6 +204,65 @@ func TestPhoneRecentKeepsDeviceHistoryWhenAccountHistoryFails(t *testing.T) {
 	if ui.Exists("id:phone-recent-retry-notice") || ui.Exists("id:phone-account-history") {
 		t.Fatal("device recent history should stay clean when account history fails")
 	}
+}
+
+func TestDesktopRecentlyPlayedMergesAccountHistory(t *testing.T) {
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+	var a *app
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = newApp(cx)
+		return a.view(cx)
+	}, nsgotest.Size(1180, 780), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "en"}))
+	src := makeDiscoverHomeSource(t, a.local)
+	id := src.Info().ID
+	src.errs["recent"] = os.ErrPermission
+	src.browses["recent"] = &music.Browse{Sections: []music.Section{{Tracks: []music.Track{
+		{ID: "shared", Name: "Account copy", Album: music.Album{ImageURL: src.art}},
+		{ID: "account-only", Name: "Account track", Album: music.Album{ImageURL: src.art}},
+	}}}}
+	a.post(func() {
+		a.sources.items[id] = src
+		a.switchSource(id)
+	})
+	ui.WaitUntil(2*time.Second, func() bool {
+		return a.source() == src && !a.homeBusy && !a.playlistsBusy && !a.likedBusy
+	})
+	src.mu.Lock()
+	recentCalls := src.calls["recent"]
+	src.mu.Unlock()
+	if recentCalls != 0 {
+		t.Fatalf("account history fetched before opening Recently Played: %d calls", recentCalls)
+	}
+
+	ui.Press("id:nav-recent")
+	ui.WaitFor("id:recent-retry", 2*time.Second)
+	src.mu.Lock()
+	delete(src.errs, "recent")
+	src.mu.Unlock()
+	ui.Press("id:recent-retry")
+	ui.WaitFor("text:Account track", 2*time.Second)
+
+	a.post(func() {
+		a.recordPlay(music.Track{ID: "shared", Source: local.ID, Name: "Local track"})
+		a.recordPlay(music.Track{ID: "shared", Source: id, Name: "Played on this device"})
+	})
+	ui.Settle()
+	if ui.Exists("text:Account copy") {
+		t.Fatal("account history duplicated a track already in device history")
+	}
+	online := reviewBounds(ui.Find("text:Played on this device"))
+	device := reviewBounds(ui.Find("text:Local track"))
+	account := reviewBounds(ui.Find("text:Account track"))
+	if !(online.Origin.Y < device.Origin.Y && device.Origin.Y < account.Origin.Y) {
+		t.Fatalf("expected account history after device history: online=%+v local=%+v account=%+v", online, device, account)
+	}
+
+	ui.DoublePress("text:Account track")
+	ui.WaitUntil(2*time.Second, func() bool {
+		current := a.pl.Current()
+		return current != nil && current.ID == "account-only" && current.Source == id &&
+			a.pl.Playing() && !a.pl.Loading()
+	})
 }
 
 type recentCoverLookupSource struct {

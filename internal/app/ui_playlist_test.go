@@ -67,7 +67,7 @@ func TestDesktopSidebarPlaylistsNavOrder(t *testing.T) {
 	ui.WaitUntil(time.Second, func() bool { return a.source().Info().ID == plug.Info().ID })
 	likedPlug := ui.Find("id:source-nav-1")
 	playlistsPlug := ui.Find("id:nav-playlists")
-	recentPlug := ui.Find("id:source-nav-2")
+	recentPlug := ui.Find("id:nav-recent")
 	if !(likedPlug.Frame.Origin.Y < playlistsPlug.Frame.Origin.Y && playlistsPlug.Frame.Origin.Y < recentPlug.Frame.Origin.Y) {
 		t.Fatalf("plugin nav-playlists Y=%v not between liked Y=%v and recent Y=%v",
 			playlistsPlug.Frame.Origin.Y, likedPlug.Frame.Origin.Y, recentPlug.Frame.Origin.Y)

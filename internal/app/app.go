@@ -680,6 +680,9 @@ func (a *app) reload() {
 				a.artists = map[string]*artistData{}
 				prevBrowses := a.browses
 				a.browses = map[string]*browseData{}
+				if d := prevBrowses["recent"]; d != nil && d.reloadGen == gen {
+					a.browses["recent"] = d
+				}
 				if a.phoneLayout(a.cx) {
 					for _, page := range phoneHomeExpandablePages(a.home) {
 						if d := prevBrowses[page]; d != nil && d.reloadGen == gen {
@@ -736,7 +739,7 @@ func (a *app) reloadPage(r route) {
 			a.prefetchPhoneHomeBrowses()
 		}
 	case pageRecent:
-		if a.phoneLayout(a.cx) && a.hasAccountPlayHistory() {
+		if a.hasAccountPlayHistory() {
 			a.loadBrowse("recent", false)
 		}
 	case pageLiked:

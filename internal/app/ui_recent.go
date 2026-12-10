@@ -22,7 +22,7 @@ func (a *app) hasAccountPlayHistory() bool {
 	if a.source() == a.local || !a.can("browse") {
 		return false
 	}
-	for _, item := range a.phoneNavigationItems() {
+	for _, item := range a.source().Info().Navigation {
 		if item.Page == "recent" {
 			return true
 		}
@@ -389,11 +389,11 @@ func samePrimaryArtist(a, b []music.Artist) bool {
 	return left != "" && strings.EqualFold(left, right)
 }
 
-func (a *app) mergePhoneRecentTracks(device []music.Track, account *browseData) []music.Track {
-	tracks := slices.Clone(device)
+func (a *app) mergeRecentTracks(device []music.Track, account *browseData) []music.Track {
 	if account == nil || account.browse == nil {
-		return tracks
+		return device
 	}
+	tracks := slices.Clone(device)
 	srcID := ""
 	if src := a.source(); src != a.local {
 		srcID = src.Info().ID
@@ -501,59 +501,54 @@ func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
 }
 
 func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
+	phone := a.phoneLayout(cx)
 	tracks := a.recentTracks(0, "")
-	var body []core.Node
-	if a.phoneLayout(cx) {
-		var account *browseData
-		accountLoading := false
-		if a.hasAccountPlayHistory() {
-			cx.Effect(func() {
-				if a.browses["recent"] == nil {
-					a.loadBrowse("recent", false)
-				}
-			})
-			account = a.browses["recent"]
-			accountLoading = account == nil || account.loading
-			tracks = a.mergePhoneRecentTracks(tracks, account)
-		}
-		tracks = a.enrichRecentTracks(tracks)
-		if len(tracks) > 0 {
-			snapshot := tracks
-			cx.Effect(func() {
-				a.cacheKnownRecentCovers(snapshot)
-				a.prefetchRecentCovers(snapshot)
-			})
-		}
-		if len(tracks) == 0 {
-			if accountLoading {
-				return a.pageScroll(p, a.phoneSkeletonRows(p, 4))
-			}
-			if account != nil && account.err != "" && a.account != nil {
-				return a.pageScroll(p, a.phoneNotice(p, "phone-recent-retry", i18n.T("Couldn't load this page"), account.err, func() {
-					a.loadBrowse("recent", true)
-					a.bump()
-				}))
-			}
-			return a.emptyNote(p, i18n.T("No playback history yet"), "")
-		}
-		body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true, doublePressPlay: true}))
-		if account != nil && account.loading {
-			body = append(body, a.phoneSkeletonRows(p, 2))
-		}
-		return a.pageScroll(p, body...)
-	}
-	tracks = a.enrichRecentTracks(tracks)
-	if len(tracks) > 0 {
-		snapshot := tracks
-		cx.Effect(func() {
-			a.cacheKnownRecentCovers(snapshot)
-			a.prefetchRecentCovers(snapshot)
-		})
+	var account *browseData
+	accountLoading := false
+	if a.hasAccountPlayHistory() {
+		account = a.browses["recent"]
+		accountLoading = account == nil || account.loading
+		tracks = a.mergeRecentTracks(tracks, account)
 	}
 	if len(tracks) == 0 {
+		if accountLoading {
+			if phone {
+				return a.pageScroll(p, a.phoneSkeletonRows(p, 4))
+			}
+			return a.loadingPage(p)
+		}
+		if account != nil && account.err != "" {
+			retry := func() {
+				a.loadBrowse("recent", true)
+				a.bump()
+			}
+			if !phone {
+				return a.pageScroll(p, a.titleBlock(p, i18n.T("Recently Played"), ""),
+					core.View{Style: core.Style{AlignItems: core.AlignStart, Gap: 8}, Children: []core.Node{
+						text(i18n.T("Couldn't load this page"), 14, core.FontWeightMedium, p.text),
+						text(account.err, 13, core.FontWeightNormal, p.muted),
+						a.settingsAction(p, i18n.T("Retry"), "recent-retry", false, retry),
+					}})
+			}
+			if a.account != nil {
+				return a.pageScroll(p, a.phoneNotice(p, "phone-recent-retry", i18n.T("Couldn't load this page"), account.err, retry))
+			}
+		}
 		return a.emptyNote(p, i18n.T("No playback history yet"), "")
 	}
-	body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
+
+	tracks = a.enrichRecentTracks(tracks)
+	cx.Effect(func() {
+		a.cacheKnownRecentCovers(tracks)
+		a.prefetchRecentCovers(tracks)
+	})
+	var body []core.Node
+	if !phone {
+		body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
+	}
 	body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true, doublePressPlay: true}))
+	if phone && accountLoading {
+		body = append(body, a.phoneSkeletonRows(p, 2))
+	}
 	return a.pageScroll(p, body...)
 }

@@ -271,6 +271,9 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 		}
 		playlistsAdded := false
 		for i, item := range nav {
+			if item.Page == "recent" {
+				continue
+			}
 			target := route{page: pageBrowse, id: item.Page}
 			capability := "browse"
 			switch item.Builtin {
@@ -312,9 +315,6 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 					default:
 						title = item.Page
 					}
-				}
-				if item.Page == "recent" {
-					title = a.accountPlayHistoryTitle()
 				}
 				id := fmt.Sprintf("source-nav-%d", i)
 				if target.page == pagePlaylists {

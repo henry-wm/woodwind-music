@@ -315,6 +315,7 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 	ui.WaitUntil(time.Second, func() bool { return !a.homeBusy })
 
 	src := makeDiscoverHomeSource(t, a.local)
+	src.browses["recent"] = &music.Browse{Sections: src.home.Sections[:1]}
 	a.post(func() {
 		a.set.Language = i18n.Chinese
 		a.applyLanguage()
@@ -331,6 +332,7 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 	}
 	ui.Press("id:daily")
 	ui.Find("id:track-local-play")
+	ui.WaitFor("id:track-recent-1", 2*time.Second)
 	if r := a.route.GetUntracked(); r.page != pageRecent {
 		t.Fatalf("the recent hero opened %+v", r)
 	}
@@ -339,7 +341,9 @@ func TestDesktopHomeCoverlessLinksRenderCompactAndKeepSections(t *testing.T) {
 		t.Fatal("desktop home showed the account's recent tracks")
 	}
 	ui.Find("id:nav-recent")
-	ui.Find("text:酷狗概念版账号播放历史")
+	if ui.Exists("id:source-nav-5") || ui.Exists("text:酷狗概念版账号播放历史") {
+		t.Fatal("desktop sidebar should only show the unified Recently Played entry")
+	}
 	ui.Find("id:desktop-home-scroll >> text:新歌速递")
 	ui.Find("id:desktop-compact-links")
 	for _, id := range []string{"desktop-link-charts", "desktop-link-fm", "desktop-link-discover", "desktop-link-audiobook"} {
