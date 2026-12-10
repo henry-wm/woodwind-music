@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -279,12 +280,7 @@ func (s storedScreen) renderDesktop(cx *core.Scope, searchRef *core.Ref) core.No
 				return a.storedPinnedBatchBar(p, false)
 			}),
 		}},
-		core.Dynamic(func(cx *core.Scope) core.Node {
-			a.rev.Get()
-			a.diskRev.Get()
-			a.diskUI.query.Get()
-			return a.storedBody(cx, p, false)
-		}),
+		a.storedContent(cx, p, false),
 	}}
 }
 
@@ -324,12 +320,7 @@ func (s storedScreen) renderPhone(cx *core.Scope, searchRef *core.Ref) core.Node
 				return a.storedPinnedBatchBar(p, true)
 			}),
 		}},
-		core.Dynamic(func(cx *core.Scope) core.Node {
-			a.rev.Get()
-			a.diskRev.Get()
-			a.diskUI.query.Get()
-			return a.storedBody(cx, p, true)
-		}),
+		a.storedContent(cx, p, true),
 	}}
 }
 
@@ -745,49 +736,97 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 	}
 }
 
-func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
+type storedPageContent struct {
+	hasRecords bool
+	records    []offline.Record
+	tracks     []music.Track
+	groups     []storedGroup
+	groupName  string
+	details    *offline.Record
+	detailArt  string
+}
+
+func (a *app) storedContent(cx *core.Scope, p palette, phone bool) core.Node {
 	u := &a.diskUI
 	if u.tasks {
-		return a.storedScroll(p, a.storedTasks(p, phone))
+		return core.Dynamic(func(*core.Scope) core.Node {
+			a.diskRev.Get()
+			return a.storedScroll(p, a.storedTasks(p, phone))
+		})
 	}
-	all := a.disk.List()
-	var body []core.Node
-
-	if u.view != "" && u.group == "" {
-		filtered := a.storedFilter(all)
-		groups := a.storedGroupsWithArt(filtered, u.view)
-		if phone {
-			var size int64
-			for _, r := range filtered {
-				size += r.Size()
+	content := core.NewMemoFunc(cx, func() (view storedPageContent) {
+		a.diskRev.Get()
+		all := a.disk.List()
+		view.hasRecords = len(all) > 0
+		grid := u.view != "" && u.group == ""
+		if grid {
+			view.records = a.storedFilter(all)
+		} else {
+			records, chosen := a.storedVisible(all)
+			view.records = records
+			if chosen != nil {
+				view.groupName = chosen.name
 			}
-			body = append(body, core.Text{Content: i18n.Tf("%d songs available on this device", len(filtered)) + " · " + bytesLabel(size),
+		}
+		// Played already informed the sort. A newer timestamp alone doesn't
+		// change what these rows show.
+		for i := range view.records {
+			view.records[i].Played = 0
+		}
+		if grid {
+			view.groups = a.storedGroupsWithArt(view.records, u.view)
+		} else {
+			view.tracks = a.storedTracks(view.records)
+			if !phone && u.details != "" {
+				for _, record := range all {
+					if record.ID == u.details {
+						record.Played = 0
+						view.details = &record
+						view.detailArt = a.disk.Track(record).Album.ImageURL
+						break
+					}
+				}
+			}
+		}
+		return view
+	}, func(previous, next storedPageContent) bool {
+		return reflect.DeepEqual(previous, next)
+	})
+	return core.Dynamic(func(*core.Scope) core.Node {
+		return a.storedBody(p, content.Get(), phone)
+	})
+}
+
+func (a *app) storedBody(p palette, content storedPageContent, phone bool) core.Node {
+	u := &a.diskUI
+	records, tracks := content.records, content.tracks
+	var body []core.Node
+	var size int64
+	for _, r := range records {
+		size += r.Size()
+	}
+	if u.view != "" && u.group == "" {
+		if phone {
+			body = append(body, core.Text{Content: i18n.Tf("%d songs available on this device", len(records)) + " · " + bytesLabel(size),
 				Style: core.Style{FontSize: phoneFontCaption, Color: p.muted, Margin: core.Edges{Bottom: 6}}})
 		}
-		if len(groups) == 0 {
-			if len(all) == 0 {
+		if len(content.groups) == 0 {
+			if !content.hasRecords {
 				body = append(body, a.emptyNote(p, i18n.T("No downloaded music yet"), i18n.T("Play online music to cache it, or choose Keep Offline from a song's menu.")))
 			} else {
 				body = append(body, a.emptyNote(p, i18n.T("No downloaded songs match"), i18n.T("Try another search.")))
 			}
 		} else {
-			body = append(body, a.storedGroupGrid(p, groups, u.view))
+			body = append(body, a.storedGroupGrid(p, content.groups, u.view))
 		}
 		return a.storedScroll(p, body...)
-	}
-
-	records, chosen := a.storedVisible(all)
-	tracks := a.storedTracks(records)
-	var size int64
-	for _, r := range records {
-		size += r.Size()
 	}
 
 	if phone {
 		if u.view != "" && u.group != "" {
 			groupName := i18n.T("Downloaded Music")
-			if chosen != nil {
-				groupName = chosen.name
+			if content.groupName != "" {
+				groupName = content.groupName
 			}
 			body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Margin: core.Edges{Bottom: 10}}, Children: []core.Node{
 				base.Button{TestID: "stored-group-back", Label: i18n.T("Back"),
@@ -803,16 +842,12 @@ func (a *app) storedBody(cx *core.Scope, p palette, phone bool) core.Node {
 			Style: core.Style{FontSize: phoneFontCaption, Color: p.muted, Margin: core.Edges{Bottom: 10}}})
 	}
 
-	if !phone && u.details != "" {
-		for _, r := range all {
-			if r.ID == u.details {
-				body = append(body, a.storedInfo(p, r))
-			}
-		}
+	if content.details != nil {
+		body = append(body, a.storedInfo(p, *content.details, content.detailArt))
 	}
 
 	if len(records) == 0 {
-		if len(all) == 0 {
+		if !content.hasRecords {
 			body = append(body, a.emptyNote(p, i18n.T("No downloaded music yet"), i18n.T("Play online music to cache it, or choose Keep Offline from a song's menu.")))
 		} else {
 			body = append(body, a.emptyNote(p, i18n.T("No downloaded songs match"), i18n.T("Try another search.")))
@@ -1296,8 +1331,7 @@ func (a *app) storedMenu(tr music.Track) []core.Node {
 	return items
 }
 
-func (a *app) storedInfo(p palette, r offline.Record) core.Node {
-	tr := a.disk.Track(r)
+func (a *app) storedInfo(p palette, r offline.Record, artwork string) core.Node {
 	var metaLines []core.Node
 	metaLines = append(metaLines, text(i18n.T("Music source")+" · "+a.storedSourceLabel(r), 12.5, core.FontWeightNormal, p.muted))
 	for _, v := range r.Variants {
@@ -1318,7 +1352,7 @@ func (a *app) storedInfo(p palette, r offline.Record) core.Node {
 		CornerRadius: 12, Gap: 10, Margin: core.Edges{Left: 12, Right: 12, Bottom: 12},
 	}, Children: []core.Node{
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
-			a.cover(p, tr.Album.ImageURL, 44, 8),
+			a.cover(p, artwork, 44, 8),
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2}, Children: []core.Node{
 				core.Text{Content: savedName(r), MaxLines: 1, Style: core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: p.text}},
 				core.Text{Content: r.Track.ArtistNames() + " · " + r.Track.Album.Name, MaxLines: 1, Style: core.Style{FontSize: 12.5, Color: p.muted}},

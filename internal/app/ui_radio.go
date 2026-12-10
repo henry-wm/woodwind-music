@@ -226,16 +226,37 @@ func (a *app) stationsTitle() string {
 	return i18n.T("Radio")
 }
 
+type radioTrackView struct {
+	current func() *music.Track
+	active  func() bool
+	artwork func() string
+}
+
 func (a *app) stationsPage(cx *core.Scope, p palette, r route) core.Node {
 	d := a.extra[r]
 	if d == nil || d.busy && !d.loaded {
 		return a.loadingPage(p)
 	}
+	radio := core.NewMemo(cx, func() string { a.playRev.Get(); return a.pl.Radio() })
 	return core.Dynamic(func(cx *core.Scope) core.Node {
-		a.playRev.Get()
-		a.artRev.Get()
 		few := len(d.stations) > 1 && len(d.stations) <= maxSwitchedStations
-		src, playing, _ := radioParts(a.pl.Radio())
+		src, playing, label := radioParts(radio.Get())
+		current := func() *music.Track {
+			a.playRev.Get()
+			a.diskRev.Get()
+			if src == a.source().Info().ID {
+				return a.pl.Current()
+			}
+			return nil
+		}
+		active := core.NewMemo(cx, func() bool { return current() != nil })
+		artwork := core.NewMemo(cx, func() string {
+			if tr := current(); tr != nil {
+				return tr.Album.ImageURL
+			}
+			return ""
+		})
+		track := radioTrackView{current: current, active: active.Get, artwork: artwork.Get}
 		_, starting, _ := radioParts(a.radioStarting)
 		for i, st := range d.stations {
 			if a.radioStarting != "" && st.ID == starting || a.radioStarting == "" && src == a.source().Info().ID && st.ID == playing {
@@ -244,7 +265,7 @@ func (a *app) stationsPage(cx *core.Scope, p palette, r route) core.Node {
 		}
 		d.stationAt = max(0, min(d.stationAt, len(d.stations)-1))
 		if a.phoneLayout(cx) {
-			return a.phoneRadioPage(cx, p, d, r)
+			return core.Dynamic(func(cx *core.Scope) core.Node { return a.phoneRadioPage(cx, p, d, r, track) })
 		}
 		heading := []core.Node{core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
 			a.titleBlock(p, a.stationsTitle(), i18n.T("Music without end")),
@@ -265,7 +286,9 @@ func (a *app) stationsPage(cx *core.Scope, p palette, r route) core.Node {
 			body = append(body, a.emptyNote(p, i18n.T("No stations yet"), ""))
 		}
 		if len(d.stations) > 0 {
-			body = append(body, a.radioCard(cx, p, d.stations[d.stationAt]))
+			body = append(body, core.Dynamic(func(cx *core.Scope) core.Node {
+				return a.radioCard(cx, p, d.stations[d.stationAt], track, label)
+			}))
 			if len(d.stations) > maxSwitchedStations {
 				body = append(body, core.View{Style: core.Style{Margin: core.Edges{Top: 28, Bottom: 14}}, Children: []core.Node{text(i18n.T("Stations"), 20, core.FontWeightBold, p.text)}},
 					a.cardGrid(p, len(d.stations), func(i int) core.Node { return a.stationCard(p, d.stations[i]) }))
@@ -299,15 +322,11 @@ func (a *app) stationSwitch(p palette, d *extraData) core.Node {
 }
 
 // Match MyGo's 320-point card and 232-point cover, stacking vertically on phones.
-func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Node {
+func (a *app) radioCard(cx *core.Scope, p palette, first music.Station, track radioTrackView, label string) core.Node {
 	white, dark := core.RGB(0xffffff), core.RGB(0x1d1d1f)
 	ink := palette{sidebar: white.Faded(.12), faint: white.Faded(.3), hover: white.Faded(.1), press: white.Faded(.16)}
-	src, _, label := radioParts(a.pl.Radio())
-	var tr *music.Track
-	if src == a.source().Info().ID {
-		tr = a.pl.Current()
-	}
-	if tr == nil {
+	active := track.active()
+	if !active {
 		label = first.Name
 	}
 	phone := a.phoneLayout(cx)
@@ -318,23 +337,27 @@ func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Nod
 	} else if cx.Env().Window().Width < 1050 {
 		coverSize, pad, gap = 200, 28, 24
 	}
-	children := []core.Node{}
-	if tr != nil && tr.Album.ImageURL != "" {
-		children = append(children, a.sourceImage(core.Image{Source: imageSource(tr.Album.ImageURL), ResizeMode: core.Cover, BlurRadius: 60, FadeDuration: 300 * time.Millisecond,
-			Style: core.Style{Position: core.Absolute, Top: core.Pt(-40), Left: core.Pt(-40), Right: core.Pt(-40), Bottom: core.Pt(-40), Opacity: core.Alpha(.7)}}))
-	}
+	children := []core.Node{core.Dynamic(func(*core.Scope) core.Node {
+		artwork := track.artwork()
+		if artwork == "" {
+			return core.Group{}
+		}
+		return a.sourceImage(core.Image{Source: imageSource(artwork), ResizeMode: core.Cover, BlurRadius: 60, FadeDuration: 300 * time.Millisecond,
+			Style: core.Style{Position: core.Absolute, Top: core.Pt(-40), Left: core.Pt(-40), Right: core.Pt(-40), Bottom: core.Pt(-40), Opacity: core.Alpha(.7)}})
+	})}
 	children = append(children, core.View{Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
 		Gradients: []core.Gradient{core.LinearGradient(90, core.RGBA(0x000000, .35), core.RGBA(0x000000, .1))}, PointerEvents: core.PointerEventsNone}})
 	info := []core.Node{core.View{Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
 		icon(lucide.Radio(), 14, white.Faded(.75)), text(label, 12, core.FontWeightSemibold, white.Faded(.75)),
 	}}}
-	name := i18n.T("Hear something new")
-	if tr != nil {
-		name = tr.Name
-	}
-	info = append(info, core.Text{TestID: "radio-title", Content: name, MaxLines: 2,
+	info = append(info, core.Text{TestID: "radio-title", ContentFunc: func() string {
+		if tr := track.current(); tr != nil {
+			return tr.Name
+		}
+		return i18n.T("Hear something new")
+	}, MaxLines: 2,
 		Style: core.Style{FontSize: titleSize, FontWeight: core.FontWeight(800), LetterSpacing: -.6, LineHeightMultiple: 1.2, Color: white}})
-	if tr == nil {
+	if !active {
 		if first.Description != "" {
 			info = append(info, core.Text{Content: first.Description, MaxLines: 2, Style: core.Style{FontSize: 13.5, Color: white.Faded(.75)}})
 		}
@@ -346,31 +369,32 @@ func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Nod
 		button.TestID, button.Disabled = "radio-start", func() bool { return a.radioStarting != "" }
 		info = append(info, core.View{Style: core.Style{Margin: core.Edges{Top: 18}, AlignItems: core.AlignStart}, Children: []core.Node{button}})
 	} else {
-		status := core.Text{Spans: a.artistSpans(p, *tr, 14, white.Faded(.7)), MaxLines: 1, Style: core.Style{FontSize: 14, Color: white.Faded(.7)}}
-		if a.pl.Loading() {
-			status.Content, status.Spans = i18n.T("Buffering…"), nil
-		} else if a.pl.Err() != "" {
-			status.Content, status.Spans = a.pl.Err(), nil
-		}
-		info = append(info, status)
-		glyph := transportPlay
-		if a.pl.Playing() {
-			glyph = transportPause
-		}
+		info = append(info, core.Dynamic(func(*core.Scope) core.Node {
+			a.playRev.Get()
+			status := core.Text{MaxLines: 1, Style: core.Style{FontSize: 14, Color: white.Faded(.7)}}
+			if a.pl.Loading() {
+				status.Content = i18n.T("Buffering…")
+			} else if err := a.pl.Err(); err != "" {
+				status.Content = err
+			} else if tr := track.current(); tr != nil {
+				status.Spans = a.artistSpans(p, *tr, 14, white.Faded(.7))
+			}
+			return status
+		}))
 		controls := []core.Node{}
 		if a.can("like") {
-			color, heart := white.Faded(.8), lucideHeart
-			if a.isTrackLiked(*tr) {
-				color, heart = white, filledHeart
-			}
-			controls = append(controls, base.Button{TestID: "radio-like", Label: i18n.T("Like"), OnPress: func(core.PressEvent) { a.toggleTrackLike(*tr) },
-				Style:    core.Style{Width: core.Pt(44), Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Hover: &core.Style{Background: ink.hover}},
-				Children: []core.Node{icon(heart, 20, color)}})
+			controls = append(controls, a.radioLikeButton(track.current, white, ink.hover, false))
 		}
 		controls = append(controls, base.Button{TestID: "radio-play", Label: i18n.T("Play/Pause"), OnPress: func(core.PressEvent) { a.toggle() },
 			Style: core.Style{Width: core.Pt(56), Height: core.Pt(56), CornerRadius: 28, Background: white, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				Transition: core.Transition{Duration: 180 * time.Millisecond, Properties: core.TransitionTransform}, Hover: &core.Style{Transform: core.Transform{ScaleX: 1.05, ScaleY: 1.05}}, Active: &core.Style{Transform: core.Transform{ScaleX: .92, ScaleY: .92}}},
-			Children: []core.Node{icon(glyph, 22, dark)}},
+			Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
+				a.playRev.Get()
+				if a.pl.Playing() {
+					return transportPause
+				}
+				return transportPlay
+			}, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22), Color: dark}}}},
 			base.Button{TestID: "radio-next", Label: i18n.T("Next"), OnPress: func(core.PressEvent) { a.pl.Next(); a.heartbeat() },
 				Style:    core.Style{Width: core.Pt(44), Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Hover: &core.Style{Background: ink.hover}},
 				Children: []core.Node{icon(transportNext, 20, white.Faded(.8))}})
@@ -385,7 +409,7 @@ func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Nod
 		contentStyle.Height = core.Pct(100)
 	}
 	children = append(children, core.View{Style: contentStyle, Children: []core.Node{
-		a.radioCovers(ink, tr, coverSize), core.View{Style: infoStyle, Children: info},
+		a.radioCovers(cx, ink, active, track.artwork, coverSize), core.View{Style: infoStyle, Children: info},
 	}})
 	style := core.Style{CornerRadius: 24, Overflow: core.Hidden, Background: core.RGB(0x232328),
 		Gradients: []core.Gradient{core.LinearGradient(135, core.RGB(0x793e43), core.RGB(0x39284f))},
@@ -398,30 +422,81 @@ func (a *app) radioCard(cx *core.Scope, p palette, first music.Station) core.Nod
 
 var filledHeart = transportIcon(`<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>`)
 
-func (a *app) radioCovers(p palette, tr *music.Track, size core.Points) core.Node {
+func (a *app) radioLikeButton(current func() *music.Track, white, hover core.Color, phone bool) core.Node {
+	liked := func() bool {
+		a.rev.Get()
+		tr := current()
+		return tr != nil && a.isTrackLiked(*tr)
+	}
+	width, size := core.Points(44), core.Points(20)
+	muted := white.Faded(.8)
+	style := core.Style{Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 24, Hover: &core.Style{Background: hover}}
+	if phone {
+		width, size, muted = 48, 24, white
+		style.Hover, style.Active = nil, &core.Style{Background: hover}
+	}
+	style.Width = core.Pt(width)
+	return base.Button{TestID: "radio-like", Label: i18n.T("Like"), Selected: liked,
+		OnPress: func(core.PressEvent) {
+			if tr := current(); tr != nil {
+				a.toggleTrackLike(*tr)
+			}
+		},
+		Style: style,
+		Children: []core.Node{core.Icon{SVGFunc: func() *core.SVG {
+			if liked() {
+				return filledHeart
+			}
+			return lucideHeart
+		}, Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), Color: muted}, StyleFunc: func() core.Style {
+			if liked() {
+				return core.Style{Color: white}
+			}
+			return core.Style{}
+		}}}}
+}
+
+func (a *app) radioCovers(cx *core.Scope, p palette, active bool, artwork func() string, size core.Points) core.Node {
 	var covers []core.Node
-	if tr != nil {
-		covers = append(covers, core.Dynamic(func(cx *core.Scope) core.Node {
+	if active {
+		nextCover := core.NewMemo(cx, func() (cover struct {
+			present bool
+			url     string
+		}) {
+			a.playRev.Get()
 			a.modeRev.Get()
+			a.diskRev.Get()
 			order, at := a.pl.PlayOrder()
-			if at < 0 || at+1 >= len(order) {
+			if at >= 0 && at+1 < len(order) {
+				cover.present, cover.url = true, a.pl.Queue()[order[at+1]].Album.ImageURL
+			}
+			return cover
+		})
+		covers = append(covers, core.Dynamic(func(*core.Scope) core.Node {
+			next := nextCover.Get()
+			if !next.present {
 				return core.Group{}
 			}
-			next := a.pl.Queue()[order[at+1]]
 			return core.View{TestID: "radio-next-cover", Style: core.Style{Position: core.Absolute, Top: core.Pt(16), Left: core.Pt(36),
 				Width: core.Pt(size - 32), Height: core.Pt(size - 32), CornerRadius: 14, Opacity: core.Alpha(.55), Transform: core.Transform{Rotate: 6, TranslateX: 14},
-				Shadows: []core.BoxShadow{{Offset: core.Point{Y: 10}, Blur: 24, Spread: -8, Color: core.RGBA(0x000000, .4)}}}, Children: []core.Node{a.cover(p, next.Album.ImageURL, size-32, 14)}}
+				Shadows: []core.BoxShadow{{Offset: core.Point{Y: 10}, Blur: 24, Spread: -8, Color: core.RGBA(0x000000, .4)}}}, Children: []core.Node{a.cover(p, next.url, size-32, 14)}}
 		}))
 	}
 	front := core.View{TestID: "radio-cover", Style: core.Style{Width: core.Pt(size), Height: core.Pt(size), CornerRadius: 16, Background: p.sidebar,
 		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Transition: core.Transition{Duration: 600 * time.Millisecond, Properties: core.TransitionTransform},
 		Shadows: []core.BoxShadow{{Offset: core.Point{Y: 20}, Blur: 44, Spread: -10, Color: core.RGBA(0x000000, .55)}}}}
-	if tr == nil {
+	if !active {
 		front.Children = []core.Node{icon(lucide.Radio(), 64, core.RGBA(0xffffff, .85))}
 	} else {
-		front.Children = []core.Node{a.cover(p, tr.Album.ImageURL, size, 16)}
-		if !a.pl.Playing() {
-			front.Style.Transform = core.Transform{ScaleX: .94, ScaleY: .94}
+		front.Children = []core.Node{core.Dynamic(func(*core.Scope) core.Node {
+			return a.cover(p, artwork(), size, 16)
+		})}
+		front.StyleFunc = func() core.Style {
+			a.playRev.Get()
+			if !a.pl.Playing() {
+				return core.Style{Transform: core.Transform{ScaleX: .94, ScaleY: .94}}
+			}
+			return core.Style{}
 		}
 	}
 	covers = append(covers, front)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 
@@ -537,8 +538,13 @@ func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 		return a.emptyNote(p, i18n.T("No playback history yet"), "")
 	}
 
-	tracks = a.enrichRecentTracks(tracks)
+	enriched := core.NewMemoFunc(cx, func() []music.Track {
+		return a.enrichRecentTracks(tracks)
+	}, func(previous, next []music.Track) bool {
+		return reflect.DeepEqual(previous, next)
+	})
 	cx.Effect(func() {
+		tracks := enriched.Get()
 		a.cacheKnownRecentCovers(tracks)
 		a.prefetchRecentCovers(tracks)
 	})
@@ -546,7 +552,9 @@ func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 	if !phone {
 		body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
 	}
-	body = append(body, a.trackList(p, tracks, songListOptions{covers: true, album: true, compact: true, doublePressPlay: true}))
+	body = append(body, core.Dynamic(func(*core.Scope) core.Node {
+		return a.trackList(p, enriched.Get(), songListOptions{covers: true, album: true, compact: true, doublePressPlay: true})
+	}))
 	if phone && accountLoading {
 		body = append(body, a.phoneSkeletonRows(p, 2))
 	}

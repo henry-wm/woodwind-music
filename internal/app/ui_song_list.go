@@ -330,12 +330,12 @@ func (a *app) trackRows(p palette, rows func() *songRows, options songListOption
 			if a.phoneLayout(cx) {
 				return a.phoneTrackCell(cx, p, tracks, row, options.playlist, originalIndex, options.doublePressPlay)
 			}
-			return core.Dynamic(func(*core.Scope) core.Node {
+			return core.Dynamic(func(cx *core.Scope) core.Node {
 				list, i := tracks(), row.Index()
 				if i < 0 || i >= len(list) {
 					return core.Group{}
 				}
-				r := a.trackRow(p, list, i, options.covers, options.album, false, options.doublePressPlay)
+				r := a.trackRow(cx, p, list, i, options.covers, options.album, false, options.doublePressPlay)
 				return ui.ContextMenu{Trigger: r, Children: a.liveTrackMenu(list[i], options.playlist, originalIndex(i))}
 			})
 		},
