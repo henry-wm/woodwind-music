@@ -293,6 +293,9 @@ func (a *app) sourceNavigation(p palette, r route, phone bool) []core.Node {
 				target = route{page: pageSavedAlbums}
 				capability = "savedAlbums"
 			}
+			if target.page == pageBrowse && target.id == "daily" {
+				continue // Daily picks are available from Home.
+			}
 			if a.can(capability) {
 				title := item.Title
 				if title == "" {
