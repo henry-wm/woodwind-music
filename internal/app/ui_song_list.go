@@ -419,10 +419,8 @@ func (b songBrowser) controls(p palette, v *songIndexViewport, sticky bool, opti
 					Style: core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: p.text}},
 				icon(lucideChevronDown, 11, p.muted),
 			}},
-			PopupStyle: core.Style{MinWidth: core.Pt(150), Direction: core.Column, Background: ui.Alpha(p.popupBg, 1),
-				BorderWidth: 1, BorderColor: p.popupBorder, CornerRadius: 10, Padding: core.All(4),
-				ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}},
-			Children: items,
+			PopupStyle: dropdownPopupStyle(p).Merge(core.Style{MinWidth: core.Pt(150), Direction: core.Column}),
+			Children:   items,
 		},
 	}}
 }

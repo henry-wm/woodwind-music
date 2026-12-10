@@ -688,7 +688,7 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 		border = p.accent.Faded(0.32)
 		fg = p.accent
 	}
-	return base.Select{
+	return anchoredSelect{
 		Label: label, TestID: id,
 		Items: func() []base.SelectItem {
 			items := make([]base.SelectItem, len(options))
@@ -726,9 +726,8 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 			core.Text{TestID: id + "-label", Content: title, MaxLines: 1, Style: core.Style{FontSize: fontSize, FontWeight: core.FontWeightMedium, Color: fg}},
 			icon(lucideChevronDown, 11, fg),
 		}},
-		PopupStyle: core.Style{MinWidth: core.Pt(150), Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
-			CornerRadius: 10, Padding: core.All(4), ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}},
-		ListStyle: core.Style{MaxHeight: core.Pt(280)}, Margin: 8,
+		PopupStyle: dropdownPopupStyle(p).Merge(core.Style{MinWidth: core.Pt(150)}),
+		ListStyle:  core.Style{MaxHeight: core.Pt(280)},
 		ItemStyle: core.Style{MinHeight: core.Pt(itemHeight), JustifyContent: core.JustifyCenter, Padding: core.Symmetric(4, 8), CornerRadius: 6,
 			Focus: &core.Style{Background: p.accent, Color: p.onAccent}, Color: p.text},
 		RenderItem: func(e base.SelectEntry) core.Node {

@@ -228,7 +228,7 @@ func (a *app) playlistsSortSelect(p palette, options []ui.Option[string]) core.N
 		border = p.accent.Faded(0.32)
 		fg = p.accent
 	}
-	return base.Select{
+	return anchoredSelect{
 		Label: i18n.T("Sort"), TestID: "playlists-sort",
 		Items: func() []base.SelectItem {
 			items := make([]base.SelectItem, len(options))
@@ -258,9 +258,8 @@ func (a *app) playlistsSortSelect(p palette, options []ui.Option[string]) core.N
 			core.Text{Content: options[chosen].Label, MaxLines: 1, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: fg}},
 			icon(lucideChevronDown, 11, fg),
 		}},
-		PopupStyle: core.Style{MinWidth: core.Pt(150), Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
-			CornerRadius: 10, Padding: core.All(4), ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}},
-		ListStyle: core.Style{MaxHeight: core.Pt(240)}, Margin: 8,
+		PopupStyle: dropdownPopupStyle(p).Merge(core.Style{MinWidth: core.Pt(150)}),
+		ListStyle:  core.Style{MaxHeight: core.Pt(240)},
 		ItemStyle: core.Style{MinHeight: core.Pt(30), JustifyContent: core.JustifyCenter, Padding: core.Symmetric(4, 8), CornerRadius: 6,
 			Focus: &core.Style{Background: p.accent, Color: p.onAccent}, Color: p.text},
 		RenderItem: func(e base.SelectEntry) core.Node {

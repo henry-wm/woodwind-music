@@ -49,15 +49,14 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 		valueColor = p.muted
 		align = core.TextAlignEnd
 	}
-	popupStyle := core.Style{Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 8,
-		Padding: core.All(4), ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}}
+	popupStyle := dropdownPopupStyle(p)
 	listStyle := core.Style{MaxHeight: core.Pt(280)}
 	if s.Presentation == base.PresentSheet {
-		popupStyle = core.Style{Background: p.sidebar, CornerRadii: core.Corners{TopLeft: 20, TopRight: 20},
+		popupStyle = core.Style{Background: popupStyle.Background, CornerRadii: core.Corners{TopLeft: 20, TopRight: 20},
 			Padding: core.All(12), PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: core.EnvSafeArea, Bottom: core.EnvSafeArea}}
 		listStyle.MaxHeight = core.Pt(360)
 	}
-	return base.Select{Label: s.Label, TestID: s.TestID, Disabled: s.Disabled, Presentation: s.Presentation,
+	return anchoredSelect{Label: s.Label, TestID: s.TestID, Disabled: s.Disabled, Presentation: s.Presentation,
 		Items: func() []base.SelectItem {
 			items := make([]base.SelectItem, len(s.Options))
 			for i, o := range s.Options {
@@ -85,7 +84,7 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 			icon(lucideChevronDown, 11, p.muted),
 		}},
 		PopupStyle: popupStyle, BackdropStyle: core.Style{Background: core.RGBA(0x000000, .45)},
-		ListStyle: listStyle, Margin: 8,
+		ListStyle: listStyle,
 		ItemStyle: core.Style{MinHeight: core.Pt(height), Padding: core.Symmetric(3, 7), CornerRadius: 5,
 			Focus: &core.Style{Background: p.accent, Color: p.onAccent}, Color: p.text},
 		RenderItem: func(e base.SelectEntry) core.Node {
