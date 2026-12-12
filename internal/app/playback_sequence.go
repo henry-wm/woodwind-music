@@ -14,9 +14,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/HengWh/woodwind-music/internal/pcm"
+	"github.com/HengWh/woodwind-music/internal/pcm/codec"
 	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/audio/sequence"
-	"github.com/nsgo-dev/nsgo/audio/sequence/codec"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/music"
@@ -38,12 +39,12 @@ type sequenceOutput struct {
 	sink                         pcmSink
 	openSinkFn                   func(audio.OutputConfig) (pcmSink, error)
 	openSrcFn                    func(context.Context, music.Stream, int) (sequence.Source, error)
-	mixer                        sequence.Mixer
+	mixer                        pcm.Mixer
 	current, queued              *sequenceTrack
 	overlap                      time.Duration
 	volume, gain, nextGain       float64
 	speed                        float64
-	fadeOut                      *sequence.VolumeRamp
+	fadeOut                      *pcm.VolumeRamp
 	stop                         func() bool
 	paused, usingLegacy, running bool
 }
@@ -262,7 +263,7 @@ func (o *sequenceOutput) setEqualizer(gains eqGains) {
 	for i, g := range gains {
 		values[i] = float64(max(-12, min(12, g)))
 	}
-	if eq, err := sequence.NewEqualizer(pcmRate, values); err == nil {
+	if eq, err := pcm.NewEqualizer(pcmRate, values); err == nil {
 		o.mixer.SetEqualizer(eq)
 	}
 }

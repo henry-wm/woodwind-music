@@ -83,10 +83,10 @@ func TestPlaybackOptionsAudioAdjustmentsAcrossLayouts(t *testing.T) {
 				}
 			}
 
-			ui.Scroll("id:playback-adjustment-scroll", 1000)
 			lastOption := "playback-equalizer-preset-spoken-word"
 			spokenWord := i18n.T("Spoken Word")
 			if tc.os == core.OSAndroid {
+				ui.Scroll("id:playback-adjustment-scroll", 1000)
 				phoneWithin(t, ui, lastOption, tc.width, 568)
 			}
 			ui.Press("id:" + lastOption)

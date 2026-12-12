@@ -6,7 +6,7 @@ version: 0.4.0
 build_number: 400
 
 android:
-  background_audio: true
+  media_playback: true
   loopback_cleartext: true
 
 icon:

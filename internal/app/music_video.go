@@ -171,7 +171,7 @@ func (a *app) openMV(track music.Track, src music.MVSource, id string) {
 			if u.Scheme == "http" || len(stream.Headers) > 0 {
 				relay, err := audiostream.Open(a.cx.Context(), audiostream.Source{
 					URI:     stream.URL,
-					Headers: mapToHTTPHeader(stream.Headers),
+					Headers: stream.Headers,
 				})
 				if err != nil {
 					a.failMV(r)

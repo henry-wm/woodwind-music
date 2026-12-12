@@ -2,7 +2,7 @@
 
 ## 获取源码
 
-需要 **Go 1.27.4 或更高版本**。NSGo 通过 Go Modules 获取，版本固定为 [go.mod](../go.mod) 中的 **v0.5.0**，无需单独克隆框架。
+需要 **Go 1.27.5 或更高版本**。NSGo 通过 Go Modules 获取，版本固定为 [go.mod](../go.mod) 中的 **v0.6.0**，无需单独克隆框架。
 
 macOS、Windows 和安卓共用 PCM 解码、混音和均衡器，通过 NSGo 的 `audio.NewOutput` 播放。共享解码器未覆盖的格式交给 NSGo `audio.Player`。安卓前台服务管理后台播放、音频焦点和系统媒体控制。木听风共用队列、歌词、下载缓存和会话恢复逻辑，通过本机范围读取把插件音频交给平台播放器。系统媒体控制和桌面歌词透明浮窗使用 NSGo 接口，Windows 托盘由项目维护。
 
@@ -43,7 +43,7 @@ go run scripts/package-windows.go
 
 ## Android 移动端构建
 
-Android 直接使用 NSGo 标准独立打包（通过 `nsgo.yaml` 开启 `android.background_audio` 与 `android.loopback_cleartext`，不再维护自有 Java 宿主和重打包脚本）：
+Android 直接使用 NSGo 标准独立打包（通过 `nsgo.yaml` 开启 `android.media_playback` 与 `android.loopback_cleartext`，不再维护自有 Java 宿主和重打包脚本）：
 
 ```sh
 go tool nsgo build -target android_arm64

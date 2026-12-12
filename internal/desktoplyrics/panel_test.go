@@ -59,13 +59,13 @@ func (f *panelFixture) flush(t *testing.T) {
 			if batch := tree.Commit(); batch != nil {
 				changed = true
 				for _, item := range batch.Items {
-					if item.Surface != nil {
-						f.initialPointer = item.Surface.PointerEvents
+					if surface := item.Surface(); surface != nil {
+						f.initialPointer = surface.PointerEvents
 					}
-					if item.Window != nil {
-						f.lastPointer = item.Window.PointerEvents
-						if item.Window.Frame.Move {
-							f.frame = item.Window.Frame
+					if window := item.Window(); window != nil {
+						f.lastPointer = window.PointerEvents
+						if window.Frame.Move {
+							f.frame = window.Frame
 						}
 					}
 				}

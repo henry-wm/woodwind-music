@@ -1,7 +1,6 @@
 package app
 
 import (
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -48,7 +47,7 @@ func (o *audioOutput) OpenFallbackStream(st music.Stream, at time.Duration, paus
 	if needsStreamAdapter(o.cx.Env().OS(), st) {
 		spec := audiostream.Source{
 			URI:     st.URL,
-			Headers: mapToHTTPHeader(st.Headers),
+			Headers: st.Headers,
 		}
 		if st.OpenAudio != nil && !strings.HasPrefix(st.URL, "content://") {
 			spec.URI = ""
@@ -135,17 +134,6 @@ func needsStreamAdapter(osName core.OS, st music.Stream) bool {
 		}
 	}
 	return false
-}
-
-func mapToHTTPHeader(headers map[string]string) http.Header {
-	if len(headers) == 0 {
-		return nil
-	}
-	out := make(http.Header, len(headers))
-	for k, v := range headers {
-		out.Set(k, v)
-	}
-	return out
 }
 
 func (o *audioOutput) SetPaused(paused bool) {

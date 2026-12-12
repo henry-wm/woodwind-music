@@ -2,10 +2,10 @@
 
 Wood & Wind Music uses NSGo's standard standalone Android package with no custom Java host or custom APK builder.
 
-## Capabilities provided by NSGo
+## Playback and storage
 
-- **Audio & gapless PCM pipeline**: `audio/sequence`, `audio/sequence/codec` (MP3, FLAC, Ogg Vorbis, AAC-LC, WAV), `audio/sequence.Equalizer` / `ReplayGain` / `VolumeRamp`, and `audio/stream` + `audio.Player` for authenticated streams and fallback formats.
-- **Background playback & system media controls**: enabled via `android.background_audio: true` and `android.loopback_cleartext: true` in `nsgo.yaml`, backed by NSGo's `NowPlaying` (`MediaSession`) and `PlaybackService` (`mediaPlayback` foreground service).
+- **Audio & gapless PCM pipeline**: `audio/sequence`, `internal/pcm/codec` (MP3, FLAC, Ogg Vorbis, AAC-LC), `internal/pcm.Equalizer` / `ReplayGain` / `VolumeRamp`, and `audio/stream` + `audio.Player` for authenticated streams and fallback formats.
+- **Background playback & system media controls**: enabled via `android.media_playback: true` and `android.loopback_cleartext: true` in `nsgo.yaml`, backed by NSGo's `NowPlaying` (`MediaSession`) and `MediaPlaybackService` (`mediaPlayback` foreground service).
 - **Local library SAF grants**: persisted document trees managed through NSGo's `PickDirectories(..., Persist: true)`, `OpenDirectory`, and `ReleaseDirectory`.
 
 ## Build and install

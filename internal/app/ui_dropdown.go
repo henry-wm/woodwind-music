@@ -23,7 +23,7 @@ func (s anchoredSelect) Render(cx *core.Scope) core.Node {
 	if !ok || s.Presentation == base.PresentSheet {
 		return node
 	}
-	// NSGo v0.5.0 aligns the selected row over the trigger even when
+	// NSGo v0.6.0 aligns the selected row over the trigger even when
 	// Placement is set. Clear the popup overlay's cover anchor so NSGo
 	// uses Placement while retaining the Select's selection and keyboard handling.
 	for i, child := range root.Children {

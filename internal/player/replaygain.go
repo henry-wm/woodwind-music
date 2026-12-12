@@ -1,7 +1,7 @@
 package player
 
 import (
-	"github.com/nsgo-dev/nsgo/audio/sequence"
+	"github.com/HengWh/woodwind-music/internal/pcm"
 
 	"github.com/HengWh/woodwind-music/internal/music"
 )
@@ -30,5 +30,5 @@ func replayGain(st *music.Stream, mode ReplayGainMode) float64 {
 	} else if !st.GainValid && gain == 0 && peak <= 0 {
 		return 1
 	}
-	return float64(sequence.ReplayGain(gain, peak, normPreamp))
+	return float64(pcm.ReplayGain(gain, peak, normPreamp))
 }
