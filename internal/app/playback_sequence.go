@@ -47,6 +47,7 @@ type sequenceOutput struct {
 	fadeOut                      *pcm.VolumeRamp
 	stop                         func() bool
 	paused, usingLegacy, running bool
+	audioEnabled                 bool
 }
 
 type sequenceTrack struct {
@@ -488,6 +489,13 @@ func (o *sequenceOutput) openSink() {
 			o.sink = sink
 		}
 		return
+	}
+	if !o.audioEnabled {
+		o.audioEnabled = true
+		// NSGo v0.6.0's core.Scope.NewAudioOutput omits enableService(AudioEnabler.EnableAudio),
+		// leaving Android's msgAudioOutputReport reply handler unregistered until another audio
+		// API enables it. OnInterruption invokes observeAudio -> EnableAudio unconditionally.
+		audio.OnInterruption(o.cx, func(audio.Interruption) {})
 	}
 	sink, err := audio.NewOutput(o.cx, cfg)
 	if err == nil {

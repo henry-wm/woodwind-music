@@ -282,10 +282,21 @@ func (a *app) playlistsBody(cx *core.Scope, p palette) core.Node {
 		return a.loadingPage(p)
 	}
 	if a.playlistsErr != "" && len(a.mine) == 0 {
+		title := i18n.T("Couldn't refresh your playlists")
+		detail := a.playlistsErr
+		action := a.storedPillButton(p, "playlists-retry", lucideRefreshCw, i18n.T("Retry"), true, false, false, a.reload)
+		if a.playlistsSignIn && a.can("signIn") {
+			title = i18n.Tf("Sign in to %s to see this", a.source().Info().Name)
+			if a.playlistsReason != "" {
+				detail = a.playlistsReason
+			}
+			src := a.source()
+			action = a.storedPillButton(p, "playlists-signin", lucideUser, i18n.T("Sign In"), true, false, false, func() { a.signInSource(src) })
+		}
 		return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(40), Gap: 10}, Children: []core.Node{
-			text(i18n.T("Couldn't refresh your playlists"), 18, core.FontWeightSemibold, p.text),
-			core.Text{Content: a.playlistsErr, Style: core.Style{MaxWidth: core.Pt(420), FontSize: 13.5, Color: p.muted, TextAlign: core.TextAlignCenter}},
-			a.storedPillButton(p, "playlists-retry", lucideRefreshCw, i18n.T("Retry"), true, false, false, a.reload),
+			text(title, 18, core.FontWeightSemibold, p.text),
+			core.Text{Content: detail, Style: core.Style{MaxWidth: core.Pt(420), FontSize: 13.5, Color: p.muted, TextAlign: core.TextAlignCenter}},
+			action,
 		}}
 	}
 	if len(a.mine) == 0 {
@@ -306,10 +317,19 @@ func (a *app) playlistsBody(cx *core.Scope, p palette) core.Node {
 	filtered := a.filteredPlaylists()
 	var body []core.Node
 	if a.playlistsErr != "" {
+		msg := a.playlistsErr
+		action := a.storedPillButton(p, "playlists-retry", lucideRefreshCw, i18n.T("Retry"), false, false, false, a.reload)
+		if a.playlistsSignIn && a.can("signIn") {
+			if a.playlistsReason != "" {
+				msg = a.playlistsReason
+			}
+			src := a.source()
+			action = a.storedPillButton(p, "playlists-signin", lucideUser, i18n.T("Sign In"), false, false, false, func() { a.signInSource(src) })
+		}
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween,
 			Gap: 12, Padding: core.Symmetric(10, 14), Margin: core.Edges{Bottom: 14}, CornerRadius: 10, Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline}, Children: []core.Node{
-			core.Text{Content: a.playlistsErr, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}},
-			a.storedPillButton(p, "playlists-retry", lucideRefreshCw, i18n.T("Retry"), false, false, false, a.reload),
+			core.Text{Content: msg, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}},
+			action,
 		}})
 	}
 	if len(filtered) == 0 {

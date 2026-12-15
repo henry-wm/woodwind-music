@@ -29,13 +29,16 @@ func (a *app) phoneSkeleton(p palette, featured bool) core.Node {
 	return a.pageScroll(p, body...)
 }
 func (a *app) phoneNotice(p palette, id, title, detail string, retry func()) core.Node {
+	return a.phoneNoticeAction(p, id, title, detail, i18n.T("Retry"), retry)
+}
+func (a *app) phoneNoticeAction(p palette, id, title, detail, actionLabel string, action func()) core.Node {
 	// Full service errors belong in a detail sheet. The page keeps a short,
 	// actionable status without replacing its already loaded music.
 	return core.View{TestID: id + "-notice", Style: core.Style{Padding: core.All(12), Gap: 6, CornerRadius: 12, Background: p.sidebar, Margin: core.Edges{Bottom: 12}}, Children: []core.Node{
 		text(title, phoneFontBody, core.FontWeightMedium, p.text),
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 			base.Button{TestID: id + "-details", Label: i18n.T("Details"), OnPress: func(core.PressEvent) { a.phoneMessage = detail; a.openPhoneSheet("message") }, Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(48), JustifyContent: core.JustifyCenter}, Children: []core.Node{text(i18n.T("Details"), phoneFontCaption, core.FontWeightNormal, p.muted)}},
-			base.Button{TestID: id, Label: i18n.T("Retry"), OnPress: func(core.PressEvent) { retry() }, Style: core.Style{MinHeight: core.Pt(48), Padding: core.Symmetric(0, 14), CornerRadius: 10, Background: p.hover, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{text(i18n.T("Retry"), phoneFontBody, core.FontWeightMedium, p.text)}},
+			base.Button{TestID: id, Label: actionLabel, OnPress: func(core.PressEvent) { action() }, Style: core.Style{MinHeight: core.Pt(48), Padding: core.Symmetric(0, 14), CornerRadius: 10, Background: p.hover, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{text(actionLabel, phoneFontBody, core.FontWeightMedium, p.text)}},
 		}},
 	}}
 }

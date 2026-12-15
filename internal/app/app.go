@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -348,9 +349,11 @@ type app struct {
 	homeCache     homeDiskCache
 	homeBusy      bool
 	homeErr       string
-	playlistsBusy bool
-	playlistsErr  string
-	likedBusy     bool
+	playlistsBusy   bool
+	playlistsErr    string
+	playlistsSignIn bool
+	playlistsReason string
+	likedBusy       bool
 	sourceHomes   map[string]sourceHomeSnapshot
 	mine          []music.Playlist
 	liked         []music.Track
@@ -678,7 +681,8 @@ func (a *app) applyLanguage() {
 // reload refreshes Home and the sidebar's collections independently.
 func (a *app) reload() {
 	a.playlistsBusy, a.likedBusy = true, true
-	a.playlistsErr = ""
+	a.playlistsErr, a.playlistsReason = "", ""
+	a.playlistsSignIn = false
 	a.reloadGen++
 	gen, src := a.reloadGen, a.source()
 	a.reloadHome()
@@ -720,6 +724,12 @@ func (a *app) reload() {
 		publish(func() {
 			a.playlistsBusy = false
 			a.playlistsErr = sourceLoadError(err)
+			a.playlistsSignIn = errors.Is(err, music.ErrSignIn)
+			a.playlistsReason = ""
+			if a.playlistsSignIn {
+				a.playlistsReason = music.Reason(err)
+				a.setAccount(src, nil)
+			}
 			if err == nil {
 				a.mine = lists
 			}

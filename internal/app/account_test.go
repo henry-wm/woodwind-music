@@ -281,3 +281,47 @@ export function home() { return { title: "Home", sections: [] }; }
 	a.post(func() { a.keepPluginSetting(a.plugins[0], "platform", "standard") })
 	ui.WaitUntil(2*time.Second, func() bool { return a.account != nil && a.account.Name == "User-standard" })
 }
+
+type expiredPlaylistsSource struct {
+	music.Source
+	signInCalls int
+}
+
+func (s *expiredPlaylistsSource) Info() music.Info {
+	return music.Info{ID: "expired-playlists", Name: "Kugou Lite"}
+}
+func (s *expiredPlaylistsSource) Can(name string) bool {
+	return name == "account" || name == "signIn" || name == "playlists"
+}
+func (s *expiredPlaylistsSource) Account() (*music.Account, error) {
+	return &music.Account{ID: "u1", Name: "Cached User"}, nil
+}
+func (s *expiredPlaylistsSource) Playlists() ([]music.Playlist, error) {
+	return nil, music.Fail(music.ErrSignIn, "Session expired, please sign in again")
+}
+func (s *expiredPlaylistsSource) SignIn() (*music.Account, error) {
+	s.signInCalls++
+	return &music.Account{ID: "u1", Name: "Signed User"}, nil
+}
+
+// When loading playlists fails with ErrSignIn, the phone Library must surface
+// the sign-in reason and a direct Sign In action instead of a generic Retry.
+func TestPhoneLibraryExpiredSignInShowsSignInAction(t *testing.T) {
+	ui, a := startPhone(t)
+	src := &expiredPlaylistsSource{Source: a.local}
+	a.post(func() {
+		a.sources.items[src.Info().ID] = src
+		a.switchSource(src.Info().ID)
+	})
+	ui.Press("id:phone-tab-library")
+	ui.WaitUntil(2*time.Second, func() bool { return !a.playlistsBusy && ui.Exists("id:phone-library-signin") })
+	if a.account != nil {
+		t.Fatal("expired playlist session left stale signed-in account cached")
+	}
+	if !ui.Exists(`text:"Session expired, please sign in again"`) {
+		t.Fatal("expected sign-in expiration reason to be visible on phone library")
+	}
+	if ui.Exists("id:phone-library-retry") {
+		t.Fatal("expected Sign In action instead of generic Retry when ErrSignIn is returned")
+	}
+}

@@ -564,6 +564,13 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 		}})
 		if a.playlistsBusy && len(a.mine) == 0 {
 			body = append(body, a.phoneSkeletonRows(p, 2))
+		} else if a.playlistsSignIn && a.can("signIn") {
+			title := a.playlistsReason
+			if title == "" {
+				title = i18n.Tf("Sign in to %s to see this", a.source().Info().Name)
+			}
+			src := a.source()
+			body = append(body, a.phoneNoticeAction(p, "phone-library-signin", title, a.playlistsErr, i18n.T("Sign In"), func() { a.signInSource(src) }))
 		} else if a.playlistsErr != "" {
 			body = append(body, a.phoneNotice(p, "phone-library-retry", i18n.T("Couldn't refresh your playlists"), a.playlistsErr, a.reload))
 		}
