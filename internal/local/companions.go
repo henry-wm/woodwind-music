@@ -114,7 +114,7 @@ func (s *Source) refreshCompanions() {
 	}
 	s.cat.Store(s.buildCatalog(entries))
 	s.catalogMu.Unlock()
-	s.notify()
+	s.notifyContent()
 }
 
 // Complete runs on a background goroutine after playback starts. It only asks

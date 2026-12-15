@@ -770,10 +770,12 @@ func (a *app) savePluginSetting(p *plugin.Plugin, key, value string, done func(e
 			}
 			a.forgetSourceHome(p.Info().ID)
 			if a.source() == p {
+				a.mine, a.liked = nil, nil
+				a.likedNewestFirst = false
+				a.likedSet = map[string]bool{}
 				a.reload()
 			}
-			a.invalidateAccount(p)
-			a.loadAccount(p)
+			a.refreshAccount(p)
 			a.bump()
 		})
 	}()

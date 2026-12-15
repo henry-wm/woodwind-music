@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/url"
 	"runtime"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	_ "golang.org/x/image/webp"
@@ -29,6 +30,15 @@ func imageSource(url string) core.ImageSource {
 		}
 	}
 	return core.Src(url)
+}
+
+// coverFadeDuration skips the opacity fade for local files already on disk
+// so cached downloaded covers and local artwork do not flash gray on load.
+func coverFadeDuration(raw string) time.Duration {
+	if _, ok := music.PathOf(raw); ok {
+		return 0
+	}
+	return 160 * time.Millisecond
 }
 
 // coverTint returns the most vivid color of the cover at url, loading it if

@@ -67,6 +67,12 @@ func (a *app) phoneHome(cx *core.Scope, p palette) core.Node {
 			return a.phoneContinueListening(cx, p, row.section, row.index)
 		}
 		return core.Group{}
+	}), core.Dynamic(func(*core.Scope) core.Node {
+		a.homeRev.Get()
+		if a.source() != a.local || a.local == nil || a.local.TrackCount() == 0 {
+			return core.Group{}
+		}
+		return a.phoneLocalQuickAccess(p, "phone-home-")
 	}))
 	body = append(body, a.homeRows(true, func(_ *core.Scope, r homeSectionRow) core.Node {
 		if r.expandLink.Page != "" && !sectionHasItems(r.section) {
@@ -543,7 +549,11 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 	}
 	body = append(body, core.View{TestID: "phone-library-hero", Style: core.Style{
 		Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 2},
-	}, Children: cards}, a.phoneRecentCard(cx, p))
+	}, Children: cards})
+	if a.source() == a.local {
+		body = append(body, a.phoneLocalQuickAccess(p, "phone-"))
+	}
+	body = append(body, a.phoneRecentCard(cx, p))
 
 	if a.can("playlists") || a.can("createPlaylist") || len(a.mine) > 0 {
 		body = append(body, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Margin: core.Edges{Top: 14, Bottom: 6}}, Children: []core.Node{
@@ -568,6 +578,58 @@ func (a *app) phoneLibrary(cx *core.Scope, p palette) core.Node {
 	}
 
 	return a.pageScroll(p, body...)
+}
+
+func (a *app) phoneLocalQuickAccess(p palette, idPrefix string) core.Node {
+	background, border := phoneSettingsCardSurface(p)
+	count := 0
+	if a.local != nil {
+		count = a.local.TrackCount()
+	}
+	items := []struct {
+		id, title, sub string
+		glyph          *core.SVG
+	}{
+		{"songs", i18n.T("Songs"), i18n.Songs(count), lucideNote},
+		{"albums", i18n.T("Albums"), "", lucideDisc},
+		{"artists", i18n.T("Artists"), "", lucideUser},
+	}
+	cards := make([]core.Node, 0, len(items))
+	for _, item := range items {
+		pageID := item.id
+		labels := []core.Node{
+			core.Text{Content: item.title, MaxLines: 1, Style: core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightMedium, Color: p.text}},
+		}
+		if item.sub != "" {
+			labels = append(labels, core.Text{Content: item.sub, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}})
+		}
+		cards = append(cards, base.Button{
+			TestID: idPrefix + pageID,
+			Label:  item.title,
+			OnPress: func(core.PressEvent) {
+				a.open(route{page: pageBrowse, id: pageID})
+			},
+			Style: core.Style{
+				FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(74),
+				Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+				Gap: 6, Padding: core.Symmetric(10, 6), CornerRadius: 14,
+				Background: background, BorderWidth: 0.75, BorderColor: border,
+				BackdropFilters: p.frostFilters(14), Active: &core.Style{Opacity: core.Alpha(0.78)},
+			},
+			Children: []core.Node{
+				core.View{Style: core.Style{
+					Width: core.Pt(32), Height: core.Pt(32), CornerRadius: 10, Background: p.accentSoft,
+					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+				}, Children: []core.Node{icon(item.glyph, 17, p.accent)}},
+				core.View{Style: core.Style{AlignItems: core.AlignCenter, Gap: 2, MinWidth: core.Pt(0)}, Children: labels},
+			},
+		})
+	}
+	return core.View{
+		TestID: idPrefix + "local-library",
+		Style:  core.Style{Direction: core.Row, Gap: 8, Margin: core.Edges{Top: 12}},
+		Children: cards,
+	}
 }
 
 func phoneLibraryCollectionCard(p palette, id, title, count string, glyph *core.SVG, open func()) core.Node {

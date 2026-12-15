@@ -38,6 +38,19 @@ func (a *app) invalidateAccount(src music.Source) {
 	s.busy = false
 }
 
+// refreshAccount discards cached account state (for example after changing a
+// plugin setting such as Kugou's Standard/Concept platform) and queries again.
+func (a *app) refreshAccount(src music.Source) {
+	a.invalidateAccount(src)
+	s := a.accountState(src)
+	s.account = nil
+	s.asked = false
+	if a.source() == src {
+		a.account = nil
+	}
+	a.loadAccount(src)
+}
+
 func (a *app) setAccount(src music.Source, account *music.Account) {
 	a.invalidateAccount(src)
 	s := a.accountState(src)

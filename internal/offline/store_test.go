@@ -603,3 +603,25 @@ func TestMissingPinnedAudioCreatesRepairTask(t *testing.T) {
 		t.Fatal("missing saved audio was still reported as available", tasks)
 	}
 }
+
+func TestDetectAudioID3PaddingAndFooter(t *testing.T) {
+	// ID3v2.3 tag + 16 zero-padding bytes + MPEG frame header.
+	id3Padded := append([]byte{'I', 'D', '3', 3, 0, 0, 0, 0, 0, 4, 1, 2, 3, 4}, make([]byte, 16)...)
+	id3Padded = append(id3Padded, 0xff, 0xfb, 0x90, 0x64)
+	if typ, err := DetectAudio(bytes.NewReader(id3Padded), int64(len(id3Padded))); err != nil || typ != "mp3" {
+		t.Fatalf("padded ID3 mp3 = %q, %v", typ, err)
+	}
+
+	// ID3v2.4 tag with footer flag (0x10) + FLAC header.
+	id3FooterFLAC := append([]byte{'I', 'D', '3', 4, 0, 0x10, 0, 0, 0, 0}, make([]byte, 10)...)
+	id3FooterFLAC = append(id3FooterFLAC, 'f', 'L', 'a', 'C', 0, 0, 0, 0)
+	if typ, err := DetectAudio(bytes.NewReader(id3FooterFLAC), int64(len(id3FooterFLAC))); err != nil || typ != "flac" {
+		t.Fatalf("ID3v2.4 footer flac = %q, %v", typ, err)
+	}
+
+	// HTML error page must still be rejected.
+	html := []byte("<html><body>403 Forbidden</body></html>")
+	if _, err := DetectAudio(bytes.NewReader(html), int64(len(html))); err == nil {
+		t.Fatal("HTML response was accepted as audio")
+	}
+}

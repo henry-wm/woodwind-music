@@ -36,7 +36,7 @@ func kugouHomeSource(id, source string) string {
 	for _, name := range []string{"daily", "lists", "fresh"} {
 		body = strings.Replace(body, "if ("+name+".length)", "if ("+name+"?.length)", 1)
 	}
-	body = strings.Replace(body, "subtitle: vip || undefined, sections", "sections, incomplete: !daily || !lists || !fresh", 1)
+	body = strings.Replace(body, "subtitle: vip || undefined, sections", "sections, incomplete: !daily || !lists || !fresh, error: errors.find(Boolean) || undefined", 1)
 	return source + kugouHomeBridge + body + "\n}\n" + rights
 }
 
@@ -58,10 +58,16 @@ export async function __woodwindHomePart({ part }) {
     const vip = await claimVip(false).catch(() => null);
     return { subtitle: vip || undefined };
   }
+  const errors = [];
+  const capture = (e) => {
+    const msg = e && typeof e === "object" ? String(e.message || "") : String(e || "");
+    if (msg) errors.push(msg);
+    return null;
+  };
   const [daily, lists, fresh] = await Promise.all([
-    dailyTracks().catch(() => null),
-    recommendedPlaylists().catch(() => null),
-    newSongs().catch(() => null),
+    dailyTracks().catch(capture),
+    recommendedPlaylists().catch(capture),
+    newSongs().catch(capture),
   ]);
   const sections = [];
 `
@@ -69,6 +75,7 @@ export async function __woodwindHomePart({ part }) {
 type kugouHomeResult struct {
 	music.Browse
 	Incomplete bool
+	Error      string
 }
 
 // WithHomeRecentSection keeps the Kugou discovery layout available for the
@@ -109,11 +116,10 @@ func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, er
 	preview(p.WithHomeRecentSection(&primary.Browse))
 
 	details := <-done
-	if details.err != nil {
-		return nil, details.err
-	}
 	home := primary.Browse
-	home.Subtitle = details.page.Subtitle
+	if details.err == nil {
+		home.Subtitle = details.page.Subtitle
+	}
 	if p.Can(kugouHomeRights) {
 		var rights music.Browse
 		if err := p.call(kugouHomeRights, home.Sections, &rights); err == nil {
@@ -123,7 +129,7 @@ func (p *Plugin) HomeWithPreview(preview func(*music.Browse)) (*music.Browse, er
 	}
 	page := p.WithHomeRecentSection(&home)
 	if primary.Incomplete {
-		return page, music.ErrUnavailable
+		return page, music.Fail(music.ErrUnavailable, strings.TrimSpace(primary.Error))
 	}
 	return page, nil
 }

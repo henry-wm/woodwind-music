@@ -246,3 +246,38 @@ func TestPluginAccountFailedSignInCanRetry(t *testing.T) {
 		}
 	}
 }
+
+// Changing a plugin setting (such as switching Kugou between Standard and
+// Concept) must re-query account() instead of keeping the stale account.
+func TestPluginSettingChangeRefreshesAccount(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+	path := filepath.Join(dir, "plugins", "platform-test")
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"plugin.json": `{"id":"platform-test","name":"Platform Test","main":"index.js","settings":[{"key":"platform","label":"Platform","type":"select","options":[{"value":"concept","label":"Concept"},{"value":"standard","label":"Standard"}]}]}`,
+		"index.js": `
+export function account() {
+  const mode = host.setting("platform") || "concept";
+  return { id: mode, name: "User-" + mode };
+}
+export function setSetting() {}
+export function home() { return { title: "Home", sections: [] }; }
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(path, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var a *app
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node { a = newApp(cx); return a.view(cx) }, nsgotest.Size(1180, 780))
+	defer a.closePlugins()
+	a.post(func() { a.switchSource("platform-test") })
+	ui.WaitUntil(2*time.Second, func() bool { return a.account != nil && a.account.Name == "User-concept" })
+
+	a.post(func() { a.keepPluginSetting(a.plugins[0], "platform", "standard") })
+	ui.WaitUntil(2*time.Second, func() bool { return a.account != nil && a.account.Name == "User-standard" })
+}

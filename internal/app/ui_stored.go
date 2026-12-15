@@ -737,6 +737,10 @@ func (a *app) storedFilterSelect(p palette, id, label string, value *string, pho
 }
 
 type storedPageContent struct {
+	tasks      bool
+	view       string
+	group      string
+	sort       string
 	hasRecords bool
 	records    []offline.Record
 	tracks     []music.Track
@@ -746,16 +750,35 @@ type storedPageContent struct {
 	detailArt  string
 }
 
+type storedViewLayout struct {
+	tasks  bool
+	grid   bool
+	empty  bool
+	hasAny bool
+	pinyin bool
+}
+
+func normalizeStoredRecord(r offline.Record) offline.Record {
+	r.Played = 0
+	r.CoverState = ""
+	r.LyricsState = ""
+	r.Lyrics = nil
+	r.CoverURL = ""
+	return r
+}
+
 func (a *app) storedContent(cx *core.Scope, p palette, phone bool) core.Node {
 	u := &a.diskUI
-	if u.tasks {
-		return core.Dynamic(func(*core.Scope) core.Node {
-			a.diskRev.Get()
-			return a.storedScroll(p, a.storedTasks(p, phone))
-		})
-	}
 	content := core.NewMemoFunc(cx, func() (view storedPageContent) {
+		a.rev.Get()
 		a.diskRev.Get()
+		if u.query != nil {
+			u.query.Get()
+		}
+		view.tasks, view.view, view.group, view.sort = u.tasks, u.view, u.group, u.sort
+		if u.tasks {
+			return view
+		}
 		all := a.disk.List()
 		view.hasRecords = len(all) > 0
 		grid := u.view != "" && u.group == ""
@@ -768,10 +791,11 @@ func (a *app) storedContent(cx *core.Scope, p palette, phone bool) core.Node {
 				view.groupName = chosen.name
 			}
 		}
-		// Played already informed the sort. A newer timestamp alone doesn't
-		// change what these rows show.
+		// Normalize fields that do not affect the list presentation so
+		// playback timestamps or background companion updates never rebuild
+		// the list.
 		for i := range view.records {
-			view.records[i].Played = 0
+			view.records[i] = normalizeStoredRecord(view.records[i])
 		}
 		if grid {
 			view.groups = a.storedGroupsWithArt(view.records, u.view)
@@ -792,38 +816,86 @@ func (a *app) storedContent(cx *core.Scope, p palette, phone bool) core.Node {
 	}, func(previous, next storedPageContent) bool {
 		return reflect.DeepEqual(previous, next)
 	})
-	return core.Dynamic(func(*core.Scope) core.Node {
-		return a.storedBody(p, content.Get(), phone)
+	layout := core.NewMemo(cx, func() storedViewLayout {
+		c := content.Get()
+		if c.tasks {
+			return storedViewLayout{tasks: true}
+		}
+		grid := c.view != "" && c.group == ""
+		if grid {
+			return storedViewLayout{grid: true, empty: len(c.groups) == 0, hasAny: c.hasRecords}
+		}
+		return storedViewLayout{
+			empty:  len(c.records) == 0,
+			hasAny: c.hasRecords,
+			pinyin: c.sort == "pinyin" && len(c.tracks) >= minSongBrowseCount,
+		}
+	})
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		mode := layout.Get()
+		if mode.tasks {
+			return core.Dynamic(func(*core.Scope) core.Node {
+				a.diskRev.Get()
+				return a.storedScroll(p, a.storedTasks(p, phone))
+			})
+		}
+		if mode.grid {
+			return core.Dynamic(func(*core.Scope) core.Node {
+				c := content.Get()
+				return a.storedGridBody(p, c, phone)
+			})
+		}
+		if mode.empty {
+			return core.Dynamic(func(*core.Scope) core.Node {
+				c := content.Get()
+				return a.storedEmptyBody(p, c, phone)
+			})
+		}
+		return a.storedSongsBody(cx, p, content, mode.pinyin, phone)
 	})
 }
 
-func (a *app) storedBody(p palette, content storedPageContent, phone bool) core.Node {
-	u := &a.diskUI
-	records, tracks := content.records, content.tracks
-	var body []core.Node
+func storedTotalSize(records []offline.Record) int64 {
 	var size int64
 	for _, r := range records {
 		size += r.Size()
 	}
-	if u.view != "" && u.group == "" {
-		if phone {
-			body = append(body, core.Text{Content: i18n.Tf("%d songs available on this device", len(records)) + " · " + bytesLabel(size),
-				Style: core.Style{FontSize: phoneFontCaption, Color: p.muted, Margin: core.Edges{Bottom: 6}}})
-		}
-		if len(content.groups) == 0 {
-			if !content.hasRecords {
-				body = append(body, a.emptyNote(p, i18n.T("No downloaded music yet"), i18n.T("Play online music to cache it, or choose Keep Offline from a song's menu.")))
-			} else {
-				body = append(body, a.emptyNote(p, i18n.T("No downloaded songs match"), i18n.T("Try another search.")))
-			}
-		} else {
-			body = append(body, a.storedGroupGrid(p, content.groups, u.view))
-		}
-		return a.storedScroll(p, body...)
-	}
+	return size
+}
 
+func (a *app) storedGridBody(p palette, content storedPageContent, phone bool) core.Node {
+	var body []core.Node
 	if phone {
-		if u.view != "" && u.group != "" {
+		body = append(body, core.Text{Content: i18n.Tf("%d songs available on this device", len(content.records)) + " · " + bytesLabel(storedTotalSize(content.records)),
+			Style: core.Style{FontSize: phoneFontCaption, Color: p.muted, Margin: core.Edges{Bottom: 6}}})
+	}
+	if len(content.groups) == 0 {
+		if !content.hasRecords {
+			body = append(body, a.emptyNote(p, i18n.T("No downloaded music yet"), i18n.T("Play online music to cache it, or choose Keep Offline from a song's menu.")))
+		} else {
+			body = append(body, a.emptyNote(p, i18n.T("No downloaded songs match"), i18n.T("Try another search.")))
+		}
+	} else {
+		body = append(body, a.storedGroupGrid(p, content.groups, content.view))
+	}
+	return a.storedScroll(p, body...)
+}
+
+func (a *app) storedEmptyBody(p palette, content storedPageContent, phone bool) core.Node {
+	body := a.storedSongsHeaderNodes(p, content, phone)
+	if !content.hasRecords {
+		body = append(body, a.emptyNote(p, i18n.T("No downloaded music yet"), i18n.T("Play online music to cache it, or choose Keep Offline from a song's menu.")))
+	} else {
+		body = append(body, a.emptyNote(p, i18n.T("No downloaded songs match"), i18n.T("Try another search.")))
+	}
+	return a.storedScroll(p, body...)
+}
+
+func (a *app) storedSongsHeaderNodes(p palette, content storedPageContent, phone bool) []core.Node {
+	u := &a.diskUI
+	var body []core.Node
+	if phone {
+		if content.view != "" && content.group != "" {
 			groupName := i18n.T("Downloaded Music")
 			if content.groupName != "" {
 				groupName = content.groupName
@@ -838,45 +910,71 @@ func (a *app) storedBody(p palette, content storedPageContent, phone bool) core.
 					FontSize: phoneFontSection, FontWeight: core.FontWeightSemibold, Color: p.text}},
 			}})
 		}
-		body = append(body, core.Text{Content: i18n.Tf("%d songs available on this device", len(records)) + " · " + bytesLabel(size),
+		body = append(body, core.Text{Content: i18n.Tf("%d songs available on this device", len(content.records)) + " · " + bytesLabel(storedTotalSize(content.records)),
 			Style: core.Style{FontSize: phoneFontCaption, Color: p.muted, Margin: core.Edges{Bottom: 10}}})
 	}
-
 	if content.details != nil {
 		body = append(body, a.storedInfo(p, *content.details, content.detailArt))
 	}
+	return body
+}
 
-	if len(records) == 0 {
-		if !content.hasRecords {
-			body = append(body, a.emptyNote(p, i18n.T("No downloaded music yet"), i18n.T("Play online music to cache it, or choose Keep Offline from a song's menu.")))
-		} else {
-			body = append(body, a.emptyNote(p, i18n.T("No downloaded songs match"), i18n.T("Try another search.")))
-		}
-		return a.storedScroll(p, body...)
-	}
-
+func (a *app) storedSongsBody(cx *core.Scope, p palette, content *core.Memo[storedPageContent], pinyin, phone bool) core.Node {
+	header := core.Dynamic(func(*core.Scope) core.Node {
+		return core.Group(a.storedSongsHeaderNodes(p, content.Get(), phone))
+	})
 	list := core.List{
-		Count:         func() int { return len(records) },
-		Key:           func(i int) any { return records[i].ID },
+		Count: func() int { return len(content.Get().records) },
+		Key: func(i int) any {
+			records := content.Get().records
+			if i < 0 || i >= len(records) {
+				return i
+			}
+			return records[i].ID
+		},
 		EstimatedSize: a.trackRowHeight(),
 		Viewport:      core.ListViewportParent,
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
-			return core.Dynamic(func(cx *core.Scope) core.Node {
-				return a.storedRow(p, records, tracks, row.Index(), phone)
-			})
+			return a.storedCell(cx, p, content, row, phone)
 		},
 	}
-	if u.sort == "pinyin" && len(tracks) >= minSongBrowseCount {
+	if pinyin {
 		list.Ref = new(core.Ref)
-		jumps := songJumps(len(tracks), func(i int) string { return music.PinyinTitle(tracks[i].Name).Letter })
-		body = append(body, core.Dynamic(func(cx *core.Scope) core.Node {
-			songIndexViewportKey.Use(cx).add(cx, &songIndexTarget{list: list.Ref, jumps: func() []songJump { return jumps },
+		jumps := core.NewMemoFunc(cx, func() []songJump {
+			tracks := content.Get().tracks
+			return songJumps(len(tracks), func(i int) string { return music.PinyinTitle(tracks[i].Name).Letter })
+		}, func(previous, next []songJump) bool {
+			return reflect.DeepEqual(previous, next)
+		})
+		indexed := core.Dynamic(func(cx *core.Scope) core.Node {
+			songIndexViewportKey.Use(cx).add(cx, &songIndexTarget{list: list.Ref, jumps: jumps.Get,
 				jump: func(i int) { list.Ref.ScrollToIndex(i, false) }})
 			return list
-		}))
-		return withSongIndex(p, a.storedScroll(p, body...))
+		})
+		return withSongIndex(p, a.storedScroll(p, header, indexed))
 	}
-	return a.storedScroll(p, append(body, list)...)
+	return a.storedScroll(p, header, list)
+}
+
+func (a *app) storedCell(cx *core.Scope, p palette, content *core.Memo[storedPageContent], row core.ListRow, phone bool) core.Node {
+	recordID := core.NewMemo(cx, func() string {
+		records := content.Get().records
+		i := row.Index()
+		if i < 0 || i >= len(records) {
+			return ""
+		}
+		return records[i].ID
+	})
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		id := recordID.Get()
+		if id == "" {
+			return core.Group{}
+		}
+		if phone {
+			return a.storedPhoneCell(cx, p, content, row, id)
+		}
+		return a.storedDesktopCell(cx, p, content, row, id)
+	})
 }
 
 func (a *app) storedPinnedBatchBar(p palette, phone bool) core.Node {
@@ -1073,73 +1171,105 @@ func (a *app) toggleStoredSelection(id string) {
 	a.bump()
 }
 
-func (a *app) storedRow(p palette, records []offline.Record, tracks []music.Track, index int, phone bool) core.Node {
-	if phone {
-		return a.storedPhoneRow(p, records, tracks, index)
+func storedEntryAt(c storedPageContent, index int) (offline.Record, music.Track, bool) {
+	if index < 0 || index >= len(c.records) || index >= len(c.tracks) {
+		return offline.Record{}, music.Track{}, false
 	}
-	return a.storedDesktopRow(p, records, tracks, index)
+	return c.records[index], c.tracks[index], true
 }
 
-func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []music.Track, index int) core.Node {
-	r, tr := records[index], tracks[index]
-	selecting := a.diskUI.selecting
-	selected := selecting && a.diskUI.selected[r.ID]
+func (a *app) storedDesktopCell(cx *core.Scope, p palette, content *core.Memo[storedPageContent], row core.ListRow, id string) core.Node {
+	entry := func() (offline.Record, music.Track, bool) {
+		return storedEntryAt(content.Get(), row.Index())
+	}
+	artwork := core.NewMemo(cx, func() string {
+		_, tr, ok := entry()
+		if !ok {
+			return ""
+		}
+		return tr.Album.ImageURL
+	})
+	selecting := func() bool { a.rev.Get(); return a.diskUI.selecting }
+	selected := func() bool { a.rev.Get(); return a.diskUI.selecting && a.diskUI.selected[id] }
 	showAlbum := a.cx.Env().Window().Width-sidebarWidth > 820
 	isCurrent := func() bool {
+		_, tr, ok := entry()
+		if !ok {
+			return false
+		}
 		if t := a.pl.Current(); t != nil {
 			return t.ID == tr.ID && t.Source == tr.Source
 		}
 		return false
 	}
 
-	var leading core.Node
-	if selecting {
-		checkIcon, checkColor := lucideSquare, p.muted
-		if selected {
-			checkIcon, checkColor = lucideSquareCheck, p.accent
-		}
-		leading = base.Button{
-			TestID: "stored-select-" + r.ID, Label: i18n.Tf("Select %s", savedName(r)),
-			Selected: func() bool { return a.diskUI.selected[r.ID] },
-			OnPress:  func(core.PressEvent) { a.toggleStoredSelection(r.ID) },
+	leading := core.Show{When: selecting, Then: func(*core.Scope) core.Node {
+		return base.Button{
+			TestID: "stored-select-" + id,
+			LabelFunc: func() string {
+				r, _, _ := entry()
+				return i18n.Tf("Select %s", savedName(r))
+			},
+			Selected: selected,
+			OnPress:  func(core.PressEvent) { a.toggleStoredSelection(id) },
 			Style: core.Style{Width: core.Pt(26), Height: core.Pt(32), FlexShrink: core.NoShrink,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 6},
-			Children: []core.Node{icon(checkIcon, 16, checkColor)},
+			Children: []core.Node{core.Icon{
+				SVGFunc: func() *core.SVG {
+					if selected() {
+						return lucideSquareCheck
+					}
+					return lucideSquare
+				},
+				Style: core.Style{Width: core.Pt(16), Height: core.Pt(16)},
+				StyleFunc: func() core.Style {
+					if selected() {
+						return core.Style{Color: p.accent}
+					}
+					return core.Style{Color: p.muted}
+				},
+			}},
 		}
-	}
+	}}
 
-	var playChildren []core.Node
-	if !selecting {
-		number := func() core.Style {
-			a.playRev.Get()
-			hovered := core.DisplayNone
-			if isCurrent() {
-				hovered = core.DisplayFlex
-			}
-			return core.Style{Display: core.DisplayFlex,
-				GroupStyle: &core.GroupStyle{Name: trackRowGroup, Hover: &core.Style{Display: hovered}}}
+	number := func() core.Style {
+		a.playRev.Get()
+		hovered := core.DisplayNone
+		if isCurrent() {
+			hovered = core.DisplayFlex
 		}
-		play := func() core.Style {
-			a.playRev.Get()
-			hovered := core.DisplayFlex
-			if isCurrent() {
-				hovered = core.DisplayNone
-			}
-			return core.Style{Display: core.DisplayNone,
-				GroupStyle: &core.GroupStyle{Name: trackRowGroup, Hover: &core.Style{Display: hovered}}}
-		}
-		playChildren = append(playChildren, core.View{Style: core.Style{Width: core.Pt(26), FlexShrink: core.NoShrink, Direction: core.Row,
-			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{
-			core.View{StyleFunc: number, Children: []core.Node{core.Show{When: func() bool { a.playRev.Get(); return isCurrent() },
-				Then: func(*core.Scope) core.Node { return icon(lucideVolume, 14, p.accent) },
-				Else: func(*core.Scope) core.Node { return text(fmt.Sprint(index+1), 13, core.FontWeightNormal, p.faint) }}}},
-			core.View{StyleFunc: play, Children: []core.Node{icon(lucidePlay, 13, p.text)}},
-		}})
+		return core.Style{Display: core.DisplayFlex,
+			GroupStyle: &core.GroupStyle{Name: trackRowGroup, Hover: &core.Style{Display: hovered}}}
 	}
-	playChildren = append(playChildren,
-		core.View{Style: core.Style{Width: core.Pt(38), FlexShrink: core.NoShrink}, Children: []core.Node{a.cover(p, tr.Album.ImageURL, 38, 6)}},
+	play := func() core.Style {
+		a.playRev.Get()
+		hovered := core.DisplayFlex
+		if isCurrent() {
+			hovered = core.DisplayNone
+		}
+		return core.Style{Display: core.DisplayNone,
+			GroupStyle: &core.GroupStyle{Name: trackRowGroup, Hover: &core.Style{Display: hovered}}}
+	}
+	playChildren := []core.Node{
+		core.Show{When: func() bool { return !selecting() }, Then: func(*core.Scope) core.Node {
+			return core.View{Style: core.Style{Width: core.Pt(26), FlexShrink: core.NoShrink, Direction: core.Row,
+				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{
+				core.View{StyleFunc: number, Children: []core.Node{core.Show{When: func() bool { a.playRev.Get(); return isCurrent() },
+					Then: func(*core.Scope) core.Node { return icon(lucideVolume, 14, p.accent) },
+					Else: func(*core.Scope) core.Node {
+						return core.Text{ContentFunc: func() string { return fmt.Sprint(row.Index() + 1) }, Style: core.Style{FontSize: 13, Color: p.faint}}
+					}}}},
+				core.View{StyleFunc: play, Children: []core.Node{icon(lucidePlay, 13, p.text)}},
+			}}
+		}},
+		core.View{Style: core.Style{Width: core.Pt(38), FlexShrink: core.NoShrink}, Children: []core.Node{
+			core.Dynamic(func(*core.Scope) core.Node { return a.cover(p, artwork.Get(), 38, 6) }),
+		}},
 		core.View{Style: core.Style{FlexGrow: 3, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: []core.Node{
-			core.Text{Content: savedName(r), MaxLines: 1, StyleFunc: func() core.Style {
+			core.Text{ContentFunc: func() string {
+				r, _, _ := entry()
+				return savedName(r)
+			}, MaxLines: 1, StyleFunc: func() core.Style {
 				a.playRev.Get()
 				c := p.text
 				if isCurrent() {
@@ -1147,61 +1277,86 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 				}
 				return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: c}
 			}},
-			core.Text{Content: r.Track.ArtistNames(), MaxLines: 1, Style: core.Style{FontSize: 12.5, Color: p.muted}},
+			core.Text{ContentFunc: func() string {
+				r, _, _ := entry()
+				return r.Track.ArtistNames()
+			}, MaxLines: 1, Style: core.Style{FontSize: 12.5, Color: p.muted}},
 		}},
-	)
+	}
 	if showAlbum {
-		playChildren = append(playChildren, core.Text{Content: r.Track.Album.Name, MaxLines: 1,
+		playChildren = append(playChildren, core.Text{ContentFunc: func() string {
+			r, _, _ := entry()
+			return r.Track.Album.Name
+		}, MaxLines: 1,
 			Style: core.Style{FlexGrow: 2, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12.5, Color: p.muted}})
 	}
-	if r.Pinned() {
-		playChildren = append(playChildren, core.View{Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter,
-			Gap: 4, Padding: core.Symmetric(2, 7), CornerRadius: 999, Background: p.accent.Faded(0.10)},
-			Children: []core.Node{icon(lucidePin, 10.5, p.accent), text(i18n.T("Keep Offline"), 11, core.FontWeightMedium, p.accent)}})
-	}
-	playChildren = append(playChildren, core.Text{Content: clock(tr.Length()),
-		Style: core.Style{Width: core.Pt(44), FlexShrink: core.NoShrink, TextAlign: core.TextAlignEnd, FontSize: 12.5, Color: p.faint}})
+	playChildren = append(playChildren,
+		core.Show{When: func() bool {
+			r, _, ok := entry()
+			return ok && r.Pinned()
+		}, Then: func(*core.Scope) core.Node {
+			return core.View{Style: core.Style{FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter,
+				Gap: 4, Padding: core.Symmetric(2, 7), CornerRadius: 999, Background: p.accent.Faded(0.10)},
+				Children: []core.Node{icon(lucidePin, 10.5, p.accent), text(i18n.T("Keep Offline"), 11, core.FontWeightMedium, p.accent)}}
+		}},
+		core.Text{ContentFunc: func() string {
+			_, tr, _ := entry()
+			return clock(tr.Length())
+		}, Style: core.Style{Width: core.Pt(44), FlexShrink: core.NoShrink, TextAlign: core.TextAlignEnd, FontSize: 12.5, Color: p.faint}},
+	)
 
 	playBtn := base.Button{
-		TestID: "stored-play-" + r.ID, Label: savedName(r),
+		TestID: "stored-play-" + id,
+		LabelFunc: func() string {
+			r, _, _ := entry()
+			return savedName(r)
+		},
 		OnPress: func(core.PressEvent) {
-			if selecting {
-				a.toggleStoredSelection(r.ID)
+			if a.diskUI.selecting {
+				a.toggleStoredSelection(id)
 				return
 			}
-			a.playTracks(tracks, index)
+			c, i := content.Get(), row.Index()
+			if i >= 0 && i < len(c.tracks) {
+				a.playTracks(c.tracks, i)
+			}
 		},
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(54),
 			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14},
 		Children: playChildren,
 	}
 
-	var rowChildren []core.Node
-	if leading != nil {
-		rowChildren = append(rowChildren, leading)
-	}
-	rowChildren = append(rowChildren, playBtn)
-	if !selecting {
-		rowChildren = append(rowChildren, base.Menu{
-			TestID: "stored-more-" + r.ID, Label: i18n.T("More"),
+	liveMenu := []core.Node{core.Dynamic(func(*core.Scope) core.Node {
+		a.rev.Get()
+		a.diskRev.Get()
+		_, tr, ok := entry()
+		if !ok {
+			return core.Group{}
+		}
+		return core.Group(a.trackMenu(tr, "", -1))
+	})}
+
+	moreBtn := core.Show{When: func() bool { return !selecting() }, Then: func(*core.Scope) core.Node {
+		return base.Menu{
+			TestID: "stored-more-" + id, Label: i18n.T("More"),
 			Trigger: icon(lucideMore, 16, p.muted),
 			Style: core.Style{Width: core.Pt(30), Height: core.Pt(30), FlexShrink: core.NoShrink,
 				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 				CornerRadius: 8, Hover: &core.Style{Background: p.press}},
 			PopupStyle: core.Style{Background: p.sidebar, BorderWidth: 1, BorderColor: p.hairline,
 				Padding: core.All(4), CornerRadius: 10, ShadowColor: p.cardShade, ShadowRadius: 16, ShadowOffset: core.Point{Y: 6}},
-			Children: a.trackMenu(tr, "", -1),
-		})
-	}
+			Children: liveMenu,
+		}
+	}}
 
-	row := core.View{
-		TestID: "stored-row-" + r.ID,
+	rowNode := core.View{
+		TestID: "stored-row-" + id,
 		StyleFunc: func() core.Style {
 			s := core.Style{Height: core.Pt(54), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
 				Padding: core.Symmetric(0, 12), CornerRadius: 10, Color: p.text, Group: trackRowGroup,
 				Hover: &core.Style{Background: p.hover}}
 			a.playRev.Get()
-			if selected {
+			if selected() {
 				s.Background = p.accent.Faded(0.08)
 				s.Hover = &core.Style{Background: p.accent.Faded(0.12)}
 			} else if isCurrent() {
@@ -1210,89 +1365,131 @@ func (a *app) storedDesktopRow(p palette, records []offline.Record, tracks []mus
 			}
 			return s
 		},
-		Children: rowChildren,
+		Children: []core.Node{leading, playBtn, moreBtn},
 	}
-	if selecting {
-		return row
-	}
-	return ui.ContextMenu{Trigger: row, Children: a.trackMenu(tr, "", -1)}
+	return ui.ContextMenu{Trigger: rowNode, Children: liveMenu}
 }
 
-func (a *app) storedPhoneRow(p palette, records []offline.Record, tracks []music.Track, index int) core.Node {
-	r, tr := records[index], tracks[index]
-	selecting := a.diskUI.selecting
-	selected := selecting && a.diskUI.selected[r.ID]
+func (a *app) storedPhoneCell(cx *core.Scope, p palette, content *core.Memo[storedPageContent], row core.ListRow, id string) core.Node {
+	entry := func() (offline.Record, music.Track, bool) {
+		return storedEntryAt(content.Get(), row.Index())
+	}
+	artwork := core.NewMemo(cx, func() string {
+		_, tr, ok := entry()
+		if !ok {
+			return ""
+		}
+		return tr.Album.ImageURL
+	})
+	selecting := func() bool { a.rev.Get(); return a.diskUI.selecting }
+	selected := func() bool { a.rev.Get(); return a.diskUI.selecting && a.diskUI.selected[id] }
 	height := a.trackRowHeight()
 
-	subtitle := r.Track.ArtistNames()
-	if r.Pinned() {
-		if subtitle != "" {
-			subtitle += " · " + i18n.T("Keep Offline")
-		} else {
-			subtitle = i18n.T("Keep Offline")
+	subtitle := func() string {
+		r, _, ok := entry()
+		if !ok {
+			return ""
 		}
-	}
-
-	var children []core.Node
-	if selecting {
-		checkIcon, checkColor := lucideSquare, p.muted
-		if selected {
-			checkIcon, checkColor = lucideSquareCheck, p.accent
-		}
-		children = append(children, base.Button{
-			TestID: "stored-select-" + r.ID, Label: i18n.Tf("Select %s", savedName(r)),
-			Selected: func() bool { return a.diskUI.selected[r.ID] },
-			OnPress:  func(core.PressEvent) { a.toggleStoredSelection(r.ID) },
-			Style: core.Style{Width: core.Pt(38), Height: core.Pt(48), FlexShrink: core.NoShrink,
-				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 10},
-			Children: []core.Node{icon(checkIcon, 20, checkColor)},
-		})
-	}
-
-	children = append(children, base.Button{
-		TestID: "stored-play-" + r.ID, Label: savedName(r),
-		OnPress: func(core.PressEvent) {
-			if selecting {
-				a.toggleStoredSelection(r.ID)
-				return
+		sub := r.Track.ArtistNames()
+		if r.Pinned() {
+			if sub != "" {
+				sub += " · " + i18n.T("Keep Offline")
+			} else {
+				sub = i18n.T("Keep Offline")
 			}
-			a.playTracks(tracks, index)
-		},
-		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height),
-			Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 0),
-			CornerRadius: 10, Active: &core.Style{Background: p.hover}},
-		Children: []core.Node{
-			a.cover(p, tr.Album.ImageURL, 44, 9),
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
-				core.Text{Content: savedName(r), MaxLines: 1, StyleFunc: func() core.Style {
-					a.playRev.Get()
-					color := p.text
-					if a.isCurrentTrack(tr) {
-						color = p.accent
-					}
-					return core.Style{FontSize: phoneFontSong, FontWeight: core.FontWeightNormal, Color: color}
-				}},
-				core.Text{Content: subtitle, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
-			}},
-		},
-	})
-
-	if !selecting {
-		children = append(children, a.phoneIcon(p, "stored-more-"+r.ID, i18n.T("More"), lucideMore, p.muted, func() {
-			a.openPhoneTrack(tr, "", index)
-		}))
+		}
+		return sub
 	}
 
 	return core.View{
-		TestID: "stored-row-" + r.ID,
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(height),
-			CornerRadius: 10, Background: func() core.Color {
-				if selected {
-					return p.accent.Faded(0.08)
+		TestID: "stored-row-" + id,
+		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0), Height: core.Pt(height), CornerRadius: 10},
+		StyleFunc: func() core.Style {
+			a.playRev.Get()
+			if selected() {
+				return core.Style{Background: p.accent.Faded(0.08)}
+			}
+			if _, tr, ok := entry(); ok && a.isCurrentTrack(tr) {
+				return core.Style{Background: p.accentSoft}
+			}
+			return core.Style{}
+		},
+		Children: []core.Node{
+			core.Show{When: selecting, Then: func(*core.Scope) core.Node {
+				return base.Button{
+					TestID: "stored-select-" + id,
+					LabelFunc: func() string {
+						r, _, _ := entry()
+						return i18n.Tf("Select %s", savedName(r))
+					},
+					Selected: selected,
+					OnPress:  func(core.PressEvent) { a.toggleStoredSelection(id) },
+					Style: core.Style{Width: core.Pt(38), Height: core.Pt(48), FlexShrink: core.NoShrink,
+						AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 10},
+					Children: []core.Node{core.Icon{
+						SVGFunc: func() *core.SVG {
+							if selected() {
+								return lucideSquareCheck
+							}
+							return lucideSquare
+						},
+						Style: core.Style{Width: core.Pt(20), Height: core.Pt(20)},
+						StyleFunc: func() core.Style {
+							if selected() {
+								return core.Style{Color: p.accent}
+							}
+							return core.Style{Color: p.muted}
+						},
+					}},
 				}
-				return core.Color(0)
-			}()},
-		Children: children,
+			}},
+			base.Button{
+				TestID: "stored-play-" + id,
+				LabelFunc: func() string {
+					r, _, _ := entry()
+					return savedName(r)
+				},
+				OnPress: func(core.PressEvent) {
+					if a.diskUI.selecting {
+						a.toggleStoredSelection(id)
+						return
+					}
+					c, i := content.Get(), row.Index()
+					if i >= 0 && i < len(c.tracks) {
+						a.playTracks(c.tracks, i)
+					}
+				},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(height),
+					Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(8, 0),
+					CornerRadius: 10, Active: &core.Style{Background: p.hover}},
+				Children: []core.Node{
+					core.Dynamic(func(*core.Scope) core.Node { return a.cover(p, artwork.Get(), 44, 9) }),
+					core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 5}, Children: []core.Node{
+						core.Text{ContentFunc: func() string {
+							r, _, _ := entry()
+							return savedName(r)
+						}, MaxLines: 1, StyleFunc: func() core.Style {
+							a.playRev.Get()
+							color := p.text
+							weight := core.FontWeightNormal
+							if _, tr, ok := entry(); ok && a.isCurrentTrack(tr) {
+								color = p.accent
+								weight = core.FontWeightMedium
+							}
+							return core.Style{FontSize: phoneFontSong, FontWeight: weight, Color: color}
+						}},
+						core.Text{ContentFunc: subtitle, MaxLines: 1, Style: core.Style{FontSize: phoneFontCaption, Color: p.muted}},
+					}},
+				},
+			},
+			core.Show{When: func() bool { return !selecting() }, Then: func(*core.Scope) core.Node {
+				return a.phoneIcon(p, "stored-more-"+id, i18n.T("More"), lucideMore, p.muted, func() {
+					if _, tr, ok := entry(); ok {
+						a.openPhoneTrack(tr, "", row.Index())
+					}
+				})
+			}},
+		},
 	}
 }
 

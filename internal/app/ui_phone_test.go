@@ -38,7 +38,6 @@ func phoneWithin(t *testing.T, ui *nsgotest.App, id string, width, height core.P
 func TestPhoneNavigationAndSearch(t *testing.T) {
 	ui, a := startPhone(t)
 	ui.Press("id:phone-tab-library")
-	ui.Press("id:phone-sources")
 	ui.Press("id:phone-songs")
 	ui.WaitUntil(time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
 	libraryRoute := a.route.GetUntracked()
@@ -432,5 +431,45 @@ func TestPhoneDiscProgressAndPausedIndicator(t *testing.T) {
 	ui.WaitUntil(time.Second, func() bool { return a.pl.Playing() })
 	if ui.Exists("id:phone-disc-paused") {
 		t.Fatal("paused indicator remained after resuming playback")
+	}
+}
+
+func TestPhoneLocalMusicEntriesVisibleOnDiscoverAndLibrary(t *testing.T) {
+	ui, a := startPhone(t)
+	dir := t.TempDir()
+	writeToneWAV(t, filepath.Join(dir, "morning.wav"))
+	writeToneWAV(t, filepath.Join(dir, "evening.wav"))
+	a.local.AddFolders(dir)
+	ui.WaitUntil(2*time.Second, func() bool { return a.local.TrackCount() == 2 && !a.local.Scanning() && !a.homeBusy })
+	ui.Settle()
+
+	for _, id := range []string{"phone-home-songs", "phone-home-albums", "phone-home-artists"} {
+		phoneWithin(t, ui, id, 390, 844)
+	}
+	res, err := a.local.Search("", music.SearchTracks, 0)
+	if err != nil || len(res.Tracks) != 2 {
+		t.Fatalf("expected 2 local tracks, got %v, %v", res, err)
+	}
+	// Even after playing a song (when local.Home switches to Recently Played),
+	// Discover must keep a direct entry to the local Songs list.
+	a.local.Played(res.Tracks[0])
+	a.post(a.reloadHome)
+	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy })
+	ui.Settle()
+	ui.Press("id:phone-home-songs")
+	ui.WaitUntil(2*time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
+	if r := a.route.GetUntracked(); r.page != pageBrowse || r.id != "songs" {
+		t.Fatalf("expected local songs page from Discover, got %+v", r)
+	}
+
+	ui.Press("id:phone-tab-library")
+	ui.Settle()
+	for _, id := range []string{"phone-songs", "phone-albums", "phone-artists"} {
+		phoneWithin(t, ui, id, 390, 844)
+	}
+	ui.Press("id:phone-songs")
+	ui.WaitUntil(2*time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
+	if r := a.route.GetUntracked(); r.page != pageBrowse || r.id != "songs" {
+		t.Fatalf("expected local songs page from Library, got %+v", r)
 	}
 }

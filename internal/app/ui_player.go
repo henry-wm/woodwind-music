@@ -1,7 +1,6 @@
 package app
 
 import (
-	"reflect"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -15,14 +14,33 @@ import (
 const playerBarHeight core.Points = 84
 
 // displayedTrack changes with the song metadata, including newly available
-// artwork. RefreshStored can publish an equivalent copy during playback.
+// artwork. RefreshStored can publish a cleaned copy with internal fields
+// cleared during playback, so compare only the fields rendered in player views.
 func (a *app) displayedTrack(cx *core.Scope) *core.Memo[*music.Track] {
 	return core.NewMemoFunc(cx, func() *music.Track {
 		a.playRev.Get()
 		return a.pl.Current()
-	}, func(before, after *music.Track) bool {
-		return reflect.DeepEqual(before, after)
-	})
+	}, sameDisplayedTrack)
+}
+
+func sameDisplayedTrack(before, after *music.Track) bool {
+	if before == nil || after == nil {
+		return before == after
+	}
+	if before.ID != after.ID || before.Source != after.Source ||
+		before.Name != after.Name || before.ShowID != after.ShowID ||
+		before.Unavailable != after.Unavailable || before.Duration != after.Duration ||
+		before.Album.ID != after.Album.ID || before.Album.Name != after.Album.Name ||
+		before.Album.ImageURL != after.Album.ImageURL ||
+		len(before.Artists) != len(after.Artists) {
+		return false
+	}
+	for i := range before.Artists {
+		if before.Artists[i].ID != after.Artists[i].ID || before.Artists[i].Name != after.Artists[i].Name {
+			return false
+		}
+	}
+	return true
 }
 
 // playerBar is the strip along the foot: what plays, the transport, its

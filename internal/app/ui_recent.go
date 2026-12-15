@@ -501,62 +501,92 @@ func (a *app) phoneRecentCard(cx *core.Scope, p palette) core.Node {
 	})
 }
 
+type recentPageState struct {
+	tracks         []music.Track
+	accountLoading bool
+	accountErr     string
+	hasAccount     bool
+}
+
 func (a *app) recentPage(cx *core.Scope, p palette) core.Node {
 	phone := a.phoneLayout(cx)
-	tracks := a.recentTracks(0, "")
-	var account *browseData
-	accountLoading := false
-	if a.hasAccountPlayHistory() {
-		account = a.browses["recent"]
-		accountLoading = account == nil || account.loading
-		tracks = a.mergeRecentTracks(tracks, account)
-	}
-	if len(tracks) == 0 {
-		if accountLoading {
-			if phone {
-				return a.pageScroll(p, a.phoneSkeletonRows(p, 4))
+	state := core.NewMemoFunc(cx, func() (view recentPageState) {
+		a.rev.Get()
+		tracks := a.recentTracks(0, "")
+		if a.hasAccountPlayHistory() {
+			account := a.browses["recent"]
+			view.accountLoading = account == nil || account.loading
+			if account != nil {
+				view.accountErr = account.err
 			}
-			return a.loadingPage(p)
+			view.hasAccount = a.account != nil
+			tracks = a.mergeRecentTracks(tracks, account)
 		}
-		if account != nil && account.err != "" {
-			retry := func() {
-				a.loadBrowse("recent", true)
-				a.bump()
-			}
-			if !phone {
-				return a.pageScroll(p, a.titleBlock(p, i18n.T("Recently Played"), ""),
-					core.View{Style: core.Style{AlignItems: core.AlignStart, Gap: 8}, Children: []core.Node{
-						text(i18n.T("Couldn't load this page"), 14, core.FontWeightMedium, p.text),
-						text(account.err, 13, core.FontWeightNormal, p.muted),
-						a.settingsAction(p, i18n.T("Retry"), "recent-retry", false, retry),
-					}})
-			}
-			if a.account != nil {
-				return a.pageScroll(p, a.phoneNotice(p, "phone-recent-retry", i18n.T("Couldn't load this page"), account.err, retry))
-			}
-		}
-		return a.emptyNote(p, i18n.T("No playback history yet"), "")
-	}
-
-	enriched := core.NewMemoFunc(cx, func() []music.Track {
-		return a.enrichRecentTracks(tracks)
-	}, func(previous, next []music.Track) bool {
+		view.tracks = a.enrichRecentTracks(tracks)
+		return view
+	}, func(previous, next recentPageState) bool {
 		return reflect.DeepEqual(previous, next)
 	})
 	cx.Effect(func() {
-		tracks := enriched.Get()
+		tracks := state.Get().tracks
 		a.cacheKnownRecentCovers(tracks)
 		a.prefetchRecentCovers(tracks)
 	})
-	var body []core.Node
-	if !phone {
-		body = append(body, a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(tracks))))
+	hasTracks := core.NewMemo(cx, func() bool {
+		return len(state.Get().tracks) > 0
+	})
+	rows := core.NewMemoFunc(cx, func() *songRows {
+		return &songRows{tracks: state.Get().tracks}
+	}, func(previous, next *songRows) bool {
+		return reflect.DeepEqual(previous.tracks, next.tracks)
+	})
+	return core.Show{
+		When: hasTracks.Get,
+		Then: func(*core.Scope) core.Node {
+			var body []core.Node
+			if !phone {
+				body = append(body, core.Dynamic(func(*core.Scope) core.Node {
+					return a.titleBlock(p, i18n.T("Recently Played"), i18n.Songs(len(state.Get().tracks)))
+				}))
+			}
+			list := a.trackRows(p, rows.Get, songListOptions{covers: true, album: true, compact: true, doublePressPlay: true})
+			list.Viewport = core.ListViewportParent
+			body = append(body, list)
+			if phone {
+				body = append(body, core.Show{When: func() bool { return state.Get().accountLoading }, Then: func(*core.Scope) core.Node {
+					return a.phoneSkeletonRows(p, 2)
+				}})
+			}
+			return a.pageScroll(p, body...)
+		},
+		Else: func(*core.Scope) core.Node {
+			return core.Dynamic(func(*core.Scope) core.Node {
+				view := state.Get()
+				if view.accountLoading {
+					if phone {
+						return a.pageScroll(p, a.phoneSkeletonRows(p, 4))
+					}
+					return a.loadingPage(p)
+				}
+				if view.accountErr != "" {
+					retry := func() {
+						a.loadBrowse("recent", true)
+						a.bump()
+					}
+					if !phone {
+						return a.pageScroll(p, a.titleBlock(p, i18n.T("Recently Played"), ""),
+							core.View{Style: core.Style{AlignItems: core.AlignStart, Gap: 8}, Children: []core.Node{
+								text(i18n.T("Couldn't load this page"), 14, core.FontWeightMedium, p.text),
+								text(view.accountErr, 13, core.FontWeightNormal, p.muted),
+								a.settingsAction(p, i18n.T("Retry"), "recent-retry", false, retry),
+							}})
+					}
+					if view.hasAccount {
+						return a.pageScroll(p, a.phoneNotice(p, "phone-recent-retry", i18n.T("Couldn't load this page"), view.accountErr, retry))
+					}
+				}
+				return a.emptyNote(p, i18n.T("No playback history yet"), "")
+			})
+		},
 	}
-	body = append(body, core.Dynamic(func(*core.Scope) core.Node {
-		return a.trackList(p, enriched.Get(), songListOptions{covers: true, album: true, compact: true, doublePressPlay: true})
-	}))
-	if phone && accountLoading {
-		body = append(body, a.phoneSkeletonRows(p, 2))
-	}
-	return a.pageScroll(p, body...)
 }

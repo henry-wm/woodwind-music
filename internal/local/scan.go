@@ -335,7 +335,7 @@ func (s *Source) publish(gen int64, entries map[string]entry, last bool) {
 	s.mu.Unlock()
 	s.catalogMu.Unlock()
 	if ok {
-		s.notify()
+		s.notifyContent()
 	}
 }
 

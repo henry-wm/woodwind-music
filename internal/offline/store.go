@@ -855,18 +855,52 @@ func DetectAudio(r io.ReaderAt, size int64) (string, error) {
 		return "m4a", nil
 	}
 	off := int64(0)
-	if len(b) >= 10 && string(b[:3]) == "ID3" {
-		off = 10 + (int64(b[6]&127) << 21) + (int64(b[7]&127) << 14) + (int64(b[8]&127) << 7) + int64(b[9]&127)
+	for len(b) >= 10 && string(b[:3]) == "ID3" {
+		if b[6] > 127 || b[7] > 127 || b[8] > 127 || b[9] > 127 {
+			break
+		}
+		tagSize := int64(10) + (int64(b[6]&127) << 21) + (int64(b[7]&127) << 14) + (int64(b[8]&127) << 7) + int64(b[9]&127)
+		if b[3] == 4 && b[5]&0x10 != 0 {
+			tagSize += 10
+		}
+		off += tagSize
 		if off+4 > size {
 			return "", errors.New("audio contains only tags")
 		}
-		_, _ = r.ReadAt(b[:4], off)
+		n, _ := r.ReadAt(b[:min(int64(len(b)), size-off)], off)
+		b = b[:n]
+		if len(b) >= 4 && string(b[:4]) == "fLaC" {
+			return "flac", nil
+		}
 	}
-	if b[0] == 255 && b[1]&0xe0 == 0xe0 {
+	if len(b) >= 2 && b[0] == 255 && b[1]&0xe0 == 0xe0 {
 		if b[1]&6 == 0 {
 			return "aac", nil
 		}
 		return "mp3", nil
+	}
+	// Some MP3/ADTS streams include zero-padding between ID3 tags and the
+	// first audio frame syncword. Scan a small bounded window without accepting
+	// arbitrary HTML/text responses.
+	if off > 0 || (len(b) > 0 && b[0] == 0) {
+		window := make([]byte, min(size-off, 4096))
+		n, _ := r.ReadAt(window, off)
+		window = window[:n]
+		for i := 0; i+3 < len(window); i++ {
+			if window[i] == 0 {
+				continue
+			}
+			if string(window[i:i+4]) == "fLaC" {
+				return "flac", nil
+			}
+			if window[i] == 255 && window[i+1]&0xe0 == 0xe0 {
+				if window[i+1]&6 == 0 {
+					return "aac", nil
+				}
+				return "mp3", nil
+			}
+			break
+		}
 	}
 	return "", errors.New("downloaded resource is not a supported audio file")
 }

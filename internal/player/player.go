@@ -680,6 +680,9 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 		if r, ok := p.Library.Get(t); ok && len(r.Variants) > 0 {
 			local := p.Library.Track(r)
 			local.LocalOnly = t.LocalOnly
+			if !local.LocalOnly && local.Album.ImageURL == "" {
+				local.Album.ImageURL = t.Album.ImageURL
+			}
 			t = local
 			p.queue[p.order[at]] = t
 		}

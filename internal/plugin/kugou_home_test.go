@@ -120,4 +120,7 @@ func TestKugouHomeReportsAnIncompleteRefresh(t *testing.T) {
 	if !errors.Is(err, music.ErrUnavailable) || len(page.Sections) != 3 {
 		t.Fatalf("expected a partial result and an error, got %+v, %v", page, err)
 	}
+	if reason := music.Reason(err); reason != "offline fixture" {
+		t.Fatalf("expected underlying failure reason, got %q (%v)", reason, err)
+	}
 }

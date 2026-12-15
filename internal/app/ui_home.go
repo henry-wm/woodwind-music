@@ -270,9 +270,16 @@ func sectionHasItems(sec music.Section) bool {
 func (a *app) pageBody(p palette) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		r := a.route.Get()
-		if r.page == pageHome {
+		switch r.page {
+		case pageHome:
 			a.navigationRev.Get()
 			return a.homeView(p)
+		case pageStored:
+			a.navigationRev.Get()
+			return a.storedPage(cx, p)
+		case pageRecent:
+			a.navigationRev.Get()
+			return a.recentPage(cx, p)
 		}
 		return core.Dynamic(func(cx *core.Scope) core.Node {
 			a.rev.Get()

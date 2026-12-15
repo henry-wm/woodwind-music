@@ -87,8 +87,9 @@ type Source struct {
 
 	// closed and ioMu serialize local disk work against Close so no file
 	// writes or open handles outlive shutdown. ioMu is a leaf lock.
-	closed atomic.Bool
-	ioMu   sync.RWMutex
+	closed     atomic.Bool
+	contentRev atomic.Int64
+	ioMu       sync.RWMutex
 }
 
 // Close stops any scan under way and waits for in-flight disk work to finish.
@@ -143,6 +144,15 @@ func (s *Source) OnChange(fn func()) {
 	s.mu.Lock()
 	s.onChange = fn
 	s.mu.Unlock()
+}
+
+// ContentRevision increments when local folders, catalog entries, likes,
+// playlists, or companions change, but not when Played records play history.
+func (s *Source) ContentRevision() int64 { return s.contentRev.Load() }
+
+func (s *Source) notifyContent() {
+	s.contentRev.Add(1)
+	s.notify()
 }
 
 func (s *Source) notify() {
@@ -247,7 +257,7 @@ func (s *Source) AddTreeFolder(uri, name string) {
 		log.Printf("local: saving library: %v", err)
 	}
 	s.Rescan()
-	s.notify()
+	s.notifyContent()
 }
 
 // RemoveFolder lets a folder go and starts a scan, which takes its tracks away.
@@ -272,7 +282,7 @@ func (s *Source) RemoveFolder(path string) {
 		}
 	}
 	s.Rescan()
-	s.notify()
+	s.notifyContent()
 }
 
 func (s *Source) changeFolders(fn func([]string) []string) {
@@ -289,7 +299,7 @@ func (s *Source) changeFolders(fn func([]string) []string) {
 		}
 	}
 	s.Rescan()
-	s.notify()
+	s.notifyContent()
 }
 
 func cleanPath(path string) string {
@@ -564,8 +574,10 @@ func (s *Source) Played(track music.Track) {
 		recent = slices.Insert(recent, 0, track.ID)
 		s.lib.Recent = recent[:min(len(recent), keepRecent)]
 		return nil
-	}, true)
-	if err != nil && !errors.Is(err, os.ErrClosed) {
+	}, false)
+	if err == nil {
+		s.notify()
+	} else if !errors.Is(err, os.ErrClosed) {
 		log.Printf("local: saving library: %v", err)
 	}
 }
@@ -1027,7 +1039,7 @@ func (s *Source) change(fn func() error, notify bool) error {
 		s.saveMu.Unlock()
 	}
 	if notify && err == nil {
-		s.notify()
+		s.notifyContent()
 	}
 	return err
 }

@@ -288,8 +288,9 @@ type app struct {
 	radioStarting       string
 	radioRequest        int
 
-	local      *local.Source
-	saf        *androidSAFStore
+	local           *local.Source
+	localContentRev int64
+	saf             *androidSAFStore
 	pickingSAF bool
 	pl         *player.Player
 	sequence   *sequenceOutput
@@ -493,6 +494,23 @@ func newApp(cx *core.Scope) *app {
 	a.local.OnChange(func() {
 		a.post(func() {
 			a.playHistoryRev.Update(func(n int) int { return n + 1 })
+			rev := a.local.ContentRevision()
+			if rev == a.localContentRev {
+				if a.source() == a.local && a.home != nil {
+					hasRecent := false
+					for _, sec := range a.home.Sections {
+						if sec.MorePage == "recent" {
+							hasRecent = true
+							break
+						}
+					}
+					if !hasRecent {
+						a.reloadHome()
+					}
+				}
+				return
+			}
+			a.localContentRev = rev
 			if a.source() == a.local {
 				a.reload()
 			} else {

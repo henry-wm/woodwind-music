@@ -170,3 +170,105 @@ func TestRadioArtworkStaysMountedOnPlayPause(t *testing.T) {
 		})
 	}
 }
+
+func TestListArtworkStaysMountedWhenLoadingStoredAndLocalSongs(t *testing.T) {
+	for _, platform := range []core.OS{core.OSMacOS, core.OSAndroid} {
+		t.Run(string(platform), func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+			tracks := seedStoredTracks(t, dir, []music.Track{
+				{ID: "alpha", Source: "test", Name: "Alpha", Album: music.Album{ID: "a", Name: "A"}, Artists: []music.Artist{{ID: "a", Name: "Artist A"}}},
+				{ID: "beta", Source: "test", Name: "Beta", Album: music.Album{ID: "b", Name: "B"}, Artists: []music.Artist{{ID: "b", Name: "Artist B"}}},
+			})
+			width := core.Points(1180)
+			if platform == core.OSAndroid {
+				width = 390
+			}
+			var a *app
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				return a.view(cx)
+			}, nsgotest.Size(width, 820), nsgotest.Environment(core.Environment{OS: platform, Locale: "en"}))
+			ui.WaitUntil(time.Second, func() bool { return !a.homeBusy })
+
+			artDir := t.TempDir()
+			for i, shade := range []color.RGBA{{R: 220, A: 255}, {B: 220, A: 255}} {
+				tr := tracks[i]
+				tr.Album.ImageURL = music.FileURL(writeTestPNG(t, artDir, tr.ID+".png", shade))
+				revision := a.diskRev.GetUntracked()
+				a.disk.Fill(tr, a.local, true)
+				ui.WaitUntil(2*time.Second, func() bool {
+					return a.diskRev.GetUntracked() > revision && a.disk.Cover(tr) != ""
+				})
+			}
+
+			a.post(func() {
+				a.diskUI.sort = "played"
+				a.openStored()
+			})
+			ui.Settle()
+
+			scrollBefore := ui.Find("id:stored-scroll").ID
+			alphaID := offline.Key(tracks[0].Source, tracks[0].ID)
+			betaID := offline.Key(tracks[1].Source, tracks[1].ID)
+			alphaArtBefore := artworkViews(ui.Find("id:stored-row-" + alphaID))
+			betaArtBefore := artworkViews(ui.Find("id:stored-row-" + betaID))
+			if len(alphaArtBefore) != 1 || len(betaArtBefore) != 1 {
+				t.Fatalf("expected 1 artwork per stored row, got %d and %d", len(alphaArtBefore), len(betaArtBefore))
+			}
+
+			// Starting playback on Downloaded Music (even with Recently Played sort
+			// reordering the list) must keep the scroll view and row artwork mounted.
+			ui.Press("id:stored-play-" + betaID)
+			ui.WaitUntil(2*time.Second, func() bool {
+				return a.pl.Ready() && a.pl.Playing() && a.pl.Current() != nil && a.pl.Current().ID == tracks[1].ID
+			})
+			ui.Settle()
+			if got := ui.Find("id:stored-scroll").ID; got != scrollBefore {
+				t.Fatal("loading a downloaded song remounted the Downloaded Music scroll container")
+			}
+			if !slices.Equal(artworkViews(ui.Find("id:stored-row-"+alphaID)), alphaArtBefore) {
+				t.Error("loading a downloaded song remounted another row's artwork")
+			}
+			if !slices.Equal(artworkViews(ui.Find("id:stored-row-"+betaID)), betaArtBefore) {
+				t.Error("loading a downloaded song remounted the played row's artwork")
+			}
+
+			// Playing a local song on the local Songs page must not reload the page
+			// or remount its covers when local.Played records history.
+			localDir := t.TempDir()
+			writeToneWAV(t, localDir+"/one.wav")
+			writeToneWAV(t, localDir+"/two.wav")
+			writeTestPNG(t, localDir, "cover.png", color.RGBA{G: 200, A: 255})
+			a.local.AddFolders(localDir)
+			ui.WaitUntil(2*time.Second, func() bool { return a.local.TrackCount() == 2 && !a.local.Scanning() && !a.homeBusy })
+			a.post(func() { a.open(route{page: pageBrowse, id: "songs"}) })
+			ui.WaitUntil(2*time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
+			ui.Settle()
+			localTracks := a.browses["songs"].browse.Sections[0].Tracks
+			localArtwork := func() []*nsgotest.View {
+				if platform == core.OSAndroid {
+					return artworkViews(ui.Find("id:phone-page-scroll"))
+				}
+				var out []*nsgotest.View
+				for _, tr := range localTracks {
+					out = append(out, artworkViews(ui.Find("id:track-"+tr.ID))...)
+				}
+				return out
+			}
+			beforeLocal := localArtwork()
+			if len(beforeLocal) != 2 {
+				t.Fatalf("expected 2 local song covers, got %d", len(beforeLocal))
+			}
+			a.post(func() { a.playTracks(localTracks, 0) })
+			ui.WaitUntil(2*time.Second, func() bool {
+				return a.pl.Ready() && a.pl.Playing() && a.pl.Current() != nil && a.pl.Current().ID == localTracks[0].ID
+			})
+			ui.Advance(200 * time.Millisecond)
+			ui.Settle()
+			if !slices.Equal(localArtwork(), beforeLocal) {
+				t.Error("loading a local song remounted the local song list artwork")
+			}
+		})
+	}
+}

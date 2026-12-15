@@ -471,38 +471,22 @@ func (a *app) phoneSources(p palette) core.Node {
 		}
 		add(src.Info().ID, src.Info().Name, sub, lucideNote)
 	}
-	if a.route.GetUntracked().page == pageLibrary {
-		if a.source() == a.local {
-			for _, item := range []struct {
-				id, title string
-				icon      *core.SVG
-			}{
-				{"songs", "Songs", lucideNote},
-				{"albums", "Albums", lucideDisc},
-				{"artists", "Artists", lucideUser},
-			} {
-				rows = append(rows, a.phoneSheetAction(p, "phone-"+item.id, i18n.T(item.title), item.icon, func() {
-					a.phoneSheet.Set("")
-					a.open(route{page: pageBrowse, id: item.id})
-				}))
+	if a.route.GetUntracked().page == pageLibrary && a.source() != a.local {
+		for _, item := range []struct {
+			id, name, title string
+			icon            *core.SVG
+			page            pageKind
+		}{
+			{"phone-saved-albums", "savedAlbums", "Saved Albums", lucideDisc, pageSavedAlbums},
+			{"phone-saved-shows", "shows", "Podcasts", lucideMic, pageShows},
+		} {
+			if !a.can(item.name) {
+				continue
 			}
-		} else {
-			for _, item := range []struct {
-				id, name, title string
-				icon            *core.SVG
-				page            pageKind
-			}{
-				{"phone-saved-albums", "savedAlbums", "Saved Albums", lucideDisc, pageSavedAlbums},
-				{"phone-saved-shows", "shows", "Podcasts", lucideMic, pageShows},
-			} {
-				if !a.can(item.name) {
-					continue
-				}
-				rows = append(rows, a.phoneSheetAction(p, item.id, a.builtinTitle(item.name, item.title), item.icon, func() {
-					a.phoneSheet.Set("")
-					a.open(route{page: item.page})
-				}))
-			}
+			rows = append(rows, a.phoneSheetAction(p, item.id, a.builtinTitle(item.name, item.title), item.icon, func() {
+				a.phoneSheet.Set("")
+				a.open(route{page: item.page})
+			}))
 		}
 	}
 	rows = append(rows, a.phoneSheetAction(p, "source-manage", i18n.T("Manage music sources"), lucideSettings, func() { a.phoneSheet.Set(""); a.settingsPage = "plugins"; a.openSettings() }))
