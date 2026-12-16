@@ -1,9 +1,9 @@
 name: 木听风音乐
 # Stable identity: preserves existing library, playlists and settings.
 id: dev.oneo.nsgo.music
-version: 0.4.0
+version: 0.5.0
 # Android updates require an increasing versionCode.
-build_number: 400
+build_number: 500
 
 android:
   media_playback: true
