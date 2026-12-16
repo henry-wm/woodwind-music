@@ -698,3 +698,110 @@ func TestPluginFeedSubscriptionAndInlineNoPopupUpdates(t *testing.T) {
 	ui.Press("id:plugin-update-confirm-cloud")
 	ui.WaitUntil(2*time.Second, func() bool { return a.plugins[0].Info().Version == "1.2.0" && a.pluginUpdateCount() == 0 })
 }
+
+func TestPluginSettingsInputsSurviveAsyncSavesAccountAndDiskUpdates(t *testing.T) {
+	for _, layout := range []struct {
+		name   string
+		os     core.OS
+		width  core.Points
+		height core.Points
+		phone  bool
+	}{
+		{name: "desktop", os: core.OSWindows, width: 960, height: 680},
+		{name: "phone", os: core.OSAndroid, width: 390, height: 844, phone: true},
+	} {
+		t.Run(layout.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+			plugDir := filepath.Join(dir, "plugins", "typed")
+			if err := os.MkdirAll(plugDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			manifest := `{
+				"id": "typed",
+				"name": "Typed Source",
+				"version": "1.0.0",
+				"settings": [
+					{"key": "server", "label": "Server URL"},
+					{"key": "secret", "label": "API Token", "type": "password"},
+					{"key": "history", "label": "Save History", "type": "boolean"},
+					{"key": "mode", "label": "Auth Mode", "type": "select", "options": [
+						{"value": "token", "label": "Token"},
+						{"value": "legacy", "label": "Legacy"}
+					]}
+				]
+			}`
+			script := `
+export function account() { return null; }
+export function signIn() { return { id: "u1", name: "Typed User" }; }
+export function suggest() { return ["ok"]; }
+`
+			if err := os.WriteFile(filepath.Join(plugDir, "plugin.json"), []byte(manifest), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(plugDir, "index.js"), []byte(script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			var a *app
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				a.settingsPage = "plugins"
+				a.settingsInMain = layout.phone
+				return a.settingsView(cx)
+			}, nsgotest.Size(layout.width, layout.height), nsgotest.Environment(core.Environment{OS: layout.os}))
+			t.Cleanup(a.closePlugins)
+
+			serverID := ui.Find("id:plugin-setting-typed/server").ID
+			secretID := ui.Find("id:plugin-setting-typed/secret").ID
+
+			// Async account probe finishing must update the card header without remounting inputs.
+			ui.WaitUntil(2*time.Second, func() bool {
+				return a.accountState(a.plugins[0]).asked && ui.Exists("id:plugin-signin-typed")
+			})
+			if ui.Find("id:plugin-setting-typed/server").ID != serverID || ui.Find("id:plugin-setting-typed/secret").ID != secretID {
+				t.Fatal("async account load remounted plugin setting inputs")
+			}
+
+			// Background cache/disk notifications must not remount settings inputs.
+			ui.Post(func() { a.diskRev.Update(func(n int) int { return n + 1 }) })
+			ui.Settle()
+			if ui.Find("id:plugin-setting-typed/server").ID != serverID || ui.Find("id:plugin-setting-typed/secret").ID != secretID {
+				t.Fatal("diskRev update remounted plugin setting inputs")
+			}
+
+			// Blurring server directly into secret starts an async save for server while typing secret.
+			ui.Type("id:plugin-setting-typed/server", "https://music.local")
+			ui.Type("id:plugin-setting-typed/secret", "top-secret")
+			ui.WaitUntil(time.Second, func() bool {
+				return a.plugins[0].Setting("server") == "https://music.local" && a.settingSaves[a.plugins[0]] == nil
+			})
+			if got := ui.Find("id:plugin-setting-typed/secret"); got.ID != secretID || got.Text != "top-secret" {
+				t.Fatalf("secret input disrupted by server save: id=%v (want %v) text=%q", got.ID, secretID, got.Text)
+			}
+
+			// Saving secret, toggling history, and discarding a draft must keep inputs mounted.
+			ui.Press("id:plugin-save-typed/secret")
+			ui.WaitUntil(time.Second, func() bool {
+				return a.plugins[0].Setting("secret") == "top-secret" && a.settingSaves[a.plugins[0]] == nil
+			})
+			ui.Press("id:plugin-setting-typed/history")
+			ui.WaitUntil(time.Second, func() bool {
+				return a.plugins[0].Setting("history") == "true" && a.settingSaves[a.plugins[0]] == nil
+			})
+			ui.Press("id:plugin-setting-typed/mode")
+			ui.Press("id:plugin-setting-typed/mode-2")
+			ui.WaitUntil(time.Second, func() bool {
+				return a.plugins[0].Setting("mode") == "legacy" && a.settingSaves[a.plugins[0]] == nil
+			})
+			ui.Type("id:plugin-setting-typed/secret", "-draft")
+			ui.Press("id:plugin-discard-typed/secret")
+			if got := ui.Find("id:plugin-setting-typed/secret"); got.ID != secretID || got.Text != "top-secret" {
+				t.Fatalf("discard disrupted secret input: id=%v (want %v) text=%q", got.ID, secretID, got.Text)
+			}
+			if ui.Find("id:plugin-setting-typed/server").ID != serverID {
+				t.Fatal("typed setting updates remounted sibling text input")
+			}
+		})
+	}
+}

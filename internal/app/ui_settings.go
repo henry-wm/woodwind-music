@@ -20,6 +20,7 @@ import (
 // the control that sets it.
 type settingsRowDef struct {
 	label, sub string
+	subFunc    func() string
 	// icon leads the row, for a folder.
 	icon *core.SVG
 	// small sets the row's name in the smaller type, as a path's.
@@ -93,9 +94,6 @@ func (a *app) fullscreenSettings() core.Node {
 
 // settingsView renders the shared settings content inside its presentation.
 func (a *app) settingsView(cx *core.Scope) core.Node {
-	if a.cacheUsed < 0 {
-		a.measureCache()
-	}
 	cx.OnKey("mod+w", a.closeSettings)
 	cx.OnKey("mod+f", func() { a.settingsRef.Focus() })
 	return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -379,7 +377,9 @@ func (r settingsRowDef) info(p palette) core.Node {
 		label = text(r.label, 12.5, core.FontWeightNormal, p.text)
 	}
 	children := []core.Node{label}
-	if r.sub != "" {
+	if r.subFunc != nil {
+		children = append(children, core.Text{ContentFunc: r.subFunc, Style: core.Style{FontSize: 12, Color: p.muted, LineHeightMultiple: 1.4}})
+	} else if r.sub != "" {
 		children = append(children, core.Text{Content: r.sub, Style: core.Style{FontSize: 12, Color: p.muted, LineHeightMultiple: 1.4}})
 	}
 	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3},
@@ -491,7 +491,7 @@ func (a *app) cacheRows() []settingsRowDef {
 		}}
 	}},
 		{label: i18n.T("Automatic Cache Limit"), control: a.cacheControl},
-		{label: i18n.T("Downloaded Music"), sub: a.storedUsage(), control: func(p palette) core.Node {
+		{label: i18n.T("Downloaded Music"), subFunc: a.storedUsage, control: func(p palette) core.Node {
 			return a.settingsAction(p, i18n.T("Manage"), "settings-stored", false, func() {
 				a.closeSettings()
 				a.openStored()
@@ -525,32 +525,10 @@ func (a *app) storedUsage() string {
 	return i18n.Tf("Cache %s · Offline %s · Total %s", bytesLabel(u.Automatic), bytesLabel(u.Pinned), bytesLabel(u.Total))
 }
 
-// cacheUsage says how much the cache takes, once measured.
-func (a *app) cacheUsage() string {
-	switch n := a.cacheUsed; {
-	case n < 0:
-		return i18n.T("Measuring the space used…")
-	case n >= 1<<30:
-		return i18n.Tf("%.1f GB used", float64(n)/(1<<30))
-	default:
-		return i18n.Tf("%d MB used", n>>20)
-	}
-}
-
-// measureCache finds how much the cache takes, on a goroutine, for the
-// settings to show.
-func (a *app) measureCache() {
-	if a.disk != nil {
-		go func() { n := a.disk.Usage().Automatic; a.post(func() { a.cacheUsed = n; a.bump() }) }()
-		return
-	}
-	a.cacheUsed = 0
-}
-
-// clearCache deletes the songs kept, and measures the cache again.
+// clearCache deletes the songs kept in the automatic cache.
 func (a *app) clearCache() {
 	if a.disk != nil {
-		a.storedWork(func() error { err := a.disk.ClearAutomatic(); a.post(a.measureCache); return err })
+		a.storedWork(func() error { return a.disk.ClearAutomatic() })
 	}
 }
 

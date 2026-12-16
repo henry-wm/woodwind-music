@@ -167,7 +167,8 @@ type Plugin struct {
 	// starting is held while the plugin starts, and by Close, so one start
 	// runs at a time and none outlives a Close. It isn't mu: the module's top
 	// level runs as it starts, and the host functions it calls take mu.
-	starting sync.Mutex
+	starting   sync.Mutex
+	settingsMu sync.Mutex // serializes settings.json writes without holding mu during disk I/O
 
 	mu       sync.Mutex // guards what follows
 	settings map[string]string
@@ -699,17 +700,23 @@ func (p *Plugin) Setting(key string) string {
 // SetSetting keeps the setting. A running plugin reads it through
 // host.setting, and hears of it through setSetting if it exports that.
 func (p *Plugin) SetSetting(key, value string) error {
+	p.settingsMu.Lock()
 	p.mu.Lock()
-	p.settings[key] = value
-	settings := make(map[string]string, len(p.settings))
+	settings := make(map[string]string, len(p.settings)+1)
 	for k, s := range p.settings {
 		settings[k] = s
 	}
-	running := p.vm != nil
+	settings[key] = value
 	p.mu.Unlock()
 	if err := p.writeJSON("settings.json", settings); err != nil {
+		p.settingsMu.Unlock()
 		return err
 	}
+	p.mu.Lock()
+	p.settings[key] = value
+	running := p.vm != nil
+	p.mu.Unlock()
+	p.settingsMu.Unlock()
 	if running && p.exports["setSetting"] {
 		return p.call("setSetting", map[string]string{"key": key, "value": value}, nil)
 	}

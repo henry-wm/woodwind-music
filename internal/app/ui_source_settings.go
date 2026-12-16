@@ -25,6 +25,19 @@ type settingEdit struct {
 	value  string
 	saving bool
 	failed bool
+	rev    *core.Signal[int]
+}
+
+func (e *settingEdit) bump() {
+	if e != nil && e.rev != nil {
+		e.rev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (e *settingEdit) read() {
+	if e != nil && e.rev != nil {
+		e.rev.Get()
+	}
 }
 
 type settingWrite struct{ value string }
@@ -120,43 +133,43 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 	}
 
 	from, href := pluginFrom(p)
-	signedIn := ""
-	if enabled && state.account != nil {
-		signedIn = i18n.Tf("Signed in as %s", state.account.Name)
-	}
-
-	var metaChildren []core.Node
-	if href != "" {
-		metaChildren = append(metaChildren, base.Button{
-			Label:   i18n.T("Open on GitHub"),
-			TestID:  "plugin-origin-" + info.ID,
-			OnPress: func(core.PressEvent) { a.cx.OpenURL(href, nil) },
-			Style: core.Style{
-				FlexShrink: core.NoShrink,
-				Hover:      &core.Style{Color: pal.text},
-			},
-			Children: []core.Node{
-				core.Text{Content: from, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted}},
-			},
-		})
-	} else if from != "" {
-		metaChildren = append(metaChildren, core.Text{Content: from, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: core.NoShrink}})
-	}
-	if signedIn != "" {
-		if from != "" {
-			signedIn = " · " + signedIn
-		}
-		metaChildren = append(metaChildren, core.Text{Content: signedIn, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}})
-	}
 
 	infoChildren := []core.Node{
 		core.Text{Content: title, Style: core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
-	}
-	if len(metaChildren) > 0 {
-		infoChildren = append(infoChildren, core.View{
-			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0)},
-			Children: metaChildren,
-		})
+		core.Dynamic(func(*core.Scope) core.Node {
+			a.readAccount()
+			var metaChildren []core.Node
+			if href != "" {
+				metaChildren = append(metaChildren, base.Button{
+					Label:   i18n.T("Open on GitHub"),
+					TestID:  "plugin-origin-" + info.ID,
+					OnPress: func(core.PressEvent) { a.cx.OpenURL(href, nil) },
+					Style: core.Style{
+						FlexShrink: core.NoShrink,
+						Hover:      &core.Style{Color: pal.text},
+					},
+					Children: []core.Node{
+						core.Text{Content: from, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted}},
+					},
+				})
+			} else if from != "" {
+				metaChildren = append(metaChildren, core.Text{Content: from, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: core.NoShrink}})
+			}
+			if enabled && state.account != nil {
+				signedIn := i18n.Tf("Signed in as %s", state.account.Name)
+				if from != "" {
+					signedIn = " · " + signedIn
+				}
+				metaChildren = append(metaChildren, core.Text{Content: signedIn, MaxLines: 1, Style: core.Style{FontSize: 12, Color: pal.muted, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}})
+			}
+			if len(metaChildren) == 0 {
+				return nil
+			}
+			return core.View{
+				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinWidth: core.Pt(0)},
+				Children: metaChildren,
+			}
+		}),
 	}
 	if statusNode := a.pluginUpdateStatusNode(pal, info.ID); statusNode != nil {
 		infoChildren = append(infoChildren, statusNode)
@@ -166,17 +179,21 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 	if updateBtn := a.pluginUpdateButtonNode(pal, p); updateBtn != nil {
 		actions = append(actions, updateBtn)
 	}
-	if enabled {
-		switch {
-		case state.account != nil && p.Can("signOut"):
-			actions = append(actions, a.settingsAction(pal, i18n.T("Sign Out"), "plugin-signout-"+info.ID, a.signingIn || state.signingOut, func() {
-				a.signOutSource(p)
-			}))
-		case state.account == nil && p.Can("signIn") && (!p.Can("account") || state.asked):
-			actions = append(actions, a.settingsPrimaryAction(pal, i18n.T("Sign In"), "plugin-signin-"+info.ID, a.signingIn, func() {
-				a.signInSource(p)
-			}))
-		}
+	if enabled && (p.Can("signOut") || p.Can("signIn")) {
+		actions = append(actions, core.Dynamic(func(*core.Scope) core.Node {
+			a.readAccount()
+			switch {
+			case state.account != nil && p.Can("signOut"):
+				return a.settingsAction(pal, i18n.T("Sign Out"), "plugin-signout-"+info.ID, a.signingIn || state.signingOut, func() {
+					a.signOutSource(p)
+				})
+			case state.account == nil && p.Can("signIn") && (!p.Can("account") || state.asked):
+				return a.settingsPrimaryAction(pal, i18n.T("Sign In"), "plugin-signin-"+info.ID, a.signingIn, func() {
+					a.signInSource(p)
+				})
+			}
+			return nil
+		}))
 	}
 	actions = append(actions,
 		a.pluginMoreMenu(pal, p, enabled),
@@ -545,9 +562,11 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 		a.settingEdits = map[string]*settingEdit{}
 	}
 	draft := a.settingEdits[mapKey]
-	if draft == nil || !draft.saving && !draft.failed && draft.value == draft.source && source != draft.source {
-		draft = &settingEdit{source: source, value: source}
+	if draft == nil {
+		draft = &settingEdit{source: source, value: source, rev: core.NewSignal(a.cx, 0)}
 		a.settingEdits[mapKey] = draft
+	} else if !draft.saving && !draft.failed && draft.value == draft.source && source != draft.source {
+		draft.source, draft.value = source, source
 	}
 	phone := a.settingsInMain && a.phoneLayout(a.cx)
 	testID := "plugin-setting-" + id + "/" + st.Key
@@ -562,8 +581,8 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 					Touch:    phone,
 					Label:    st.Label,
 					TestID:   testID,
-					Checked:  func() bool { return draft.value == "true" },
-					Disabled: func() bool { return draft.saving },
+					Checked:  func() bool { draft.read(); return draft.value == "true" },
+					Disabled: func() bool { draft.read(); return draft.saving },
 					OnChange: func(on bool) {
 						draft.value = strconv.FormatBool(on)
 						a.keepTypedSetting(p, st.Key, draft)
@@ -573,34 +592,37 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 			},
 		})
 	case "select":
-		options := make([]ui.Option[string], 0, len(st.Options)+1)
-		found := false
-		for _, opt := range st.Options {
-			options = append(options, ui.Option[string]{Value: opt.Value, Label: opt.Label})
-			if opt.Value == draft.value {
-				found = true
-			}
-		}
-		if !found {
-			legacyLabel := fmt.Sprintf("%s [%s]", i18n.T("Current value"), draft.value)
-			options = append([]ui.Option[string]{{Value: draft.value, Label: legacyLabel}}, options...)
-		}
 		children = append(children,
 			core.Text{Content: st.Label, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
-			settingsChoice[string]{
-				palette:  pal,
-				Touch:    phone,
-				Label:    st.Label,
-				TestID:   testID,
-				Options:  options,
-				Value:    func() string { return draft.value },
-				Disabled: func() bool { return draft.saving },
-				OnChange: func(v string) {
-					draft.value = v
-					a.keepTypedSetting(p, st.Key, draft)
-				},
-				Style: core.Style{Width: core.Pt(240), MaxWidth: core.Pct(100)},
-			},
+			core.Dynamic(func(*core.Scope) core.Node {
+				draft.read()
+				options := make([]ui.Option[string], 0, len(st.Options)+1)
+				found := false
+				for _, opt := range st.Options {
+					options = append(options, ui.Option[string]{Value: opt.Value, Label: opt.Label})
+					if opt.Value == draft.value {
+						found = true
+					}
+				}
+				if !found {
+					legacyLabel := fmt.Sprintf("%s [%s]", i18n.T("Current value"), draft.value)
+					options = append([]ui.Option[string]{{Value: draft.value, Label: legacyLabel}}, options...)
+				}
+				return settingsChoice[string]{
+					palette:  pal,
+					Touch:    phone,
+					Label:    st.Label,
+					TestID:   testID,
+					Options:  options,
+					Value:    func() string { return draft.value },
+					Disabled: func() bool { return draft.saving },
+					OnChange: func(v string) {
+						draft.value = v
+						a.keepTypedSetting(p, st.Key, draft)
+					},
+					Style: core.Style{Width: core.Pt(240), MaxWidth: core.Pct(100)},
+				}
+			}),
 		)
 	case "password":
 		inputHeight := core.Points(34)
@@ -613,13 +635,11 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 				TestID:   testID,
 				Label:    st.Label,
 				Masked:   true,
-				Disabled: func() bool { return draft.saving },
-				Value:    func() string { return draft.value },
+				Disabled: func() bool { draft.read(); return draft.saving },
+				Value:    func() string { draft.read(); return draft.value },
 				OnChange: func(v string) {
 					draft.value = v
-					if a.settingDraftRev != nil {
-						a.settingDraftRev.Update(func(n int) int { return n + 1 })
-					}
+					draft.bump()
 				},
 				Style: core.Style{
 					Width:        core.Pt(320),
@@ -636,31 +656,30 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 			},
 		)
 	}
-	if st.Type == "password" || draft.failed {
-		children = append(children, core.Dynamic(func(*core.Scope) core.Node {
-			if a.settingDraftRev != nil {
-				a.settingDraftRev.Get()
-			}
-			dirty := draft.failed || draft.value != draft.source
-			return core.View{
-				Style: core.Style{Direction: core.Row, Gap: 8},
-				Children: []core.Node{
-					a.settingsAction(pal, i18n.T("Save changes"), "plugin-save-"+id+"/"+st.Key, draft.saving || !dirty, func() {
+	children = append(children, core.Dynamic(func(*core.Scope) core.Node {
+		draft.read()
+		if st.Type != "password" && !draft.failed {
+			return nil
+		}
+		dirty := draft.failed || draft.value != draft.source
+		return core.View{
+			Style: core.Style{Direction: core.Row, Gap: 8},
+			Children: []core.Node{
+				a.settingsAction(pal, i18n.T("Save changes"), "plugin-save-"+id+"/"+st.Key, draft.saving || !dirty, func() {
+					a.keepTypedSetting(p, st.Key, draft)
+				}),
+				a.settingsAction(pal, i18n.T("Discard changes"), "plugin-discard-"+id+"/"+st.Key, draft.saving || !dirty, func() {
+					if draft.failed {
+						draft.value = draft.source
 						a.keepTypedSetting(p, st.Key, draft)
-					}),
-					a.settingsAction(pal, i18n.T("Discard changes"), "plugin-discard-"+id+"/"+st.Key, draft.saving || !dirty, func() {
-						if draft.failed {
-							draft.value = draft.source
-							a.keepTypedSetting(p, st.Key, draft)
-						} else {
-							delete(a.settingEdits, mapKey)
-							a.bump()
-						}
-					}),
-				},
-			}
-		}))
-	}
+					} else {
+						draft.value = draft.source
+						draft.bump()
+					}
+				}),
+			},
+		}
+	}))
 	children = append(children, a.settingMetaNodes(pal, id, st)...)
 	return core.View{Style: core.Style{Direction: core.Column, Gap: 4}, Children: children}
 }
@@ -704,12 +723,13 @@ func (a *app) keepTypedSetting(p *plugin.Plugin, key string, draft *settingEdit)
 	}
 	draft.saving = true
 	value := draft.value
-	a.bump()
+	draft.bump()
 	a.savePluginSetting(p, key, value, func(err error) {
 		draft.saving, draft.failed = false, err != nil
 		if err == nil {
 			draft.source = value
 		}
+		draft.bump()
 	})
 }
 
@@ -765,7 +785,6 @@ func (a *app) savePluginSetting(p *plugin.Plugin, key, value string, done func(e
 					a.reloadHome()
 				}
 				a.say(i18n.Tf("Couldn't keep the setting: %s", err.Error()))
-				a.bump()
 				return
 			}
 			a.forgetSourceHome(p.Info().ID)
@@ -776,7 +795,6 @@ func (a *app) savePluginSetting(p *plugin.Plugin, key, value string, done func(e
 				a.reload()
 			}
 			a.refreshAccount(p)
-			a.bump()
 		})
 	}()
 }

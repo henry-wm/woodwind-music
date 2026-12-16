@@ -799,3 +799,31 @@ func TestSignInFallsBackWhenWebSessionUnavailable(t *testing.T) {
 		t.Fatalf("fallback: %+v, %+v, %v", account, prompt, err)
 	}
 }
+
+func TestSetSettingPersistsBeforeMemoryUpdate(t *testing.T) {
+	dir, data := write(t, plain, `export function suggest() { return [host.setting("server")]; }`)
+	p, err := Load(dir, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+
+	if err := p.SetSetting("server", "https://first.local"); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Setting("server"); got != "https://first.local" {
+		t.Fatalf("Setting(server) = %q, want https://first.local", got)
+	}
+
+	// Blocking settings.json.part makes writeJSON fail; in-memory state must stay at the persisted value.
+	partDir := filepath.Join(data, "x", "settings.json.part")
+	if err := os.MkdirAll(partDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SetSetting("server", "https://failed.local"); err == nil {
+		t.Fatal("SetSetting succeeded despite unwritable settings.json.part")
+	}
+	if got := p.Setting("server"); got != "https://first.local" {
+		t.Fatalf("Setting(server) changed to %q after failed write", got)
+	}
+}

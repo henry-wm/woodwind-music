@@ -38,15 +38,31 @@ func (a *app) invalidateAccount(src music.Source) {
 	s.busy = false
 }
 
+func (a *app) bumpAccount() {
+	if a.accountRev != nil {
+		a.accountRev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *app) readAccount() {
+	if a.accountRev != nil {
+		a.accountRev.Get()
+	}
+}
+
 // refreshAccount discards cached account state (for example after changing a
 // plugin setting such as Kugou's Standard/Concept platform) and queries again.
 func (a *app) refreshAccount(src music.Source) {
 	a.invalidateAccount(src)
 	s := a.accountState(src)
+	hadAccount := s.account != nil
 	s.account = nil
 	s.asked = false
 	if a.source() == src {
 		a.account = nil
+	}
+	if hadAccount {
+		a.bumpAccount()
 	}
 	a.loadAccount(src)
 }
@@ -58,6 +74,7 @@ func (a *app) setAccount(src music.Source, account *music.Account) {
 	if a.source() == src {
 		a.account = account
 	}
+	a.bumpAccount()
 	if account != nil && a.disk != nil {
 		go a.disk.ResumeWaiting()
 	}
@@ -83,7 +100,10 @@ func (a *app) loadAccount(src music.Source) {
 					a.account = account
 				}
 			}
-			a.bump()
+			a.bumpAccount()
+			if a.source() == src {
+				a.bump()
+			}
 		})
 	}()
 }

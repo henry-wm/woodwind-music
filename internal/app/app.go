@@ -277,7 +277,7 @@ type app struct {
 	settingEdits        map[string]*settingEdit
 	settingPending      map[string]*settingWrite
 	settingSaves        map[*plugin.Plugin]<-chan struct{}
-	settingDraftRev     *core.Signal[int]
+	accountRev          *core.Signal[int]
 	pluginCheckTimer    *time.Timer
 	account             *music.Account
 	accounts            map[string]*sourceAccount
@@ -410,9 +410,7 @@ type app struct {
 	settingsPage     string
 	settingsQuery    string
 	settingsQueryRev *core.Signal[int]
-	// cacheUsed is what the song cache takes, in bytes: -1 until measured.
-	cacheUsed    int64
-	stageTicking bool
+	stageTicking     bool
 
 	tray            trayIcon
 	openMain        func()
@@ -470,8 +468,7 @@ func newApp(cx *core.Scope) *app {
 		searchRef:        new(core.Ref),
 		settingsRef:      new(core.Ref),
 		settingsQueryRev: core.NewSignal(cx, 0),
-		settingDraftRev:  core.NewSignal(cx, 0),
-		cacheUsed:        -1,
+		accountRev:       core.NewSignal(cx, 0),
 		likedSet:         map[string]bool{},
 		playlists:        map[string]*playlistData{},
 		playlistCovers:   loadPlaylistCovers(dir),
@@ -1501,7 +1498,6 @@ func (a *app) openSettings() {
 	a.post(func() {
 		a.phoneSheet.Set("")
 		a.settingsInMain = true
-		a.measureCache()
 		a.showMain()
 		if a.cx.Env().OS() == core.OSMacOS {
 			a.applyAppIcon()
