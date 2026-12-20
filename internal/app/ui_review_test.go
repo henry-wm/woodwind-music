@@ -111,12 +111,20 @@ func TestNowPlayingViewport(t *testing.T) {
 	for _, size := range []core.Size{{Width: 1180, Height: 780}, {Width: 880, Height: 580}, {Width: 1600, Height: 1000}} {
 		ui.Resize(size.Width, size.Height)
 		ui.Advance(time.Second)
-		for _, id := range []string{"np-cover", "np-title", "np-volume", "lyrics-list"} {
-			b := reviewBounds(ui.Find("id:" + id))
+		for _, selector := range []string{"id:np-cover", "id:np-title", "id:np-controls >> id:play-pause", "id:lyrics-list"} {
+			b := reviewBounds(ui.Find(selector))
 			if b.Origin.X < 0 || b.Origin.Y < 0 || b.Origin.X+b.Size.Width > size.Width+1 || b.Origin.Y+b.Size.Height > size.Height+1 {
-				t.Fatalf("%s extends beyond the %vx%v window: %+v", id, size.Width, size.Height, b)
+				t.Fatalf("%s extends beyond the %vx%v window: %+v", selector, size.Width, size.Height, b)
 			}
 		}
+		if ui.Exists("id:np-volume") {
+			t.Fatalf("lyrics pane still shows np-volume at %vx%v", size.Width, size.Height)
+		}
+	}
+	ui.Press("id:np-tab-1")
+	ui.Find("id:desktop-queue")
+	if ui.Exists("id:np-volume") {
+		t.Fatal("queue pane still shows np-volume")
 	}
 }
 
