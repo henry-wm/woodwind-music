@@ -60,17 +60,17 @@ type sequenceTrack struct {
 	stationary    int
 	buffering     bool
 
-	mu            sync.Mutex
-	cancel        context.CancelFunc
-	pcm           *sequence.Track
-	ready         atomic.Bool
-	failure       atomic.Pointer[error]
-	startAt       time.Duration
-	resumeAt      time.Duration
-	needsPrepare  bool
-	effectiveRate int
-	initialGain   float64
-	total         time.Duration
+	mu           sync.Mutex
+	cancel       context.CancelFunc
+	pcm          *sequence.Track
+	ready        atomic.Bool
+	failure      atomic.Pointer[error]
+	startAt      time.Duration
+	resumeAt     time.Duration
+	needsPrepare bool
+	speed        float64
+	initialGain  float64
+	total        time.Duration
 }
 
 func newSequenceOutput(cx *core.Scope, legacy player.NativeOutput) *sequenceOutput {
@@ -98,7 +98,7 @@ func (o *sequenceOutput) OpenStream(stream music.Stream, duration, at time.Durat
 		o.fallback(at)
 		return
 	}
-	o.prepare(o.current, at, o.gain)
+	o.prepare(o.current, at, o.gain, o.speed)
 	o.applyVolume(0)
 	o.configure()
 	o.schedule()
@@ -162,7 +162,7 @@ func (o *sequenceOutput) QueueStream(stream music.Stream, duration, overlap time
 	q := &sequenceTrack{stream: stream, duration: duration, events: events, entered: entered}
 	o.queued = q
 	o.overlap = overlap
-	o.prepare(q, 0, o.nextGain)
+	o.prepare(q, 0, o.nextGain, 1)
 	o.configure()
 	return true
 }
@@ -223,7 +223,7 @@ func (o *sequenceOutput) SetPaused(paused bool) {
 func (o *sequenceOutput) prepareForResume() {
 	if t := o.current; t != nil && t.needsPrepare {
 		t.needsPrepare = false
-		o.prepare(t, t.resumeAt, o.gain)
+		o.prepare(t, t.resumeAt, o.gain, o.speed)
 		o.configure()
 	}
 }
@@ -294,7 +294,7 @@ func (o *sequenceOutput) Seek(at time.Duration) {
 		t.ended, t.buffering, t.needsPrepare = false, false, false
 		t.stationary = 0
 		t.startAt, t.resumeAt = at, at
-		o.prepare(t, at, o.gain)
+		o.prepare(t, at, o.gain, o.speed)
 		o.applyVolume(0)
 		o.configure()
 		o.schedule()
@@ -410,6 +410,7 @@ func (o *sequenceOutput) tick() {
 		if qt := q.track(); qt != nil && qt.EnteredFrame() > 0 && frame >= qt.EnteredFrame() {
 			o.current, o.queued = q, nil
 			o.gain, o.nextGain = o.nextGain, 1
+			o.speed = q.speed
 			t.close()
 			q.loaded = true
 			q.duration = q.knownDuration()
@@ -555,13 +556,11 @@ func (o *sequenceOutput) pausePCM() {
 	}
 }
 
-func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain float64) {
+func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain, speed float64) {
 	t.close()
-	speed := o.speed
-	if speed <= 0 {
+	if math.IsNaN(speed) || math.IsInf(speed, 0) || speed < 0.5 || speed > 2 {
 		speed = 1
 	}
-	effectiveRate := max(4000, min(768000, int(math.Round(float64(pcmRate)/speed))))
 	if gain <= 0 {
 		gain = 1
 	}
@@ -571,7 +570,7 @@ func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain float6
 	t.pcm = nil
 	t.startAt = at
 	t.resumeAt = at
-	t.effectiveRate = effectiveRate
+	t.speed = speed
 	t.initialGain = gain
 	t.total = t.duration
 	t.mu.Unlock()
@@ -584,15 +583,25 @@ func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain float6
 		openSrc = openSequenceSource
 	}
 	go func() {
-		src, err := openSrc(ctx, stream, effectiveRate)
+		src, err := openSrc(ctx, stream, pcmRate)
 		if err != nil {
 			if ctx.Err() == nil {
 				t.failure.Store(&err)
 			}
 			return
 		}
+		origFrames := src.Frames
+		if speed != 1 {
+			src, err = pcm.TimeStretch(src, pcmRate, speed)
+			if err != nil {
+				if ctx.Err() == nil {
+					t.failure.Store(&err)
+				}
+				return
+			}
+		}
 		src.Gain = float32(gain)
-		startFrame := max(0, int64(at.Seconds()*float64(effectiveRate)))
+		startFrame := max(0, int64(math.Round(at.Seconds()*float64(pcmRate)/speed)))
 		if src.Frames > 0 && startFrame >= src.Frames {
 			startFrame = src.Frames - 1
 		}
@@ -610,8 +619,8 @@ func (o *sequenceOutput) prepare(t *sequenceTrack, at time.Duration, gain float6
 			return
 		}
 		t.pcm = track
-		if src.Frames > 0 {
-			t.total = time.Duration(float64(src.Frames) / float64(effectiveRate) * float64(time.Second))
+		if origFrames > 0 {
+			t.total = time.Duration(float64(origFrames) / float64(pcmRate) * float64(time.Second))
 		}
 		t.mu.Unlock()
 		t.ready.Store(true)
@@ -633,14 +642,14 @@ func (t *sequenceTrack) prepareErr() error {
 
 func (t *sequenceTrack) tailWindow() time.Duration {
 	t.mu.Lock()
-	rate := t.effectiveRate
+	speed := t.speed
 	t.mu.Unlock()
-	if rate <= 0 {
-		rate = pcmRate
+	if speed <= 0 {
+		speed = 1
 	}
 	// sequence.Track reads ahead by 32768 output frames (~0.68s at 48 kHz, longer at
 	// faster speeds). Allow extra slack for container/header length rounding.
-	lookahead := time.Duration(float64(32768) / float64(rate) * float64(time.Second))
+	lookahead := time.Duration(float64(32768) * speed / float64(pcmRate) * float64(time.Second))
 	return lookahead + 2*time.Second
 }
 
@@ -678,9 +687,9 @@ func (t *sequenceTrack) knownDuration() time.Duration {
 
 func (t *sequenceTrack) positionAt(heardFrame int64) time.Duration {
 	t.mu.Lock()
-	tr, startAt, rate, total := t.pcm, t.startAt, t.effectiveRate, t.total
+	tr, startAt, speed, total := t.pcm, t.startAt, t.speed, t.total
 	t.mu.Unlock()
-	if tr == nil || rate <= 0 {
+	if tr == nil || speed <= 0 {
 		return startAt
 	}
 	entered := tr.EnteredFrame()
@@ -688,7 +697,7 @@ func (t *sequenceTrack) positionAt(heardFrame int64) time.Duration {
 		return startAt
 	}
 	played := heardFrame - entered
-	pos := startAt + time.Duration(float64(played)/float64(rate)*float64(time.Second))
+	pos := startAt + time.Duration(float64(played)*speed/float64(pcmRate)*float64(time.Second))
 	if total > 0 {
 		pos = min(pos, total)
 	}

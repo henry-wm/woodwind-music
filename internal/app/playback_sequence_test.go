@@ -508,3 +508,90 @@ func TestAudioOutputUnexpectedPauseMidTrackFiresInterrupted(t *testing.T) {
 		t.Fatalf("unexpected pause mid-track: interrupted=%d ended=%d, want 1/0", interrupted, ended)
 	}
 }
+
+func TestSequenceOutputTimeStretchesAtOutputRateAndQueuesNextAtNormalSpeed(t *testing.T) {
+	var out *sequenceOutput
+	var sink *fakePCMSink
+	legacy := &stubLegacyOutput{}
+	var requestedRates []int
+	var mu sync.Mutex
+
+	ui := nsgotest.StartApp(t, func(cx *core.Scope) {
+		out = newSequenceOutput(cx, legacy)
+		out.openSinkFn = func(cfg audio.OutputConfig) (pcmSink, error) {
+			sink = &fakePCMSink{render: cfg.Render}
+			return sink, nil
+		}
+		out.openSrcFn = func(_ context.Context, _ music.Stream, rate int) (sequence.Source, error) {
+			mu.Lock()
+			requestedRates = append(requestedRates, rate)
+			mu.Unlock()
+			return sequence.Source{
+				Frames: 2 * pcmRate,
+				Open: func(_ context.Context, start int64) (sequence.Reader, error) {
+					return &fakePCMReader{remaining: max(0, 2*pcmRate-start), tailErr: io.EOF}, nil
+				},
+			}, nil
+		}
+		cx.SetMainView(func(*core.Scope) core.Node { return core.View{} })
+	}, nsgotest.Environment(core.Environment{OS: core.OSMacOS, Audio: true}))
+
+	var loadedDur time.Duration
+	var nextEntered int
+	ui.Post(func() {
+		out.SetSpeed(2)
+		out.OpenStream(music.Stream{URL: "file:///a.mp3", Type: "mp3"}, 2*time.Second, 0, false, player.NativeEvents{
+			Loaded:   func(d time.Duration) { loadedDur = d },
+			Progress: func(time.Duration, time.Duration) {},
+			Buffer:   func(bool) {},
+			Ended:    func() {},
+			Error:    func(err error) { t.Error(err) },
+		})
+	})
+
+	ui.WaitUntil(3*time.Second, func() bool { return sink != nil && out.CanQueue() })
+	if loadedDur != 2*time.Second {
+		t.Fatalf("loaded duration=%v, want 2s", loadedDur)
+	}
+
+	ui.Post(func() {
+		ok := out.QueueStream(music.Stream{URL: "file:///b.mp3", Type: "mp3"}, 2*time.Second, 0, player.NativeEvents{
+			Loaded:   func(time.Duration) {},
+			Progress: func(time.Duration, time.Duration) {},
+			Buffer:   func(bool) {},
+			Ended:    func() {},
+			Error:    func(err error) { t.Error(err) },
+		}, func(time.Duration) { nextEntered++ })
+		if !ok {
+			t.Error("QueueStream returned false")
+		}
+	})
+
+	ui.WaitUntil(3*time.Second, func() bool {
+		return out.queued != nil && out.queued.ready.Load()
+	})
+	if out.queued.speed != 1 {
+		t.Fatalf("queued track speed=%v, want 1", out.queued.speed)
+	}
+
+	// Track A is 2s at 2x speed, so it finishes in ~1s of output frames (48000 frames)
+	// and promotes Track B at 1x speed.
+	pumpPCMUntil(ui, func() *fakePCMSink { return sink }, func() bool { return nextEntered > 0 })
+	framesBeforeB, _ := sink.Position()
+	if framesBeforeB < 40000 || framesBeforeB > 60000 {
+		t.Fatalf("2s track at 2x promoted next after %d output frames, want ~48000", framesBeforeB)
+	}
+	if out.speed != 1 {
+		t.Fatalf("output speed after promotion=%v, want 1", out.speed)
+	}
+	if legacy.opened != 0 {
+		t.Fatalf("unexpected fallback: legacy.opened=%d", legacy.opened)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, r := range requestedRates {
+		if r != pcmRate {
+			t.Fatalf("openSrcFn called with rate %d, want fixed %d", r, pcmRate)
+		}
+	}
+}

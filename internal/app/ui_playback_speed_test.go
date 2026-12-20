@@ -76,16 +76,14 @@ func TestPlaybackSpeedMenusKeepLyricsMounted(t *testing.T) {
 				}
 				ui.Key("escape")
 				checkLyrics("closing options")
-				data, err := os.ReadFile(a.sessionPath())
-				if err != nil {
-					t.Fatal(err)
-				}
-				var session player.Session
-				if err := json.Unmarshal(data, &session); err != nil {
-					t.Fatal(err)
-				}
-				if session.Speed != speed {
-					t.Fatal("menu did not save speed")
+				if data, err := os.ReadFile(a.sessionPath()); err == nil {
+					var session player.Session
+					if err := json.Unmarshal(data, &session); err != nil {
+						t.Fatal(err)
+					}
+					if session.Speed != 0 {
+						t.Fatalf("session persisted speed %v, want 0", session.Speed)
+					}
 				}
 			}
 		})

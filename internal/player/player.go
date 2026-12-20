@@ -141,7 +141,7 @@ type Player struct {
 }
 
 func New(post func(func())) *Player {
-	p := &Player{post: post, at: -1, volume: 0.8}
+	p := &Player{post: post, at: -1, volume: 0.8, speed: 1}
 	p.after = func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }
 	p.now = time.Now
 	return p
@@ -185,8 +185,9 @@ func (p *Player) ended() {
 		return
 	}
 	if p.repeat == RepeatOne {
-		// Reopen completed platform players, including Android MediaPlayer.
-		p.load(p.at)
+		// Reopen completed platform players, including Android MediaPlayer,
+		// while preserving the active track's playback speed.
+		p.loadSkipping(p.at, 0, forward, true, 0, true)
 		return
 	}
 
@@ -244,7 +245,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 		p.shuffleOrder(start)
 		start = 0
 	}
-	p.loadSkipping(max(start, 0), 0, dir, true, 0)
+	p.loadSkipping(max(start, 0), 0, dir, true, 0, false)
 }
 
 // Clear stops playback and forgets its queue, for a source being removed.
@@ -262,6 +263,7 @@ func (p *Player) Clear() {
 	p.stop()
 	p.queue, p.order, p.track = nil, nil, nil
 	p.at = -1
+	p.speed = 1
 	p.playing, p.loading = false, false
 	p.sync()
 }
@@ -498,7 +500,7 @@ func (p *Player) Prev() {
 		at = len(p.order) - 1
 	}
 	// One that can't play is passed going back, as going forward.
-	p.loadSkipping(at, 0, back, true, 0)
+	p.loadSkipping(at, 0, back, true, 0, false)
 }
 
 // Jump plays the queue's track i, the listener's pick: one that can't play
@@ -506,7 +508,7 @@ func (p *Player) Prev() {
 func (p *Player) Jump(i int) {
 	for k, v := range p.order {
 		if v == i {
-			p.loadSkipping(k, 0, stay, true, 0)
+			p.loadSkipping(k, 0, stay, true, 0, false)
 			return
 		}
 	}
@@ -523,7 +525,7 @@ func (p *Player) TogglePlay() {
 		p.playing = !p.playing
 		p.sync()
 	case len(p.order) > 0:
-		p.loadSkipping(max(p.at, 0), 0, stay, true, p.pending)
+		p.loadSkipping(max(p.at, 0), 0, stay, true, p.pending, true)
 	}
 }
 
@@ -612,7 +614,7 @@ const (
 
 // load plays the track at order[at], skipping those that cannot play.
 func (p *Player) load(at int) {
-	p.loadSkipping(at, 0, forward, true, 0)
+	p.loadSkipping(at, 0, forward, true, 0, false)
 }
 
 // stopForFeed stops what plays, at the end of a radio's queue, while its feed
@@ -667,7 +669,7 @@ func (p *Player) record() {
 
 // loadSkipping loads the track at order[at], to play or not, from from,
 // skipping those that cannot play the way dir goes: skipped of them so far.
-func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duration) {
+func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duration, keepSpeed bool) {
 	if p.closed {
 		return
 	}
@@ -692,7 +694,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 		p.command(was.src, was.src.RemotePause)
 	}
 	p.stop()
-	p.beginTrack(t, src, at, play, from)
+	p.beginTrack(t, src, at, play, from, keepSpeed)
 	p.sync()
 	if p.isRemote(t, src) {
 		p.loadRemote(p.gen, src, at, skipped, dir, play, from)
@@ -709,8 +711,11 @@ func (p *Player) isRemote(t music.Track, src music.Source) bool {
 	return !t.LocalOnly && src != nil && src.Info().Playback == music.PlaybackRemote && (p.Library == nil || !p.Library.Has(t))
 }
 
-func (p *Player) beginTrack(t music.Track, src music.Source, at int, play bool, from time.Duration) {
+func (p *Player) beginTrack(t music.Track, src music.Source, at int, play bool, from time.Duration, keepSpeed bool) {
 	p.gen++
+	if !keepSpeed {
+		p.speed = 1
+	}
 	p.at, p.track = at, &t
 	p.loading, p.playing, p.err = true, play, ""
 	p.awaiting = false
@@ -793,7 +798,7 @@ func (p *Player) loadFailed(source string, err error, at, skipped, dir int) {
 	}
 	if dir != stay && skipped+1 < len(p.order) {
 		next := (at + dir + len(p.order)) % len(p.order)
-		p.loadSkipping(next, skipped+1, dir, p.playing, 0)
+		p.loadSkipping(next, skipped+1, dir, p.playing, 0, false)
 		return
 	}
 	p.playing = false
@@ -853,12 +858,11 @@ func (p *Player) Session() (Session, bool) {
 		Repeat:   p.repeat,
 		Position: p.Position().Milliseconds(),
 		Radio:    p.radio,
-		Speed:    p.speed,
 	}, true
 }
 
 // Restore picks up a session where it was left, paused, and loads its
-// track to play at once when asked.
+// track to play at once when asked. Playback speed always starts at normal.
 func (p *Player) Restore(s Session) {
 	n := len(s.Queue)
 	if n == 0 || len(s.Order) != n || s.At < 0 || s.At >= n {
@@ -871,9 +875,9 @@ func (p *Player) Restore(s Session) {
 		}
 		seen[i] = true
 	}
-	p.speed = normalizedSpeed(s.Speed)
+	p.speed = 1
 	p.queueRev++
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
-	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
+	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond, false)
 }

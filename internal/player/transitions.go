@@ -165,7 +165,7 @@ func (p *Player) promote(next *preparedNative, pos time.Duration) {
 			p.queue[next.index] = t
 		}
 	}
-	p.beginTrack(t, p.sourceOf(&t), at, p.playing, 0)
+	p.beginTrack(t, p.sourceOf(&t), at, p.playing, 0, false)
 	p.loading = false
 	p.recordPlaybackStart()
 	p.record()
