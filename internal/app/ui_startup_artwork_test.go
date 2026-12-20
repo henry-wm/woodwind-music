@@ -181,7 +181,7 @@ func TestStartupBufferingKeepsArtworkMounted(t *testing.T) {
 						t.Fatal("buffer event changed the disc's progress drawing")
 					}
 				}
-				ui.Press("id:phone-toggle-lyrics")
+				ui.Press("id:np-cover")
 				ui.Find(`text:"First lyric"`)
 			}
 		})

@@ -1,12 +1,15 @@
 package app
 
 import (
+	"fmt"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/music"
 )
 
 type playbackOption struct {
@@ -117,22 +120,147 @@ func (a *app) desktopPlaybackOptions(cx *core.Scope, id string, size core.Points
 }
 
 func (a *app) phonePlaybackOptions(cx *core.Scope, p palette) core.Node {
+	a.playRev.Get()
+	a.rev.Get()
+	tr := a.pl.Current()
+	var src music.Source
+	if tr != nil {
+		src = a.sourceByID(tr.Source)
+		if tr.Source == "" {
+			src = a.source()
+		}
+	}
+	can := func(cap string) bool { return src != nil && src.Can(cap) }
+	canAdd := tr != nil && src == a.source() && can("addToPlaylist")
+	rowStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(52),
+		FlexShrink: core.NoShrink, CornerRadius: 10, Active: &core.Style{Background: p.hover}, Disabled: &core.Style{Opacity: core.Alpha(.5)}}
+	actionRow := func(id, label string, svg *core.SVG, action func()) core.Node {
+		return base.Button{TestID: id, Label: label, OnPress: func(core.PressEvent) { action() }, Style: rowStyle, Children: []core.Node{
+			icon(svg, 22, p.muted),
+			core.Text{Content: label, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}},
+		}}
+	}
+	divider := func() core.Node {
+		return core.View{Style: core.Style{Height: core.Pt(1), FlexShrink: core.NoShrink, Background: p.hairline, Margin: core.Symmetric(6, 0)}}
+	}
 	children := []core.Node{core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
 		core.Text{Content: i18n.T("Playback Options"), Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0),
 			FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, Color: p.text}},
 		a.phoneIcon(p, "phone-sheet-close", i18n.T("Close"), lucideX, p.muted, func() { a.phoneSheet.Set("") }),
 	}}}
-	for _, o := range a.playbackOptions(true) {
-		children = append(children, base.Button{TestID: "playback-option-" + o.id, LabelFunc: o.accessibilityLabel, Disabled: o.disabled,
+	options := a.playbackOptions(true)
+	optionRow := func(o playbackOption) core.Node {
+		return base.Button{TestID: "playback-option-" + o.id, LabelFunc: o.accessibilityLabel, Disabled: o.disabled,
 			OnPress: func(core.PressEvent) {
 				if o.id != "queue" {
 					a.phoneSheet.Set("")
 				}
 				o.action()
-			}, Children: o.row(p, phoneFontBody, 22),
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(52),
-				FlexShrink: core.NoShrink, CornerRadius: 10, Active: &core.Style{Background: p.hover}, Disabled: &core.Style{Opacity: core.Alpha(.5)}}})
+			}, Children: o.row(p, phoneFontBody, 22), Style: rowStyle}
 	}
+
+	lyricsLabel := func() string {
+		if a.phoneLyrics.Get() {
+			return i18n.T("Cover")
+		}
+		return i18n.T("Lyrics")
+	}
+	children = append(children, base.Button{TestID: "phone-toggle-lyrics", LabelFunc: lyricsLabel,
+		OnPress: func(core.PressEvent) {
+			a.phoneSheet.Set("")
+			a.phoneLyrics.Update(func(v bool) bool { return !v })
+		}, Style: rowStyle, Children: []core.Node{
+			core.Icon{SVGFunc: func() *core.SVG {
+				if a.phoneLyrics.Get() {
+					return lucideImage
+				}
+				return lucideMic
+			}, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22), Color: p.muted}},
+			core.Text{ContentFunc: lyricsLabel, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: phoneFontBody, Color: p.text}},
+		}})
+	if tr != nil && can("comments") {
+		trackCopy := *tr
+		children = append(children, actionRow("np-comments", i18n.T("Comments"), lucideMessageCircle, func() {
+			a.phoneSheet.Set("")
+			a.closeNowPlaying()
+			a.openTrackPage(trackCopy, pageComments, trackCopy.ID)
+		}))
+	}
+	for _, o := range options {
+		if o.id == "queue" {
+			children = append(children, optionRow(o))
+			break
+		}
+	}
+	if tr != nil {
+		trackCopy := *tr
+		children = append(children, actionRow("np-info", i18n.T("Song Info"), lucideNote, func() {
+			if err := a.pl.Err(); err != "" {
+				a.phoneMessage = err
+				a.openPhoneSheet("playback-error")
+			} else {
+				a.phoneTrack = trackCopy
+				a.openPhoneSheet("info")
+			}
+		}))
+	}
+
+	children = append(children, divider())
+	for _, o := range options {
+		if o.id == "queue" {
+			continue
+		}
+		children = append(children, optionRow(o))
+	}
+
+	if tr != nil {
+		trackCopy := *tr
+		var trackActions []core.Node
+		if canAdd {
+			trackActions = append(trackActions, actionRow("phone-track-add", i18n.T("Add to Playlist"), lucideListPlus, func() {
+				a.phoneTrack, a.phonePlaylist, a.phoneTrackIndex = trackCopy, "", -1
+				a.openPhoneSheet("add")
+			}))
+		}
+		for i, node := range a.storedMenu(trackCopy) {
+			if item, ok := node.(ui.MenuItem); ok {
+				if item.Text == i18n.T("Song Info") {
+					continue
+				}
+				svg := lucideFolder
+				if item.Icon != nil {
+					svg = item.Icon()
+				}
+				action := item.OnSelect
+				trackActions = append(trackActions, actionRow(fmt.Sprintf("phone-stored-action-%d", i), item.Text, svg, func() {
+					a.phoneSheet.Set("")
+					action()
+				}))
+			}
+		}
+		if trackCopy.Album.ID != "" && can("album") {
+			trackActions = append(trackActions, actionRow("phone-track-album", i18n.Tf("Go to Album: %s", trackCopy.Album.Name), lucideDisc, func() {
+				a.phoneSheet.Set("")
+				a.closeNowPlaying()
+				a.openTrackPage(trackCopy, pageAlbum, trackCopy.Album.ID)
+			}))
+		}
+		for _, ar := range trackCopy.Artists {
+			artist := ar
+			if artist.ID != "" && can("artist") {
+				trackActions = append(trackActions, actionRow("phone-track-artist-"+artist.ID, i18n.Tf("Go to Artist: %s", artist.Name), lucideUser, func() {
+					a.phoneSheet.Set("")
+					a.closeNowPlaying()
+					a.openTrackPage(trackCopy, pageArtist, artist.ID)
+				}))
+			}
+		}
+		if len(trackActions) > 0 {
+			children = append(children, divider())
+			children = append(children, trackActions...)
+		}
+	}
+
 	return core.Scroll{TestID: "phone-playback-options", Style: core.Style{MinHeight: core.Pt(0)}, StyleFunc: func() core.Style {
 		safe := cx.Env().SafeArea()
 		return core.Style{MaxHeight: core.Pt(max(0, cx.Env().Window().Height-safe.Top-safe.Bottom-74))}

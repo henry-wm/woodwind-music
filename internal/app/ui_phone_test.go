@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/lyrics"
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
@@ -172,12 +173,22 @@ func TestPhonePlayerAndSheets(t *testing.T) {
 			t.Fatalf("bottom navigation did not reserve a single row for the raised disc: %v %v %v", nav, content, disc)
 		}
 		ui.Press("id:bar-open")
-		for _, id := range []string{"np-close", "np-cover", "np-title", "np-play-pause", "np-playback-options", "np-queue", "progress"} {
+		for _, id := range []string{"np-close", "np-cover", "np-title", "np-play-pause", "np-playback-options", "progress"} {
 			phoneWithin(t, ui, id, size.Width, size.Height)
+		}
+		for _, id := range []string{"phone-player-utility-bar", "np-more", "phone-toggle-lyrics", "np-queue", "np-comments", "np-info"} {
+			if ui.Exists("id:" + id) {
+				t.Fatalf("%s should be folded into the unified playback menu", id)
+			}
 		}
 		ui.Press("id:np-cover")
 		phoneWithin(t, ui, "lyrics-list", size.Width, size.Height)
-		ui.Press("id:np-queue")
+		ui.Advance(time.Second)
+		ui.Press("id:lyric-line-3")
+		ui.Find("id:np-cover")
+		ui.Press("id:np-cover")
+		phoneWithin(t, ui, "lyrics-list", size.Width, size.Height)
+		pressPlaybackOption(ui, "np-playback-options", "queue")
 		ui.Find("id:phone-queue")
 		ui.Key("escape")
 		if a.phoneSheet.GetUntracked() != "" || !a.nowPlaying {
@@ -188,6 +199,7 @@ func TestPhonePlayerAndSheets(t *testing.T) {
 		if a.phoneSheet.GetUntracked() != "" || !a.nowPlaying {
 			t.Fatal("Back closed the player along with the queue")
 		}
+		ui.Press("id:np-playback-options")
 		ui.Press("id:phone-toggle-lyrics")
 		ui.Find("id:np-cover")
 		ui.Pan("id:phone-player-header", core.Point{Y: 15}, core.Point{Y: 100})
@@ -301,7 +313,7 @@ func TestPhoneShots(t *testing.T) {
 	ui.Screenshot("phone-library")
 	ui.Press("id:bar-open")
 	ui.Screenshot("phone-player")
-	ui.Press("id:phone-toggle-lyrics")
+	ui.Press("id:np-cover")
 	ui.Screenshot("phone-lyrics")
 	pressPlaybackOption(ui, "np-playback-options", "queue")
 	ui.Screenshot("phone-queue")
@@ -471,5 +483,84 @@ func TestPhoneLocalMusicEntriesVisibleOnDiscoverAndLibrary(t *testing.T) {
 	ui.WaitUntil(2*time.Second, func() bool { d := a.browses["songs"]; return d != nil && d.browse != nil })
 	if r := a.route.GetUntracked(); r.page != pageBrowse || r.id != "songs" {
 		t.Fatalf("expected local songs page from Library, got %+v", r)
+	}
+}
+
+func TestPhonePlayerUnifiedMenuAndLyricsTapToggle(t *testing.T) {
+	ui, a := startPhone(t)
+	src := &phonePolishSource{Source: a.local, caps: map[string]bool{
+		"comments": true, "addToPlaylist": true, "album": true, "artist": true,
+	}}
+	track := music.Track{
+		ID: "menu-track", Source: src.Info().ID, Name: "风吹过的地方",
+		Artists: []music.Artist{{ID: "ar-1", Name: "木听风"}},
+		Album:   music.Album{ID: "al-1", Name: "风与木的诗"}, Duration: 180000,
+	}
+	a.post(func() {
+		a.sources.items[src.Info().ID] = src
+		a.active = src
+		a.pl.Cue([]music.Track{track})
+		a.pl.SetLyrics([]lyrics.Line{
+			{At: 0, Text: "第一句歌词"},
+			{At: 10 * time.Second, Text: "第二句歌词"},
+		})
+		a.pl.Hold(0)
+		a.openNowPlaying()
+		a.playRev.Update(func(n int) int { return n + 1 })
+	})
+	ui.Settle()
+
+	// Cover <-> Lyrics toggle via tapping cover and tapping lyrics (line, header, empty).
+	ui.Find("id:np-cover")
+	ui.Press("id:np-cover")
+	ui.Find("id:lyrics-list")
+	ui.Advance(time.Second)
+	posBefore := a.pl.Position()
+	ui.Press("id:lyric-line-1")
+	ui.Find("id:np-cover")
+	if a.pl.Position() != posBefore {
+		t.Fatalf("tapping mobile lyric line sought playback from %v to %v", posBefore, a.pl.Position())
+	}
+
+	// Tapping blank header area above the first lyric line also switches back to cover.
+	ui.Press("id:np-cover")
+	ui.Find("id:lyrics-list")
+	ui.Advance(time.Second)
+	ui.Press("id:lyrics-header")
+	ui.Find("id:np-cover")
+
+	// Tapping empty lyrics area also switches back to cover.
+	a.post(func() { a.pl.SetLyrics(nil); a.playRev.Update(func(n int) int { return n + 1 }) })
+	ui.Settle()
+	ui.Press("id:np-cover")
+	ui.Find("id:lyrics-empty")
+	ui.Press("id:lyrics-empty")
+	ui.Find("id:np-cover")
+
+	// Unified menu folds Lyrics, Comments, Up Next, Song Info, playback options, and track actions.
+	ui.Press("id:np-playback-options")
+	for _, id := range []string{
+		"phone-toggle-lyrics", "np-comments", "playback-option-queue", "np-info",
+		"playback-option-speed", "playback-option-timer", "playback-option-equalizer", "playback-option-crossfade",
+		"phone-track-add", "phone-track-album", "phone-track-artist-ar-1",
+	} {
+		ui.Find("id:" + id)
+	}
+	ui.Press("id:phone-toggle-lyrics")
+	ui.Find("id:lyrics-empty")
+
+	ui.Press("id:np-playback-options")
+	ui.Press("id:np-info")
+	ui.Find("id:phone-copy-title")
+	ui.Press("id:phone-sheet-close")
+
+	ui.Press("id:np-playback-options")
+	ui.Press("id:np-comments")
+	ui.Settle()
+	if a.nowPlaying {
+		t.Fatal("opening comments from unified menu did not dismiss Now Playing")
+	}
+	if r := a.route.GetUntracked(); r.page != pageComments || r.id != track.ID {
+		t.Fatalf("comments route = %+v, want pageComments for %q", r, track.ID)
 	}
 }

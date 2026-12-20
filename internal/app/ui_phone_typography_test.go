@@ -61,7 +61,7 @@ func TestPhoneTypographyAcrossPages(t *testing.T) {
 							t.Errorf("%s oversized overlay %q: %g", name, v.Text, v.TextStyle.Font.Size)
 						}
 					}
-					for _, id := range []string{"bar-open", "np-queue", "phone-tab-home", "phone-tab-library", "phone-search", "phone-search-back"} {
+					for _, id := range []string{"bar-open", "np-playback-options", "phone-tab-home", "phone-tab-library", "phone-search", "phone-search-back"} {
 						if ui.Exists("id:" + id) {
 							b := ui.Find("id:" + id).Frame.Size
 							if b.Height < 48 || b.Width < 48 {
@@ -107,11 +107,11 @@ func TestPhoneTypographyAcrossPages(t *testing.T) {
 					t.Fatalf("system font scale lost: %g", got)
 				}
 				check("player")
-				ui.Press("id:phone-toggle-lyrics")
+				ui.Press("id:np-cover")
 				ui.Advance(time.Second)
 				check("lyrics")
 				phoneWithin(t, ui, "lyrics-list", size.Width, size.Height)
-				for _, kind := range []string{"queue", "track", "add", "info", "playlist"} {
+				for _, kind := range []string{"playback-options", "queue", "track", "add", "info", "playlist"} {
 					a.post(func() { a.phoneTrack = track; a.phonePlaylist = list.ID; a.openPhoneSheet(kind) })
 					ui.Settle()
 					check("sheet " + kind)
@@ -152,7 +152,7 @@ func TestPhoneTypographyAcrossPages(t *testing.T) {
 				check("empty playlist")
 				a.post(func() { a.pl.SetLyrics(nil); a.openNowPlaying() })
 				ui.Settle()
-				ui.Press("id:phone-toggle-lyrics")
+				ui.Press("id:np-cover")
 				check("no lyrics")
 			})
 		}

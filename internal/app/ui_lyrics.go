@@ -41,26 +41,30 @@ func (a *app) lyricsPane(cx *core.Scope, white core.Color) core.Node {
 // lyricsContent centers the sung line on phones. Browsing the lyrics
 // temporarily suspends following; seeking a line returns to following at once.
 func (a *app) lyricsContent(cx *core.Scope, white core.Color, lines []lyrics.Line, loaded bool) core.Node {
+	phone := a.phoneLayout(cx)
+	var closeLyrics func(core.PressEvent)
+	if phone {
+		closeLyrics = func(core.PressEvent) { a.phoneLyrics.Set(false) }
+	}
 	if !loaded {
 		var rows []core.Node
 		for i, width := range []float32{76, 92, 62, 84, 70, 88} {
 			rows = append(rows, core.View{Style: core.Style{Width: core.Pct(width), Height: core.Pt(24), CornerRadius: 7,
 				Background: core.RGBA(0xffffff, 0.10), Animation: core.KeyframeAnimation{Keyframes: core.KeyframesPulse, Delay: time.Duration(i) * 90 * time.Millisecond}}})
 		}
-		return core.View{Label: i18n.T("Loading…"), TestID: "lyrics-loading", Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0),
+		return core.View{Label: i18n.T("Loading…"), TestID: "lyrics-loading", OnPress: closeLyrics, Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0),
 			MinHeight: core.Pt(0), Gap: 30, Padding: core.Edges{Top: 24, Left: 12, Right: 12}}, Children: rows}
 	}
 	if len(lines) == 0 {
-		empty := core.View{TestID: "lyrics-empty", Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0),
+		empty := core.View{TestID: "lyrics-empty", OnPress: closeLyrics, Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinHeight: core.Pt(0),
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 			Children: []core.Node{text(i18n.T("No lyrics. Enjoy the music."), a.headingSize(24, phoneFontSection), a.headingWeight(), core.RGBA(0xffffff, 0.4))}}
-		if a.phoneLayout(cx) {
+		if phone {
 			return empty
 		}
 		return a.withQuietComment(cx, empty, lines, loaded)
 	}
 	list := new(core.Ref)
-	phone := a.phoneLayout(cx)
 	lang := lyrics.Lang(lines)
 	anchor := float32(0.30)
 	if phone {
@@ -149,8 +153,12 @@ func (a *app) lyricsContent(cx *core.Scope, white core.Color, lines []lyrics.Lin
 	mask := core.LinearGradient(180, white, white)
 	mask.Stops = []core.ColorStop{{Color: core.Transparent, At: core.Pct(0)}, {Color: white, At: core.Pt(18)},
 		{Color: white, At: core.Pct(90)}, {Color: core.Transparent, At: core.Pct(100)}}
+	listGap := core.Points(6)
+	if phone {
+		listGap = 0
+	}
 	listNode := core.List{Ref: list, TestID: "lyrics-list", Count: func() int { return len(lines) }, Key: func(i int) any { return i },
-		EstimatedSize: 70, Gap: 6, HideIndicator: true,
+		EstimatedSize: 70, Gap: listGap, HideIndicator: true,
 		Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Mask: &mask},
 		OnLayout: func(b core.Bounds) {
 			height.Set(b.Size.Height)
@@ -168,23 +176,27 @@ func (a *app) lyricsContent(cx *core.Scope, white core.Color, lines []lyrics.Lin
 		},
 		OnScrollDragStart: startBrowse, OnScrollDragEnd: endBrowse,
 		OnMomentumStart: startBrowse, OnMomentumEnd: endBrowse,
-		Header: core.View{StyleFunc: func() core.Style {
+		Header: core.View{TestID: "lyrics-header", OnPress: closeLyrics, StyleFunc: func() core.Style {
 			if phone {
 				return core.Style{Height: core.Pt(height.Get() * 0.5)}
 			}
 			return core.Style{Height: core.Pt(18)}
 		}},
-		Footer: core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(height.Get() * core.Points(1-anchor))} }},
+		Footer: core.View{TestID: "lyrics-footer", OnPress: closeLyrics, StyleFunc: func() core.Style { return core.Style{Height: core.Pt(height.Get() * core.Points(1-anchor))} }},
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
 			// A virtualized cell can move to another line. Rebuild its bindings
 			// with that line, rather than retaining the first index it displayed.
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				i := row.Index()
-				return a.lyricLine(cx, lines[i], i, lang, current, frame, func() {
+				onPress := func() {
 					a.pl.Seek(lines[i].At)
 					resume()
 					a.heartbeat()
-				})
+				}
+				if phone {
+					onPress = func() { a.phoneLyrics.Set(false) }
+				}
+				return a.lyricLine(cx, lines[i], i, lang, current, frame, onPress)
 			})
 		}}
 	if phone {
@@ -240,8 +252,8 @@ func (a *app) lyricLine(cx *core.Scope, line lyrics.Line, index int, lang string
 	if a.phoneLayout(cx) {
 		align, textAlign, origin = core.AlignCenter, core.TextAlignCenter, core.Pct(50)
 		weight, translationWeight = core.FontWeightSemibold, core.FontWeightNormal
-		lineHeight, spacing, minHeight = 1.35, 0, 48
-		padding = core.Symmetric(8, 8)
+		lineHeight, spacing, minHeight = 1.35, 0, 54
+		padding = core.Symmetric(11, 8)
 	}
 	hover := core.NewSignal(cx, false)
 	active := core.NewMemo(cx, func() bool { return current.Get() == index })
