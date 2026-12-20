@@ -90,6 +90,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 			write(storage, `{"auth":{"token":"test-only","userid":42}}`)
 
 			var key string
+			var cached *music.Browse
 			start := func(t *testing.T, beforeView func(*app)) (*nsgotest.App, *app) {
 				t.Helper()
 				t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
@@ -103,8 +104,12 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 			}
 			if !t.Run("save", func(t *testing.T) {
 				ui, a := start(t, func(a *app) { key = a.homeIdentity })
-				ui.WaitUntil(time.Second, func() bool {
-					return !a.homeBusy && readHomeCache(dir, id, key, time.Now()) != nil
+				ui.WaitUntil(3*time.Second, func() bool {
+					if a.homeBusy {
+						return false
+					}
+					cached = readHomeCache(dir, id, key, time.Now())
+					return cached != nil
 				})
 				if key == "" || a.home == nil || len(a.home.Sections) < 2 ||
 					a.home.Sections[0].MorePage != "recent" || a.home.Sections[1].Tracks[0].Name != "Fresh daily" {
@@ -115,7 +120,6 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 			}
 
 			now := time.Now()
-			cached := readHomeCache(dir, id, key, now)
 			cached.Sections = cached.Sections[1:]
 			data, err := json.Marshal(homeCacheEntry{Identity: key, Day: kugouHomeDay(now), Home: cached})
 			if err != nil {
@@ -154,7 +158,7 @@ func TestKugouHomeCacheSurvivesRestartAndOfflineRefresh(t *testing.T) {
 				}
 
 				a.post(func() { a.signOutSource(a.source()) })
-				ui.WaitUntil(time.Second, func() bool { return a.account == nil && !a.homeBusy })
+				ui.WaitUntil(3*time.Second, func() bool { return a.account == nil && !a.homeBusy })
 				if readHomeCache(dir, id, key, time.Now()) != nil {
 					t.Fatal("a signed-out user retained personalized home data")
 				}

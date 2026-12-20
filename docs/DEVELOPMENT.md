@@ -95,6 +95,14 @@ go run scripts/test-quiet.go -run 'TestPause|TestSeek' ./internal/player
 
 入口先运行 `go tool nsgo check`，再运行无窗口的 NSGo 测试；使用 `woodwind_quiet` 构建标签，将系统音频输出替换为空输出，并关闭系统“正在播放”接入。每次创建独立的临时应用数据目录，结束后清理；构建缓存保存在当前 checkout 的 `.nsgo/quiet-go-cache/`。不使用本机 `go.work`，并移除继承的原生测试、截图及个人数据目录开关。它不接受平台目标、设备或其他透传参数。原始 `go tool nsgo test` 只保证默认无窗口，不能代替这个无声音、隔离数据的入口。Windows CI 使用同一入口。
 
+Windows CI 并行执行 Windows x64 静态检查和静音测试。全量测试通过后，测试任务会再运行三轮异步回归，覆盖封面与主题文件、插件设置、导航与封面墙、首页缓存、私人 FM 和连续播放。每轮使用独立进程和临时数据目录，任一轮失败即停止。可在仓库根目录使用 Bash 或 Git Bash 复现这三轮检查。
+
+```sh
+bash scripts/test-stability.sh
+```
+
+两个任务都通过后才开始打包。测试失败时，在该次 Actions 运行的 Artifacts 中下载 `windows-test-logs`，其中包含已运行的全量和回归测试日志，保留七天。
+
 功能开发和修复在各自的任务 worktree 进行，`main` 用于集成。开发助手的授权、静默验证和串行集成流程见 [AGENTS.md](../AGENTS.md)。
 
 现有测试覆盖本地导入、格式与播放、队列和会话恢复、歌词、桌面与手机布局、设置、插件宿主，以及安卓媒体协议和构建逻辑。

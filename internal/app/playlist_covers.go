@@ -115,30 +115,19 @@ func (s *playlistCoverStore) SetBytes(sourceID, playlistID string, data []byte) 
 	sum := sha256.Sum256(data)
 	filename := "cover-" + hex.EncodeToString(sum[:12]) + ext
 	fullPath := filepath.Join(s.dir, filename)
-	if _, err := os.Stat(fullPath); err != nil {
-		if err := writeAtomicFile(fullPath, data, 0o600); err != nil {
-			return "", err
-		}
-	}
-
+	// Serialize file creation with reference checks and deletion. A concurrent
+	// writer reusing the same hash must never adopt a file about to be removed.
 	s.mu.Lock()
-	oldName := s.items[sourceID][playlistID]
-	if s.items[sourceID] == nil {
-		s.items[sourceID] = map[string]string{}
+	defer s.mu.Unlock()
+	created, err := storeArtwork(fullPath, data)
+	if err != nil {
+		return "", err
 	}
-	s.items[sourceID][playlistID] = filename
-	saveErr := s.saveLocked()
-	var removeOld string
-	if saveErr == nil && oldName != "" && oldName != filename && !s.referencedLocked(oldName) {
-		removeOld = filepath.Join(s.dir, oldName)
-	}
-	s.mu.Unlock()
-
-	if saveErr != nil {
-		return "", saveErr
-	}
-	if removeOld != "" {
-		_ = os.Remove(removeOld)
+	if err := s.replaceLocked(sourceID, playlistID, filename); err != nil {
+		if created && !s.referencedLocked(filename) {
+			removeUnusedArtwork(fullPath)
+		}
+		return "", err
 	}
 	return music.FileURL(fullPath), nil
 }
@@ -148,28 +137,35 @@ func (s *playlistCoverStore) Clear(sourceID, playlistID string) error {
 		return nil
 	}
 	s.mu.Lock()
-	entries := s.items[sourceID]
-	oldName := entries[playlistID]
-	if oldName == "" {
-		s.mu.Unlock()
+	defer s.mu.Unlock()
+	return s.replaceLocked(sourceID, playlistID, "")
+}
+
+func (s *playlistCoverStore) replaceLocked(sourceID, playlistID, name string) error {
+	old := s.items[sourceID][playlistID]
+	if old == name {
 		return nil
 	}
-	delete(entries, playlistID)
-	if len(entries) == 0 {
-		delete(s.items, sourceID)
+	set := func(value string) {
+		if value == "" {
+			delete(s.items[sourceID], playlistID)
+			if len(s.items[sourceID]) == 0 {
+				delete(s.items, sourceID)
+			}
+			return
+		}
+		if s.items[sourceID] == nil {
+			s.items[sourceID] = map[string]string{}
+		}
+		s.items[sourceID][playlistID] = value
 	}
-	saveErr := s.saveLocked()
-	var removeOld string
-	if saveErr == nil && !s.referencedLocked(oldName) {
-		removeOld = filepath.Join(s.dir, oldName)
+	set(name)
+	if err := s.saveLocked(); err != nil {
+		set(old)
+		return err
 	}
-	s.mu.Unlock()
-
-	if saveErr != nil {
-		return saveErr
-	}
-	if removeOld != "" {
-		_ = os.Remove(removeOld)
+	if old != "" && !s.referencedLocked(old) {
+		removeUnusedArtwork(filepath.Join(s.dir, old))
 	}
 	return nil
 }

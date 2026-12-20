@@ -113,25 +113,24 @@ func (s *customThemeStore) SetBytes(data []byte) (string, core.Color, error) {
 	sum := sha256.Sum256(data)
 	name := "custom-" + hex.EncodeToString(sum[:12]) + ext
 	target := filepath.Join(s.dir, name)
-	if err := writeFileAtomic(target, data, 0o600); err != nil {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	created, err := storeArtwork(target, data)
+	if err != nil {
 		return "", 0, err
 	}
-
-	s.mu.Lock()
-	old := s.meta.File
-	s.meta = customThemeMeta{File: name, AccentHex: accentHex}
-	raw, _ := json.MarshalIndent(s.meta, "", "  ")
-	writeErr := writeFileAtomic(s.indexPath, raw, 0o600)
-	if writeErr != nil {
-		s.meta.File = old
-		s.mu.Unlock()
-		return "", 0, writeErr
+	next := customThemeMeta{File: name, AccentHex: accentHex}
+	raw, _ := json.MarshalIndent(next, "", "  ")
+	if err := writeAtomicFile(s.indexPath, raw, 0o600); err != nil {
+		if created && s.meta.File != name {
+			removeUnusedArtwork(target)
+		}
+		return "", 0, err
 	}
-	s.mu.Unlock()
-
-	if old != "" && old != name {
-		_ = os.Remove(filepath.Join(s.dir, old))
+	if old := s.meta.File; old != "" && old != name {
+		removeUnusedArtwork(filepath.Join(s.dir, old))
 	}
+	s.meta = next
 	return music.FileURL(target), accent, nil
 }
 
@@ -140,25 +139,14 @@ func (s *customThemeStore) Clear() error {
 		return nil
 	}
 	s.mu.Lock()
-	old := s.meta.File
+	defer s.mu.Unlock()
+	if err := os.Remove(s.indexPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if s.meta.File != "" {
+		removeUnusedArtwork(filepath.Join(s.dir, s.meta.File))
+	}
 	s.meta = customThemeMeta{}
-	_ = os.Remove(s.indexPath)
-	s.mu.Unlock()
-	if old != "" {
-		_ = os.Remove(filepath.Join(s.dir, old))
-	}
-	return nil
-}
-
-func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
 	return nil
 }
 
@@ -228,7 +216,10 @@ func (a *app) clearCustomThemeBackground() {
 	if a.customTheme == nil {
 		return
 	}
-	_ = a.customTheme.Clear()
+	if err := a.customTheme.Clear(); err != nil {
+		a.say(err.Error())
+		return
+	}
 	if a.set.UseCustomBackdrop {
 		a.set.UseCustomBackdrop = false
 		a.set.save()

@@ -113,6 +113,20 @@ func (s *fakePCMSink) pull(frames int) int {
 	return produced
 }
 
+// WaitUntil advances the virtual clock while the decoder runs in real time.
+// Pump an output buffer at each step, including paths that fail before opening a sink.
+func pumpPCMUntil(ui *nsgotest.App, sink func() *fakePCMSink, done func() bool) {
+	ui.WaitUntil(10*time.Second, func() bool {
+		if done() {
+			return true
+		}
+		if s := sink(); s != nil {
+			s.pull(1024)
+		}
+		return false
+	})
+}
+
 type fakePCMReader struct {
 	remaining int64
 	tailErr   error
@@ -165,11 +179,11 @@ func (l *stubLegacyOutput) OpenFallbackStream(_ music.Stream, at time.Duration, 
 	}
 }
 
-func (l *stubLegacyOutput) SetPaused(p bool)   { l.paused = p }
-func (l *stubLegacyOutput) SetVolume(float64)  {}
-func (l *stubLegacyOutput) SetSpeed(float64)   {}
+func (l *stubLegacyOutput) SetPaused(p bool)     { l.paused = p }
+func (l *stubLegacyOutput) SetVolume(float64)    {}
+func (l *stubLegacyOutput) SetSpeed(float64)     {}
 func (l *stubLegacyOutput) Seek(d time.Duration) { l.seeks = append(l.seeks, d) }
-func (l *stubLegacyOutput) Close()             {}
+func (l *stubLegacyOutput) Close()               {}
 
 func TestSequenceOutputShortTailEOFFinishesWithoutFallback(t *testing.T) {
 	var out *sequenceOutput
@@ -208,26 +222,13 @@ func TestSequenceOutputShortTailEOFFinishesWithoutFallback(t *testing.T) {
 	})
 
 	// Wait for preparation and sink start.
-	for range 80 {
-		ui.Advance(25 * time.Millisecond)
-		if sink != nil {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if sink == nil || loaded != 2*time.Second {
+	ui.WaitUntil(3*time.Second, func() bool { return sink != nil })
+	if loaded != 2*time.Second {
 		t.Fatalf("track did not start: sink=%v loaded=%v", sink, loaded)
 	}
 
 	// Pull audio past the declared 2.0s boundary so the short tail drains naturally.
-	for range 120 {
-		sink.pull(1024)
-		ui.Advance(25 * time.Millisecond)
-		if ended > 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	pumpPCMUntil(ui, func() *fakePCMSink { return sink }, func() bool { return ended > 0 })
 
 	if ended != 1 {
 		t.Fatalf("ended=%d, want 1 (legacy.opened=%d)", ended, legacy.opened)
@@ -274,16 +275,7 @@ func TestSequenceOutputShortTailEOFPromotesQueuedTrackGaplessly(t *testing.T) {
 		})
 	})
 
-	for range 80 {
-		ui.Advance(25 * time.Millisecond)
-		if sink != nil && out.CanQueue() {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if sink == nil || !out.CanQueue() {
-		t.Fatalf("first track did not become queueable")
-	}
+	ui.WaitUntil(3*time.Second, func() bool { return sink != nil && out.CanQueue() })
 
 	ui.Post(func() {
 		ok := out.QueueStream(music.Stream{URL: "file:///b.mp3", Type: "mp3"}, 2*time.Second, 0, player.NativeEvents{
@@ -299,22 +291,11 @@ func TestSequenceOutputShortTailEOFPromotesQueuedTrackGaplessly(t *testing.T) {
 	})
 
 	// Allow queued track to prepare before track A finishes.
-	for range 40 {
-		ui.Advance(25 * time.Millisecond)
-		if out.queued != nil && out.queued.ready.Load() {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	ui.WaitUntil(3*time.Second, func() bool {
+		return out.queued != nil && out.queued.ready.Load()
+	})
 
-	for range 140 {
-		sink.pull(1024)
-		ui.Advance(25 * time.Millisecond)
-		if nextEntered > 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	pumpPCMUntil(ui, func() *fakePCMSink { return sink }, func() bool { return nextEntered > 0 })
 
 	if nextEntered != 1 || firstEnded != 0 || legacy.opened != 0 {
 		t.Fatalf("got nextEntered=%d firstEnded=%d legacy.opened=%d, want 1/0/0", nextEntered, firstEnded, legacy.opened)
@@ -363,13 +344,7 @@ func TestSequenceOutputMidTrackErrorFallsBackWithoutJumpingToQueued(t *testing.T
 		})
 	})
 
-	for range 80 {
-		ui.Advance(25 * time.Millisecond)
-		if sink != nil && out.CanQueue() {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	ui.WaitUntil(3*time.Second, func() bool { return sink != nil && out.CanQueue() })
 	ui.Post(func() {
 		out.QueueStream(music.Stream{URL: "file:///next.mp3", Type: "mp3"}, 2*time.Second, 0, player.NativeEvents{
 			Loaded:   func(time.Duration) {},
@@ -380,14 +355,7 @@ func TestSequenceOutputMidTrackErrorFallsBackWithoutJumpingToQueued(t *testing.T
 		}, func(time.Duration) { nextEntered++ })
 	})
 
-	for range 120 {
-		sink.pull(1024)
-		ui.Advance(25 * time.Millisecond)
-		if legacy.opened > 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	pumpPCMUntil(ui, func() *fakePCMSink { return sink }, func() bool { return legacy.opened > 0 })
 
 	if legacy.opened != 1 || nextEntered != 0 || ended != 0 {
 		t.Fatalf("got legacy.opened=%d nextEntered=%d ended=%d, want 1/0/0", legacy.opened, nextEntered, ended)
@@ -432,21 +400,8 @@ func TestSequenceOutputFallbackAtEndCompletesInsteadOfStalling(t *testing.T) {
 		})
 	})
 
-	for range 80 {
-		ui.Advance(25 * time.Millisecond)
-		if sink != nil {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	for range 300 {
-		sink.pull(1024)
-		ui.Advance(25 * time.Millisecond)
-		if ended > 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	ui.WaitUntil(3*time.Second, func() bool { return sink != nil })
+	pumpPCMUntil(ui, func() *fakePCMSink { return sink }, func() bool { return ended > 0 })
 
 	if legacy.opened != 1 || ended != 1 {
 		t.Fatalf("got legacy.opened=%d ended=%d, want 1/1", legacy.opened, ended)
@@ -485,16 +440,7 @@ func TestSequenceOutputZeroFrameDecodeErrorFallsBack(t *testing.T) {
 		})
 	})
 
-	for range 80 {
-		ui.Advance(25 * time.Millisecond)
-		if sink != nil {
-			sink.pull(1024)
-		}
-		if legacy.opened > 0 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
+	pumpPCMUntil(ui, func() *fakePCMSink { return sink }, func() bool { return legacy.opened > 0 })
 	if legacy.opened != 1 {
 		t.Fatalf("zero-frame decode error did not trigger fallback: legacy.opened=%d", legacy.opened)
 	}

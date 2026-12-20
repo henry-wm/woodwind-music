@@ -162,6 +162,15 @@ export function browse({ page }) { return { title: page }; }`,
 	}
 }
 
+// The plugin publishes the value after writing settings.json. Its UI callback
+// still has to finish before the next edit, disable or uninstall.
+func waitPluginSetting(ui *nsgotest.App, a *app, key, value string) {
+	p := a.plugins[0]
+	ui.WaitUntil(3*time.Second, func() bool {
+		return a.settingSaves[p] == nil && p.Setting(key) == value
+	})
+}
+
 func TestPhonePluginInstallReviewAndRemove(t *testing.T) {
 	ui, a := startPhone(t)
 	a.post(func() {
@@ -181,7 +190,7 @@ func TestPhonePluginInstallReviewAndRemove(t *testing.T) {
 	ui.Find("id:plugin-setting-demo/greeting")
 	ui.Type("id:plugin-setting-demo/greeting", "Hello wood wind")
 	ui.Key("enter")
-	ui.WaitUntil(time.Second, func() bool { return a.plugins[0].Setting("greeting") == "Hello wood wind" })
+	waitPluginSetting(ui, a, "greeting", "Hello wood wind")
 	a.post(func() { a.installer.open = true; a.installer.remove = "demo"; a.bump() })
 	ui.Settle()
 	ui.Press("id:plugin-remove-confirm")
@@ -566,7 +575,7 @@ func TestPluginMyGoSettingsUIAndDisableSwitch(t *testing.T) {
 	// Text setting saves automatically on Enter without a Save button.
 	ui.Type("id:plugin-setting-typed/server", "https://music.local")
 	ui.Key("enter")
-	ui.WaitUntil(time.Second, func() bool { return a.plugins[0].Setting("server") == "https://music.local" })
+	waitPluginSetting(ui, a, "server", "https://music.local")
 
 	// Password setting is masked and does not save until Save changes is pressed.
 	ui.Type("id:plugin-setting-typed/secret", "top-secret")
@@ -575,16 +584,16 @@ func TestPluginMyGoSettingsUIAndDisableSwitch(t *testing.T) {
 		t.Fatalf("password saved before Save changes: %q", got)
 	}
 	ui.Press("id:plugin-save-typed/secret")
-	ui.WaitUntil(time.Second, func() bool { return a.plugins[0].Setting("secret") == "top-secret" })
+	waitPluginSetting(ui, a, "secret", "top-secret")
 
 	// Boolean switch saves automatically.
 	ui.Press("id:plugin-setting-typed/history")
-	ui.WaitUntil(time.Second, func() bool { return a.plugins[0].Setting("history") == "true" })
+	waitPluginSetting(ui, a, "history", "true")
 
 	// Select saves automatically (index 0 is unlisted empty current value, index 2 is Legacy).
 	ui.Press("id:plugin-setting-typed/mode")
 	ui.Press("id:plugin-setting-typed/mode-2")
-	ui.WaitUntil(time.Second, func() bool { return a.plugins[0].Setting("mode") == "legacy" })
+	waitPluginSetting(ui, a, "mode", "legacy")
 
 	// Disabling collapses settings and removes plugin from enabled sources.
 	ui.Press("id:plugin-enabled-typed")
@@ -773,27 +782,19 @@ export function suggest() { return ["ok"]; }
 			// Blurring server directly into secret starts an async save for server while typing secret.
 			ui.Type("id:plugin-setting-typed/server", "https://music.local")
 			ui.Type("id:plugin-setting-typed/secret", "top-secret")
-			ui.WaitUntil(time.Second, func() bool {
-				return a.plugins[0].Setting("server") == "https://music.local" && a.settingSaves[a.plugins[0]] == nil
-			})
+			waitPluginSetting(ui, a, "server", "https://music.local")
 			if got := ui.Find("id:plugin-setting-typed/secret"); got.ID != secretID || got.Text != "top-secret" {
 				t.Fatalf("secret input disrupted by server save: id=%v (want %v) text=%q", got.ID, secretID, got.Text)
 			}
 
 			// Saving secret, toggling history, and discarding a draft must keep inputs mounted.
 			ui.Press("id:plugin-save-typed/secret")
-			ui.WaitUntil(time.Second, func() bool {
-				return a.plugins[0].Setting("secret") == "top-secret" && a.settingSaves[a.plugins[0]] == nil
-			})
+			waitPluginSetting(ui, a, "secret", "top-secret")
 			ui.Press("id:plugin-setting-typed/history")
-			ui.WaitUntil(time.Second, func() bool {
-				return a.plugins[0].Setting("history") == "true" && a.settingSaves[a.plugins[0]] == nil
-			})
+			waitPluginSetting(ui, a, "history", "true")
 			ui.Press("id:plugin-setting-typed/mode")
 			ui.Press("id:plugin-setting-typed/mode-2")
-			ui.WaitUntil(time.Second, func() bool {
-				return a.plugins[0].Setting("mode") == "legacy" && a.settingSaves[a.plugins[0]] == nil
-			})
+			waitPluginSetting(ui, a, "mode", "legacy")
 			ui.Type("id:plugin-setting-typed/secret", "-draft")
 			ui.Press("id:plugin-discard-typed/secret")
 			if got := ui.Find("id:plugin-setting-typed/secret"); got.ID != secretID || got.Text != "top-secret" {

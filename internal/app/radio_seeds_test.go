@@ -114,14 +114,18 @@ func TestLibraryRadioFeedsAndDeduplicatesOnDesktopAndPhone(t *testing.T) {
 				t.Fatal("unexpected initial calls", len(calls))
 			}
 			a.post(func() { a.saveSession(); a.pl.Clear(); a.restoreSession() })
-			ui.WaitUntil(time.Second, func() bool { return a.pl.Ready() && a.pl.Radio() != "" })
+			ui.WaitUntil(3*time.Second, func() bool { return a.pl.Ready() && a.pl.Radio() != "" })
 			if a.pl.Playing() || a.pl.Current().ID != "recommended1" {
 				t.Fatal("library FM did not restore paused at the same song")
 			}
 			ui.Press("id:radio-next")
-			ui.WaitUntil(time.Second, a.pl.Ready)
+			ui.WaitUntil(3*time.Second, func() bool {
+				return a.pl.Ready() && a.pl.Current() != nil && a.pl.Current().ID == "recommended2"
+			})
 			ui.Press("id:radio-next")
-			ui.WaitUntil(2*time.Second, func() bool { return len(a.pl.Queue()) == 5 })
+			ui.WaitUntil(3*time.Second, func() bool {
+				return a.pl.Ready() && a.pl.Current() != nil && a.pl.Current().ID == "recommended3" && len(a.pl.Queue()) == 5
+			})
 			if a.pl.Queue()[4].ID != "fifth" {
 				t.Fatal("refill did not filter songs already in this session")
 			}

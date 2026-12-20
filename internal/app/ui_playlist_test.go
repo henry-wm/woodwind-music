@@ -232,7 +232,9 @@ func TestPlaylistCoverChangeAndReset(t *testing.T) {
 	}
 	ui.Press("id:playlist-more-walks")
 	ui.Press("id:playlist-change-cover")
-	ui.WaitUntil(2*time.Second, func() bool { return a.hasCustomPlaylistCover(music.Playlist{ID: "walks"}) })
+	ui.WaitUntil(3*time.Second, func() bool {
+		return a.toast.GetUntracked() == "Playlist cover updated" && a.hasCustomPlaylistCover(music.Playlist{ID: "walks"})
+	})
 
 	firstURL := a.playlistCoverURL(music.Playlist{ID: "walks", ImageURL: "https://example.com/default.jpg"})
 	firstStoredPath, ok := music.PathOf(firstURL)
@@ -250,11 +252,14 @@ func TestPlaylistCoverChangeAndReset(t *testing.T) {
 	}
 
 	// Change cover again from Playlist detail hero overlay button; old file is replaced.
+	// Expire the first confirmation on the virtual clock. The new URL alone
+	// does not tell us whether the picker callback has finished.
+	ui.Advance(3 * time.Second)
 	pickedPath = secondPNG
 	ui.Press("id:playlist-walks")
 	ui.Press("id:playlist-cover-edit")
-	ui.WaitUntil(2*time.Second, func() bool {
-		return a.playlistCoverURL(music.Playlist{ID: "walks"}) != firstURL
+	ui.WaitUntil(3*time.Second, func() bool {
+		return a.toast.GetUntracked() == "Playlist cover updated" && a.playlistCoverURL(music.Playlist{ID: "walks"}) != firstURL
 	})
 	secondURL := a.playlistCoverURL(music.Playlist{ID: "walks"})
 	secondStoredPath, ok := music.PathOf(secondURL)
@@ -271,7 +276,9 @@ func TestPlaylistCoverChangeAndReset(t *testing.T) {
 	// Invalid image is rejected without overwriting the existing cover.
 	pickedPath = badFile
 	ui.Press("id:playlist-cover-edit")
-	ui.WaitUntil(2*time.Second, func() bool { return a.toast.GetUntracked() != "" })
+	ui.WaitUntil(3*time.Second, func() bool {
+		return a.toast.GetUntracked() == "Please choose a PNG, JPEG, or WebP image"
+	})
 	if got := a.playlistCoverURL(music.Playlist{ID: "walks"}); got != secondURL {
 		t.Fatalf("invalid file overwrote cover: got %q, want %q", got, secondURL)
 	}
@@ -279,7 +286,7 @@ func TestPlaylistCoverChangeAndReset(t *testing.T) {
 	// Reset Cover restores default artwork and removes the stored file.
 	ui.Press("id:playlist-more")
 	ui.Press("id:playlist-reset-cover")
-	ui.Settle()
+	ui.WaitUntil(3*time.Second, func() bool { return a.toast.GetUntracked() == "Playlist cover reset" })
 	if a.hasCustomPlaylistCover(music.Playlist{ID: "walks"}) {
 		t.Fatal("custom cover still active after reset")
 	}

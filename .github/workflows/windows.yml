@@ -10,27 +10,69 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  check:
+    name: Windows static checks
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Check and test without UI or audio
-        run: go run scripts/test-quiet.go
+      - name: Check the Windows x64 target
+        run: go tool nsgo check -target windows_x64
+
+  test:
+    name: Quiet tests and stability
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Full suite without UI or audio
+        shell: bash
+        run: |
+          set -eo pipefail
+          go run scripts/test-quiet.go 2>&1 | tee quiet-full.log
+      - name: Repeat asynchronous regressions in fresh processes
+        shell: bash
+        run: |
+          set -eo pipefail
+          bash scripts/test-stability.sh 2>&1 | tee quiet-stability.log
+      - name: Save test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-test-logs
+          path: quiet-*.log
+          retention-days: 7
+          if-no-files-found: warn
+
+  build:
+    needs: [check, test]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Install NSIS
         run: |
           choco install nsis --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           'C:\Program Files (x86)\NSIS' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build installer and portable package
         run: |
           go tool nsgo build -target windows_x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go run scripts/package-windows.go
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: wood-wind-music-windows-x64
           if-no-files-found: error
