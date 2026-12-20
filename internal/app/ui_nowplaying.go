@@ -198,19 +198,9 @@ func (a *app) nowPlayingBody(cx *core.Scope, p palette, white core.Color, tr *mu
 				return "-" + clock(a.pl.Duration()-a.pl.Position())
 			}, Style: core.Style{FontSize: 11, Color: core.RGBA(0xffffff, 0.5)}},
 		}},
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Margin: core.Edges{Top: 14, Bottom: 18}},
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Margin: core.Edges{Top: 14}},
 			Children: a.transport(cx, "np-playback-options", palette{text: white, hover: core.RGBA(0xffffff, 0.10), press: core.RGBA(0xffffff, 0.16)},
 				core.RGBA(0xffffff, 0.45), 28)},
-		core.View{TestID: "np-volume", OnWheel: a.adjustVolumeByWheel, Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8}, Children: []core.Node{
-			icon(lucideVolume, 14, core.RGBA(0xffffff, 0.55)),
-			base.Slider{Value: func() base.SliderValue { a.tick.Get(); return base.SingleValue(a.pl.Volume() * 100) },
-				Min: func() float64 { return 0 }, Max: func() float64 { return 100 },
-				OnChange: func(v base.SliderValue) { a.set.Volume = v.End / 100; a.pl.SetVolume(a.set.Volume); a.set.save() }, Label: i18n.T("Volume"),
-				Style: core.Style{Width: core.Pt(180), Height: core.Pt(18)}, TrackStyle: core.Style{Height: core.Pt(18)},
-				IndicatorStyle: core.Style{Height: core.Pt(4), CornerRadius: 2, Margin: core.Edges{Top: 7}, Background: core.RGBA(0xffffff, 0.18)},
-				RangeStyle:     core.Style{Height: core.Pt(4), CornerRadius: 2, Background: core.RGBA(0xffffff, 0.7)},
-				ThumbStyle:     core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, Background: white}},
-		}},
 	}}
 	pane := core.View{TestID: "np-pane", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
