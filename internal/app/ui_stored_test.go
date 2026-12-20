@@ -299,6 +299,22 @@ func TestSavedMusicLongListScrollsAcrossPlatforms(t *testing.T) {
 			if ui.Find("id:stored-scroll").Offset.Y < 1000 {
 				t.Fatal("Y did not jump past the saved S songs")
 			}
+			ui.Press("id:stored-sort")
+			if !ui.Find("id:stored-sort-5").Parent.Props.Selected || ui.Find("id:stored-sort-0").Parent.Props.Selected {
+				t.Fatal("reopening stored sort did not keep Pinyin (A-Z) selected")
+			}
+			ui.Press("id:stored-sort-6")
+			ui.Find("id:stored-play-" + lastID)
+			if ui.Find("id:stored-scroll").Offset.Y > 1 {
+				t.Fatal("switching stored sort to Pinyin (Z-A) did not place Y songs at the top")
+			}
+			ui.Advance(150 * time.Millisecond)
+			ui.Scroll("id:stored-scroll", 220)
+			descY := reviewBounds(ui.Find("id:song-index-Y"))
+			descS := reviewBounds(ui.Find("id:song-index-S"))
+			if descY.Origin.X != descS.Origin.X || descY.Origin.Y >= descS.Origin.Y {
+				t.Fatalf("stored Z-A index is not ordered descending: Y=%+v S=%+v", descY, descS)
+			}
 			ui.Type("id:stored-search", "yq")
 			if records := a.storedFilter(a.disk.List()); len(records) != 1 || records[0].ID != lastID {
 				t.Fatalf("initials matched the wrong saved songs: %v", records)

@@ -89,6 +89,10 @@ func (a *app) selectedStored(records []offline.Record) []offline.Record {
 	}
 	return out
 }
+func isStoredPinyinSort(sort string) bool {
+	return sort == "pinyin" || sort == "pinyin-desc"
+}
+
 func (a *app) storedFilter(records []offline.Record) []offline.Record {
 	u := &a.diskUI
 	q := ""
@@ -98,11 +102,11 @@ func (a *app) storedFilter(records []offline.Record) []offline.Record {
 	songs := u.songView()
 	query := music.NewSongQuery(q)
 	sort := u.sort
-	if !songs && sort == "pinyin" {
+	if !songs && isStoredPinyinSort(sort) {
 		sort = ""
 	}
 	var titles map[string]music.SongTitle
-	if sort == "pinyin" {
+	if isStoredPinyinSort(sort) {
 		titles = make(map[string]music.SongTitle, len(records))
 	}
 	var out []offline.Record
@@ -127,6 +131,10 @@ func (a *app) storedFilter(records []offline.Record) []offline.Record {
 		switch sort {
 		case "pinyin":
 			if order := titles[a.ID].Compare(titles[b.ID]); order != 0 {
+				return order
+			}
+		case "pinyin-desc":
+			if order := titles[a.ID].CompareDesc(titles[b.ID]); order != 0 {
 				return order
 			}
 		case "title":
@@ -640,7 +648,10 @@ func storedSortOptions(songs bool) []ui.Option[string] {
 		{Value: "size", Label: i18n.T("Storage Used")},
 	}
 	if songs {
-		options = append(options, ui.Option[string]{Value: "pinyin", Label: i18n.T("Pinyin (A–Z)")})
+		options = append(options,
+			ui.Option[string]{Value: "pinyin", Label: i18n.T("Pinyin (A–Z)")},
+			ui.Option[string]{Value: "pinyin-desc", Label: i18n.T("Pinyin (Z–A)")},
+		)
 	}
 	return options
 }
@@ -828,7 +839,7 @@ func (a *app) storedContent(cx *core.Scope, p palette, phone bool) core.Node {
 		return storedViewLayout{
 			empty:  len(c.records) == 0,
 			hasAny: c.hasRecords,
-			pinyin: c.sort == "pinyin" && len(c.tracks) >= minSongBrowseCount,
+			pinyin: isStoredPinyinSort(c.sort) && len(c.tracks) >= minSongBrowseCount,
 		}
 	})
 	return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -947,13 +958,33 @@ func (a *app) storedSongsBody(cx *core.Scope, p palette, content *core.Memo[stor
 			return reflect.DeepEqual(previous, next)
 		})
 		indexed := core.Dynamic(func(cx *core.Scope) core.Node {
-			songIndexViewportKey.Use(cx).add(cx, &songIndexTarget{list: list.Ref, jumps: jumps.Get,
+			v := songIndexViewportKey.Use(cx)
+			v.add(cx, &songIndexTarget{list: list.Ref, jumps: jumps.Get,
 				jump: func(i int) { list.Ref.ScrollToIndex(i, false) }})
+			lastSort := content.GetUntracked().sort
+			cx.Effect(func() {
+				sort := content.Get().sort
+				if sort != lastSort {
+					lastSort = sort
+					v.reset()
+					v.scroll.ScrollTo(core.Point{}, false)
+				}
+			})
 			return list
 		})
 		return withSongIndex(p, a.storedScroll(p, header, indexed))
 	}
-	return a.storedScroll(p, header, list)
+	scroll := a.storedScroll(p, header, list)
+	scroll.Ref = new(core.Ref)
+	lastSort := content.GetUntracked().sort
+	cx.Effect(func() {
+		sort := content.Get().sort
+		if sort != lastSort {
+			lastSort = sort
+			scroll.Ref.ScrollTo(core.Point{}, false)
+		}
+	})
+	return scroll
 }
 
 func (a *app) storedCell(cx *core.Scope, p palette, content *core.Memo[storedPageContent], row core.ListRow, phone bool) core.Node {

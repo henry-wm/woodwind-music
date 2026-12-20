@@ -1127,7 +1127,7 @@ func (a *app) searchPage(cx *core.Scope, p palette, r route) core.Node {
 		if len(d.res.Tracks) == 0 {
 			body = append(body, a.emptyNote(p, i18n.T("No songs found"), i18n.T("Try another search.")))
 		} else {
-			body = append(body, a.trackList(p, d.res.Tracks, songListOptions{covers: true, album: true, originalLabel: i18n.T("Search Order")}))
+			body = append(body, a.trackList(p, d.res.Tracks, songListOptions{covers: true, album: true, compact: true}))
 		}
 	case music.SearchAlbums:
 		if len(d.res.Albums) == 0 {
@@ -1164,9 +1164,6 @@ func (a *app) searchPage(cx *core.Scope, p palette, r route) core.Node {
 			Children: []core.Node{text(label, 13, core.FontWeightMedium, p.text)}})
 	}
 	body = append([]core.Node{a.searchHeader(p, r)}, body...)
-	if r.kind == music.SearchTracks && len(d.res.Tracks) >= minSongBrowseCount {
-		return a.songPageScroll(p, body...)
-	}
 	return a.pageScroll(p, body...)
 }
 

@@ -102,10 +102,10 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "en", OS: platform}))
 
 			ui.Find("text:夜曲")
-			ui.Find(`text:"Manual Order"`)
+			ui.Find(`text:"Source Order"`)
 			ui.Scroll(scrollSel, 220)
 			if ui.Exists("id:song-index") {
-				t.Fatal("manual order showed the letter index")
+				t.Fatal("source order showed the letter index")
 			}
 			ui.Press("id:song-list-sort")
 			ui.Press("id:song-list-sort-pinyin")
@@ -132,6 +132,19 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 			ui.Scroll(scrollSel, -180)
 			ui.Press("id:song-index-A")
 			ui.Find(`text:"A Song 00"`)
+			ui.Press("id:song-list-sort")
+			ui.Press("id:song-list-sort-pinyin-desc")
+			ui.Find("text:夜曲")
+			ui.Advance(150 * time.Millisecond)
+			ui.Scroll(scrollSel, 220)
+			descY := reviewBounds(ui.Find("id:song-index-Y"))
+			descQ := reviewBounds(ui.Find("id:song-index-Q"))
+			descA := reviewBounds(ui.Find("id:song-index-A"))
+			if descY.Origin.X != descQ.Origin.X || descY.Origin.Y >= descQ.Origin.Y || descQ.Origin.Y >= descA.Origin.Y {
+				t.Fatalf("reverse alphabetical index is not ordered Z-A: Y=%+v Q=%+v A=%+v", descY, descQ, descA)
+			}
+			ui.Press("id:song-index-A")
+			ui.Find(`text:"A Song 29"`)
 			ui.Type("id:song-list-search", "zjl qingtian")
 			ui.Find("text:晴天")
 			if ui.Exists(`text:"A Song 00"`) || ui.Exists("id:song-index-A") {
@@ -150,10 +163,10 @@ func TestSongListPinyinAcrossLayouts(t *testing.T) {
 				}
 			}
 			ui.Press("id:song-list-sort")
-			ui.Press("id:song-list-sort-manual")
+			ui.Press("id:song-list-sort-original")
 			ui.Find("text:晴天")
 			if ui.Exists(`text:"A Song 00"`) || ui.Exists("id:song-index") {
-				t.Fatal("switching to manual order lost the filter or retained the index")
+				t.Fatal("switching to source order lost the filter or retained the index")
 			}
 			if tracks[0].ID != "night" || tracks[2].ID != "sunny" {
 				t.Fatal("changing the view reordered the stored playlist")
@@ -290,18 +303,31 @@ func TestSongListAdditionTimesKeepLegacyOrderAndOriginalIndices(t *testing.T) {
 		{ID: "known-first", Name: "C", AddedAt: 1},
 		{ID: "original-last", Name: "A"},
 		{ID: "known-newest", Name: "D", AddedAt: 2},
+		{ID: "number", Name: "1号"},
 	}}
 	added := data.project("", songSortAdded, false)
-	if !slices.Equal(added.original, []int{3, 1, 0, 2}) || len(added.jumps) != 0 {
+	if !slices.Equal(added.original, []int{3, 1, 0, 2, 4}) || len(added.jumps) != 0 {
 		t.Fatalf("recently added projection lost stable order or original indices: %+v", added)
 	}
 	manual := data.project("", songSortManual, false)
 	if manual.originalIndex(3) != 3 || manual.tracks[0].ID != "original-first" {
-		t.Fatalf("manual order changed after a sorted projection: %+v", manual)
+		t.Fatalf("legacy manual order changed after a sorted projection: %+v", manual)
 	}
 	preordered := data.project("", songSortAdded, true)
 	if preordered.tracks[0].ID != "original-first" {
 		t.Fatal("a source that explicitly provides newest-first order was reordered")
+	}
+	asc := data.project("", songSortPinyin, false)
+	if !slices.Equal(asc.original, []int{2, 0, 1, 3, 4}) {
+		t.Fatalf("pinyin A-Z order = %v, want [2 0 1 3 4]", asc.original)
+	}
+	desc := data.project("", songSortPinyinDesc, false)
+	if !slices.Equal(desc.original, []int{3, 1, 0, 2, 4}) {
+		t.Fatalf("pinyin Z-A order = %v, want [3 1 0 2 4]", desc.original)
+	}
+	fromLegacy := &app{set: settings{SongSorts: map[string]songSort{"k": songSortManual}}}
+	if got := fromLegacy.chosenSongSort("k", songListOptions{}); got != songSortOriginal {
+		t.Fatalf("legacy manual preference resolved to %q, want %q", got, songSortOriginal)
 	}
 }
 
@@ -314,36 +340,73 @@ func TestSongSortPopupClearsTriggerInSeasonalTheme(t *testing.T) {
 				width = 390
 			}
 			tracks := favoriteTracks(30)
+			var p palette
 			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 				a := newApp(cx)
 				a.set.Theme = string(themeAutumn)
 				cx.SetAppearance(core.AppearanceDark)
-				p := a.palette(cx)
+				p = a.palette(cx)
 				return a.songPageScroll(p, a.trackList(p, tracks, songListOptions{}))
 			}, nsgotest.Size(width, 600), nsgotest.Environment(core.Environment{Locale: "zh-CN", OS: platform}))
-			for i, current := range []string{"original", "pinyin"} {
+			choices := []string{"original", "pinyin", "pinyin-desc"}
+			for i, current := range choices {
 				ui.Press("id:song-list-sort")
 				trigger := reviewBounds(ui.Find("id:song-list-sort"))
 				first := reviewBounds(ui.Find("id:song-list-sort-original"))
 				if first.Origin.Y < trigger.Origin.Y+trigger.Size.Height+4 {
 					t.Fatalf("sort options overlap the trigger: first=%+v trigger=%+v", first, trigger)
 				}
-				panel := ui.Find("role:menu")
+				panel := ui.Find("role:listbox").Parent
 				if popup := reviewBounds(panel); popup.Origin.Y < trigger.Origin.Y+trigger.Size.Height+4 {
 					t.Fatalf("sort popup overlaps the trigger: popup=%+v trigger=%+v", popup, trigger)
 				}
 				if _, _, _, alpha := panel.Style.Background.Components(); alpha != 1 {
 					t.Fatalf("sort menu background opacity = %v, want 1", alpha)
 				}
-				if !ui.Find("id:song-list-sort-" + current).Props.Checked {
-					t.Fatalf("sort menu does not mark %q as selected", current)
-				}
-				if i == 0 {
-					ui.Press("id:song-list-sort-pinyin")
-					if ui.Exists("role:menu") {
-						t.Fatal("sort menu stayed open after selection")
+				for _, choice := range choices {
+					opt := ui.Find("id:song-list-sort-" + choice).Parent
+					want := choice == current
+					if opt.Props.Selected != want {
+						t.Fatalf("after selecting %q, option %q selected = %v, want %v", current, choice, opt.Props.Selected, want)
+					}
+					if want && opt.Style.Background != p.accent {
+						t.Fatalf("after selecting %q, option %q background = %v, want accent %v", current, choice, opt.Style.Background, p.accent)
+					}
+					if !want && opt.Style.Background != 0 {
+						t.Fatalf("after selecting %q, unselected option %q background = %v, want transparent", current, choice, opt.Style.Background)
 					}
 				}
+				if i+1 < len(choices) {
+					ui.Press("id:song-list-sort-" + choices[i+1])
+					if ui.Exists("role:listbox") {
+						t.Fatal("sort popup stayed open after selection")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSearchResultsOmitListControlsAcrossLayouts(t *testing.T) {
+	for _, platform := range []core.OS{core.OSMacOS, core.OSAndroid} {
+		t.Run(string(platform), func(t *testing.T) {
+			t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", t.TempDir())
+			width := core.Points(1180)
+			if platform == core.OSAndroid {
+				width = 390
+			}
+			tracks := favoriteTracks(minSongBrowseCount + 5)
+			r := route{page: pageSearch, query: "Favorite", kind: music.SearchTracks}
+			var a *app
+			ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a = newApp(cx)
+				a.route.Set(r)
+				a.searches[r] = &searchData{loaded: true, res: music.SearchResult{Tracks: tracks}}
+				return a.searchPage(cx, a.palette(cx), r)
+			}, nsgotest.Size(width, 780), nsgotest.Environment(core.Environment{Locale: "zh-CN", OS: platform}))
+			ui.Find(`text:"Favorite 001"`)
+			if ui.Exists("id:song-list-controls") || ui.Exists("id:song-list-search") || ui.Exists("id:song-list-sort") || ui.Exists("id:song-index") {
+				t.Fatal("search results showed song list filter, sort controls, or letter index")
 			}
 		})
 	}

@@ -107,34 +107,14 @@ func (a *app) phoneSearchResults(cx *core.Scope, p palette, r route, d *searchDa
 				})
 			},
 		}
-		if r.kind != music.SearchTracks {
-			return list
+		if r.kind == music.SearchTracks {
+			songs := a.trackRows(p, func() *songRows {
+				d.revision.Get()
+				return &songRows{tracks: d.res.Tracks}
+			}, songListOptions{covers: true})
+			list.Count, list.Key, list.Row = songs.Count, songs.Key, songs.Row
 		}
-		options := songListOptions{covers: true, originalLabel: i18n.T("Search Order")}
-		b := a.newSongBrowser(cx, a.songKey(r, options), func() []music.Track { d.revision.Get(); return d.res.Tracks }, options)
-		songs := a.trackRows(p, b.rows.Get, songListOptions{covers: true})
-		list.Ref, list.Count, list.Key, list.Row = b.listRef, songs.Count, songs.Key, songs.Row
-		loadMore := list.OnLoadMore
-		list.OnLoadMore = func() {
-			if b.query.GetUntracked() == "" {
-				loadMore()
-			}
-		}
-		list.Header = nil
-		return songIndexViewportFor(p, func(cx *core.Scope, v *songIndexViewport) core.Node {
-			v.scroll = b.listRef
-			b.registerIndex(cx, v, false)
-			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
-				core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Top: 8, Left: 16, Right: 16}}, Children: []core.Node{
-					a.searchHeader(p, r),
-					core.Show{When: func() bool {
-						d.revision.Get()
-						return len(d.res.Tracks) > 0
-					}, Then: func(*core.Scope) core.Node { return b.controls(p, v, false, options) }},
-				}},
-				list,
-			}}
-		})
+		return list
 	})
 }
 

@@ -35,6 +35,16 @@ func (t SongTitle) Compare(other SongTitle) int {
 	return cmp.Compare(t.value, other.value)
 }
 
+func (t SongTitle) CompareDesc(other SongTitle) int {
+	if t.Letter == "#" && other.Letter != "#" {
+		return 1
+	}
+	if t.Letter != "#" && other.Letter == "#" {
+		return -1
+	}
+	return cmp.Compare(other.value, t.value)
+}
+
 // SongSearch indexes a song's title, artist credits and album independently
 // so concatenated pinyin or initials cannot span two metadata fields.
 type SongSearch struct {
