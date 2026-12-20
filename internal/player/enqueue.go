@@ -97,7 +97,7 @@ func (p *Player) RemoveQueueTrack(at int) {
 		if at == len(p.order) {
 			at = 0
 		}
-		p.loadSkipping(at, 0, stay, p.playing, 0)
+		p.loadSkipping(at, 0, stay, p.playing, 0, false)
 		return
 	}
 	if at < p.at {

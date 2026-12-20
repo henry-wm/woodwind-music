@@ -8,44 +8,43 @@ import (
 	"github.com/HengWh/woodwind-music/internal/music"
 )
 
-func TestPlaybackSpeedRestoresPausedSession(t *testing.T) {
+func TestPlaybackSpeedResetsOnTrackSwitchAndRestart(t *testing.T) {
 	p, output, ch := newNativeTest()
 	t.Cleanup(p.Close)
 	output.autoLoad = true
-	p.SetSpeed(1.5)
 	p.PlayQueue([]music.Track{{ID: "one"}, {ID: "two"}}, 0)
 	nativeUntil(t, ch, p.Ready)
-	if output.speed != 1.5 {
+	p.SetSpeed(1.5)
+	if p.Speed() != 1.5 || output.speed != 1.5 {
 		t.Fatal("loaded output lost its playback rate")
 	}
 	p.Next()
 	nativeUntil(t, ch, p.Ready)
-	if output.speed != 1.5 {
-		t.Fatal("track change reset speed")
+	if p.Speed() != 1 || output.speed != 1 {
+		t.Fatalf("track change did not reset speed: player=%v output=%v", p.Speed(), output.speed)
 	}
 	p.TogglePlay()
 	p.Seek(time.Second)
 	p.SetSpeed(0.75)
 	session, ok := p.Session()
-	if !ok || session.Speed != 0.75 || session.Position != 1000 {
-		t.Fatalf("session: %+v", session)
+	if !ok || session.Speed != 0 || session.Position != 1000 {
+		t.Fatalf("session should not persist speed: %+v", session)
 	}
+	// Restoring any session (even legacy ones with Speed set) resets speed to 1x.
+	session.Speed = 0.75
 	p.Restore(session)
 	nativeUntil(t, ch, p.Ready)
-	if p.Speed() != 0.75 || output.speed != 0.75 || !output.paused || p.Playing() || p.Position() != time.Second {
-		t.Fatal("restore lost speed, pause state or source position")
+	if p.Speed() != 1 || output.speed != 1 || !output.paused || p.Playing() || p.Position() != time.Second {
+		t.Fatalf("restore should reset speed while preserving pause and position: speed=%v out=%v paused=%t pos=%v",
+			p.Speed(), output.speed, output.paused, p.Position())
 	}
 }
 
-func TestPlaybackSpeedNativeAndRepeat(t *testing.T) {
+func TestPlaybackSpeedSingleRepeatKeepsSpeedUntilManualSwitch(t *testing.T) {
 	p, out, ch := newNativeTest()
 	t.Cleanup(p.Close)
-	p.SetSpeed(1.75)
-	p.PlayQueue([]music.Track{{ID: "one"}}, 0)
+	p.PlayQueue([]music.Track{{ID: "one"}, {ID: "two"}}, 0)
 	nativeUntil(t, ch, func() bool { return out.source != "" })
-	if out.speed != 1.75 {
-		t.Fatal("native open lost speed")
-	}
 	out.events.Loaded(time.Minute)
 	nativeUntil(t, ch, p.Ready)
 	p.TogglePlay()
@@ -59,8 +58,36 @@ func TestPlaybackSpeedNativeAndRepeat(t *testing.T) {
 	before := p.native
 	out.events.Ended()
 	nativeUntil(t, ch, func() bool { return p.native != before && out.source != "" })
-	if out.speed != 0.5 || out.paused {
-		t.Fatal("single repeat did not retain speed")
+	if p.Speed() != 0.5 || out.speed != 0.5 || out.paused {
+		t.Fatalf("single repeat did not retain speed: player=%v out=%v paused=%t", p.Speed(), out.speed, out.paused)
+	}
+	// Manually switching tracks still resets speed even while in single loop mode.
+	before = p.native
+	p.Next()
+	nativeUntil(t, ch, func() bool { return p.native != before && out.source != "" })
+	if p.Speed() != 1 || out.speed != 1 {
+		t.Fatalf("manual Next in single loop did not reset speed: player=%v out=%v", p.Speed(), out.speed)
+	}
+}
+
+func TestPlaybackSpeedResetsOnSeamlessPromotion(t *testing.T) {
+	p, _, ch := newNativeTest()
+	t.Cleanup(p.Close)
+	out := &sequenceFixture{}
+	p.Native = out
+	p.PlayQueue([]music.Track{{ID: "a"}, {ID: "b"}}, 0)
+	nativeUntil(t, ch, func() bool { return out.opens == 1 })
+	out.events.Loaded(time.Minute)
+	nativeUntil(t, ch, func() bool { return out.entered != nil })
+	p.SetSpeed(1.5)
+	nativeUntil(t, ch, func() bool { return out.entered != nil })
+	if p.Speed() != 1.5 {
+		t.Fatalf("speed=%v, want 1.5", p.Speed())
+	}
+	out.entered(0)
+	nativeUntil(t, ch, func() bool { return p.Current().ID == "b" })
+	if p.Speed() != 1 {
+		t.Fatalf("seamless transition did not reset speed: got %v, want 1", p.Speed())
 	}
 }
 
