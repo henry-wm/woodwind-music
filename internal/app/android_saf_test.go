@@ -81,6 +81,8 @@ func testAndroidSAFLibrary(t *testing.T, existing bool) {
 		}
 		return dir, nil
 	}
+	// Wait for startup home load and initial scan so header buttons stay mounted during Press.
+	ui.WaitUntil(3*time.Second, func() bool { return !a.homeBusy && !a.local.Scanning() })
 	if existing {
 		a.local.Rescan()
 	} else {
@@ -133,9 +135,9 @@ func testAndroidSAFLibrary(t *testing.T, existing bool) {
 	revoked = true
 	a.local.Rescan()
 	ui.WaitUntil(3*time.Second, func() bool {
-		return !a.local.Scanning() && a.local.FolderError(treeURI) != nil
+		return !a.local.Scanning() && a.local.FolderError(treeURI) != nil &&
+			ui.Exists("text:Folder access lost. Remove and add it again.")
 	})
-	ui.Settle()
 	ui.Find("text:Folder access lost. Remove and add it again.")
 
 	// Removing the folder releases persisted permission.

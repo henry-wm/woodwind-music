@@ -67,6 +67,13 @@ func TestPlayHistoryMigratesAndSurvivesCacheCleanup(t *testing.T) {
 	}
 }
 
+func waitSourceSettled(ui *nsgotest.App, a *app, src music.Source) {
+	ui.WaitUntil(2*time.Second, func() bool {
+		return a.source() == src && !a.homeBusy && !a.playlistsBusy && !a.likedBusy &&
+			(!src.Can("account") || a.accountState(src).asked)
+	})
+}
+
 func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 	ui, a := startPhone(t)
 	src := makeDiscoverHomeSource(t, a.local)
@@ -101,7 +108,7 @@ func TestPhonePlayHistoryUpdatesAcrossSources(t *testing.T) {
 	}
 
 	a.post(func() { a.switchSource(src.Info().ID) })
-	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	waitSourceSettled(ui, a, src)
 	if a.route.GetUntracked().page != pageLibrary {
 		ui.Press("id:phone-tab-library")
 	}
@@ -168,7 +175,7 @@ func TestPhoneRecentShowsAccountHistoryWhenDeviceHistoryEmpty(t *testing.T) {
 		a.sources.items[src.Info().ID] = src
 		a.switchSource(src.Info().ID)
 	})
-	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	waitSourceSettled(ui, a, src)
 	ui.Press("id:phone-tab-library")
 	ui.Find("id:phone-recent-card >> text:暂无播放记录")
 	ui.Press("id:phone-recent")
@@ -192,7 +199,7 @@ func TestPhoneRecentKeepsDeviceHistoryWhenAccountHistoryFails(t *testing.T) {
 		a.switchSource(src.Info().ID)
 		a.recordPlay(music.Track{Source: local.ID, ID: "local-1", Name: "本机历史歌曲"})
 	})
-	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	waitSourceSettled(ui, a, src)
 	ui.Press("id:phone-tab-library")
 	ui.Press("id:phone-recent")
 	ui.WaitUntil(2*time.Second, func() bool {
@@ -224,9 +231,7 @@ func TestDesktopRecentlyPlayedMergesAccountHistory(t *testing.T) {
 		a.sources.items[id] = src
 		a.switchSource(id)
 	})
-	ui.WaitUntil(2*time.Second, func() bool {
-		return a.source() == src && !a.homeBusy && !a.playlistsBusy && !a.likedBusy
-	})
+	waitSourceSettled(ui, a, src)
 	src.mu.Lock()
 	recentCalls := src.calls["recent"]
 	src.mu.Unlock()
@@ -321,7 +326,7 @@ func TestPhoneRecentAutoFetchesMissingCovers(t *testing.T) {
 			Artists: []music.Artist{{Name: "木听风"}},
 		})
 	})
-	ui.WaitUntil(time.Second, func() bool { return a.source() == src })
+	waitSourceSettled(ui, a, src)
 	ui.Press("id:phone-tab-library")
 	ui.Press("id:phone-recent")
 	ui.WaitUntil(2*time.Second, func() bool {
