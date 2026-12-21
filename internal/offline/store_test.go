@@ -625,3 +625,28 @@ func TestDetectAudioID3PaddingAndFooter(t *testing.T) {
 		t.Fatal("HTML response was accepted as audio")
 	}
 }
+
+func TestRecordKeepsTrackIdentityWithoutName(t *testing.T) {
+	s := store(t, t.TempDir())
+	unnamed := music.Track{ID: "b", Source: "s"}
+	if err := s.Remember(unnamed, "Source"); err != nil {
+		t.Fatal(err)
+	}
+	r, ok := s.Get(unnamed)
+	if !ok {
+		t.Fatal("missing stored record")
+	}
+	got := s.Track(r)
+	if got.ID != "b" || got.Source != "s" {
+		t.Fatalf("stored track lost identity: %+v", got)
+	}
+	named := music.Track{ID: "b", Source: "s", Name: "Song B"}
+	if err := s.Remember(named, "Source"); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = s.Get(unnamed)
+	got = s.Track(r)
+	if got.ID != "b" || got.Source != "s" || got.Name != "Song B" {
+		t.Fatalf("stored track did not adopt full metadata: %+v", got)
+	}
+}

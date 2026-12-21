@@ -315,8 +315,26 @@ func (a *app) removePlugin(id string) {
 			a.installer.busy = true
 			a.bump()
 			cx := a.cx
+			var trash func(string) error
+			if cx != nil && cx.Env().OS() != core.OSAndroid {
+				ctx := cx.Context()
+				trash = func(path string) error {
+					done := make(chan error, 1)
+					cx.Post(func() {
+						trashPluginDir(cx, path, func(err error) {
+							done <- err
+						})
+					})
+					select {
+					case err := <-done:
+						return err
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
+			}
 			go func() {
-				err := p.Remove(func(path string) error { return trashPluginDir(cx, path) })
+				err := p.Remove(trash)
 				a.post(func() {
 					a.installer.busy = false
 					if err != nil {

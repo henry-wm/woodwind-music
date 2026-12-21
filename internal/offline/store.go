@@ -382,6 +382,9 @@ func (s *Store) record(t music.Track, name string) *Record {
 		r.Track = cleanTrack(t)
 		r.Track.StoredID = id
 		r.Legacy = false
+	} else if r.Track.ID == "" && t.ID != "" {
+		r.Track = cleanTrack(t)
+		r.Track.StoredID = id
 	}
 	if art := safeArtworkURL(t.Album.ImageURL); art != "" {
 		r.CoverURL = art

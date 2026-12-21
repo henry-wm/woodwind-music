@@ -53,15 +53,15 @@ var revealPluginDir = func(cx *core.Scope, dir string) {
 
 // trashPluginDir moves a removed plugin folder to the Trash on desktop when
 // available; returning an error lets plugin.Remove fall back to os.RemoveAll.
-var trashPluginDir = func(cx *core.Scope, dir string) error {
-	if cx == nil || cx.Env().OS() == core.OSAndroid {
-		return fmt.Errorf("no trash on this platform")
+// It runs on the graph goroutine.
+var trashPluginDir = func(cx *core.Scope, dir string, done func(error)) {
+	if cx == nil || !cx.HasTree() || cx.Env().OS() == core.OSAndroid {
+		done(fmt.Errorf("no trash on this platform"))
+		return
 	}
-	done := make(chan error, 1)
 	desktop.TrashFile(cx, dir, func(_ string, err error) {
-		done <- err
+		done(err)
 	})
-	return <-done
 }
 
 func pluginFrom(p *plugin.Plugin) (from, href string) {

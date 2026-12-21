@@ -806,3 +806,28 @@ export function suggest() { return ["ok"]; }
 		})
 	}
 }
+
+func TestDesktopPluginRemoveTrashesOnGraphGoroutine(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+	installDemo(t, dir)
+	var a *app
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = newApp(cx)
+		return a.view(cx)
+	}, nsgotest.Size(1180, 780), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Locale: "zh-CN"}))
+	t.Cleanup(a.closePlugins)
+	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && len(a.plugins) == 1 })
+	pluginDir := filepath.Join(a.pluginDir(), "demo")
+	ui.Post(func() {
+		a.installer.open = true
+		a.installer.remove = "demo"
+		a.bump()
+	})
+	ui.Settle()
+	ui.Press("id:plugin-remove-confirm")
+	ui.WaitUntil(2*time.Second, func() bool { return len(a.plugins) == 0 && !a.installer.busy })
+	if len(ui.TrashedFiles) != 1 || ui.TrashedFiles[0] != pluginDir {
+		t.Fatalf("trashed files = %v, want [%s]", ui.TrashedFiles, pluginDir)
+	}
+}

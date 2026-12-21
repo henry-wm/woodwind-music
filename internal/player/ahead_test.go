@@ -98,6 +98,23 @@ func TestNextSongComesInAhead(t *testing.T) {
 	}
 }
 
+// Even when prefetch finishes storing a nameless track before Next runs, the
+// cached record keeps its source and ID so playback stays on that track.
+func TestNextSongComesInAheadAfterCacheCompletes(t *testing.T) {
+	p, ch, src, q := servedQueue(t, "a", "b")
+	p.PlayQueue(q, 0)
+	settle(t, ch, p)
+	eventually(t, "the next song was not cached ahead", func() bool { return p.Library.Has(q[1]) })
+	p.Next()
+	settle(t, ch, p)
+	if p.Current().ID != "b" || p.Current().Source != "s" || p.Err() != "" || !p.Playing() {
+		t.Fatalf("on %+v, playing %v, err %q", p.Current(), p.Playing(), p.Err())
+	}
+	if asked, fetched := src.count(src.asked, "b"), src.count(src.fetched, "/b"); asked != 1 || fetched != 1 {
+		t.Errorf("b asked for %d times, fetched %d", asked, fetched)
+	}
+}
+
 // What was asked for ahead goes once it isn't next: the last song has nothing
 // after it, and the first again only with the queue repeating.
 func TestAheadFollowsWhatsNext(t *testing.T) {
