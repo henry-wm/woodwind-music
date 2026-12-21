@@ -521,7 +521,7 @@ func (p *Player) TogglePlay() {
 		p.remoteToggle()
 	case p.native != nil:
 		p.nativeToggle()
-	case p.loading:
+	case p.loading || p.playing:
 		p.playing = !p.playing
 		p.sync()
 	case len(p.order) > 0:

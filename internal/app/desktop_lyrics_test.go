@@ -88,6 +88,7 @@ func TestDesktopLyricsWindowLifetimeAndControls(t *testing.T) {
 		a.pl.Hold(time.Second)
 		return a.view(cx)
 	}, nsgotest.Size(1180, 780), nsgotest.Environment(core.Environment{OS: core.OSMacOS, Locale: "en"}))
+	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && !a.local.Scanning() })
 	ui.Press("id:bar-desktop-lyrics")
 	ui.WaitUntil(time.Second, func() bool { return a.lyricWindow != nil })
 	w := windows[0]
@@ -252,6 +253,7 @@ func TestDesktopLyricsNSGoPanelSurvivesMainWindowChanges(t *testing.T) {
 				cx.SetMainView(a.view)
 				main = desktop.MainWindow(cx)
 			}, nsgotest.Size(1180, 780), nsgotest.Environment(core.Environment{OS: platform, Locale: "en"}))
+			ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && !a.local.Scanning() })
 			ui.Press("id:bar-desktop-lyrics")
 			ui.WaitUntil(time.Second, func() bool { return a.lyricWindow != nil })
 			first := a.lyricWindow
