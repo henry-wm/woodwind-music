@@ -342,12 +342,12 @@ func (a *app) settingsGroupCard(p palette, g settingsGroupDef) core.Node {
 				row.Style.AlignItems = core.AlignCenter
 				row.Style.Gap = 12
 			case settingsChoice[string]:
-				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
+				control.Style = core.Style{MaxWidth: core.Pct(60), FlexShrink: core.Shrink(1)}
 				row.Children[len(row.Children)-1] = control
 				row.Style.Direction = core.Row
 				row.Style.AlignItems = core.AlignCenter
 			case settingsChoice[int]:
-				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
+				control.Style = core.Style{MaxWidth: core.Pct(60), FlexShrink: core.Shrink(1)}
 				row.Children[len(row.Children)-1] = control
 				row.Style.Direction = core.Row
 				row.Style.AlignItems = core.AlignCenter

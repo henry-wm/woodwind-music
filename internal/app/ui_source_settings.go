@@ -183,7 +183,7 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 		actions = append(actions, core.Dynamic(func(*core.Scope) core.Node {
 			a.readAccount()
 			switch {
-			case state.account != nil && p.Can("signOut"):
+			case !phone && state.account != nil && p.Can("signOut"):
 				return a.settingsAction(pal, i18n.T("Sign Out"), "plugin-signout-"+info.ID, a.signingIn || state.signingOut, func() {
 					a.signOutSource(p)
 				})
@@ -196,7 +196,12 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 		}))
 	}
 	actions = append(actions,
-		a.pluginMoreMenu(pal, p, enabled),
+		core.Dynamic(func(*core.Scope) core.Node {
+			if phone {
+				a.readAccount()
+			}
+			return a.pluginMoreMenu(pal, p, enabled, state)
+		}),
 		settingsSwitch{
 			palette:  pal,
 			Touch:    phone,
@@ -211,14 +216,12 @@ func (a *app) pluginSettingsCardRow(pal palette, p *plugin.Plugin) core.Node {
 	headerStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, MinHeight: core.Pt(28)}
 	actionsStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: core.NoShrink}
 	if phone {
-		headerStyle.Direction = core.Column
-		headerStyle.AlignItems = core.AlignStretch
 		headerStyle.Gap = 8
-		actionsStyle.Wrap = core.Wrap
-		actionsStyle.JustifyContent = core.JustifyEnd
+		actionsStyle.Gap = 6
 	}
 	header := core.View{
-		Style: headerStyle,
+		TestID: "plugin-header-" + info.ID,
+		Style:  headerStyle,
 		Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Column, Gap: 3}, Children: infoChildren},
 			core.View{Style: actionsStyle, Children: actions},
@@ -327,10 +330,15 @@ func (a *app) inlineUpdateConfirmView(pal palette, id string, pending *plugin.Pe
 	}
 }
 
-func (a *app) pluginMoreMenu(pal palette, p *plugin.Plugin, enabled bool) core.Node {
+func (a *app) pluginMoreMenu(pal palette, p *plugin.Plugin, enabled bool, state *sourceAccount) core.Node {
 	info := p.Info()
 	phone := a.settingsInMain && a.phoneLayout(a.cx)
 	var items []core.Node
+	if phone && enabled && state != nil && state.account != nil && p.Can("signOut") {
+		items = append(items, a.pluginMenuItem(pal, "plugin-signout-"+info.ID, i18n.T("Sign Out"), lucide.LogOut(), a.signingIn || state.signingOut, func() {
+			a.signOutSource(p)
+		}))
+	}
 	if p.Origin() != nil {
 		busy := a.installer.checked[info.ID] == checkChecking || a.installer.updating[info.ID]
 		items = append(items, a.pluginMenuItem(pal, "plugin-check-update-"+info.ID, i18n.T("Check for Updates"), lucide.RefreshCw(), busy, func() {
@@ -620,7 +628,7 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 			}
 			choiceStyle := core.Style{Width: core.Pt(240), MaxWidth: core.Pct(100)}
 			if phone {
-				choiceStyle = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
+				choiceStyle = core.Style{MaxWidth: core.Pct(60), FlexShrink: core.Shrink(1)}
 			}
 			return settingsChoice[string]{
 				palette:  pal,

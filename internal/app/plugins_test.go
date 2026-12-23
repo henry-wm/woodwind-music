@@ -858,12 +858,12 @@ func TestPhonePluginSettingsInlineAndCompactActions(t *testing.T) {
 		"permissions": {"network": ["api.example.com"]},
 		"settings": [
 			{"key": "mode", "label": "请求方式", "type": "select", "options": [
-				{"value": "auto", "label": "自动"},
-				{"value": "direct", "label": "直连"}
+				{"value": "auto", "label": "酷狗概念版 (默认)"},
+				{"value": "direct", "label": "酷狗音乐"}
 			]},
 			{"key": "vip", "label": "每日免费VIP", "type": "select", "options": [
-				{"value": "auto", "label": "自动领取"},
-				{"value": "off", "label": "关闭"}
+				{"value": "auto", "label": "开"},
+				{"value": "off", "label": "关"}
 			]},
 			{"key": "history", "label": "同步历史", "type": "boolean"}
 		]
@@ -872,6 +872,13 @@ func TestPhonePluginSettingsInlineAndCompactActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(plugDir, "index.js"), []byte(`export function account(){return {id:"u1",name:"Tester"}}; export function signOut(){}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dataDir := filepath.Join(dir, "plugin-data", "typed")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "settings.json"), []byte(`{"mode":"auto","vip":"off"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -887,8 +894,24 @@ func TestPhonePluginSettingsInlineAndCompactActions(t *testing.T) {
 		a.openSettings()
 		a.bump()
 	})
-	ui.WaitUntil(2*time.Second, func() bool { return ui.Exists("id:plugin-signout-typed") })
+	ui.WaitUntil(2*time.Second, func() bool { return ui.Exists("id:plugin-header-typed") && a.accountState(a.plugins[0]).account != nil })
+	ui.Settle()
 
+	// Header keeps title and controls on one row; Sign Out moves into the More menu on phone.
+	header := reviewBounds(ui.Find("id:plugin-header-typed"))
+	more := reviewBounds(ui.Find("id:plugin-more-typed"))
+	toggle := reviewBounds(ui.Find("id:plugin-enabled-typed"))
+	if ui.Exists("id:plugin-signout-typed") {
+		t.Fatal("phone plugin card should fold Sign Out into the More menu instead of adding a second action row")
+	}
+	if header.Size.Height > 54 || more.Origin.Y < header.Origin.Y || more.Origin.Y+more.Size.Height > header.Origin.Y+header.Size.Height+1 {
+		t.Fatalf("plugin header controls should stay in the top-right row: header=%+v more=%+v toggle=%+v", header, more, toggle)
+	}
+	ui.Press("id:plugin-more-typed")
+	ui.Find("id:plugin-signout-typed")
+	ui.Key("escape")
+
+	// Select triggers adapt to their label width, stay right-aligned, and vertically center dropdown items.
 	for _, key := range []string{"mode", "vip"} {
 		row := reviewBounds(ui.Find("id:plugin-setting-row-typed/" + key))
 		ctrl := reviewBounds(ui.Find("id:plugin-setting-typed/" + key))
@@ -898,14 +921,31 @@ func TestPhonePluginSettingsInlineAndCompactActions(t *testing.T) {
 		if absPoints(ctrl.Origin.Y-row.Origin.Y) > 6 {
 			t.Fatalf("plugin select setting %s control wrapped below label: row=%+v ctrl=%+v", key, row, ctrl)
 		}
+		if absPoints((ctrl.Origin.X+ctrl.Size.Width)-(row.Origin.X+row.Size.Width)) > 2 {
+			t.Fatalf("plugin select setting %s should align flush to the right edge: row=%+v ctrl=%+v", key, row, ctrl)
+		}
 	}
+	modeW := reviewBounds(ui.Find("id:plugin-setting-typed/mode")).Size.Width
+	vipW := reviewBounds(ui.Find("id:plugin-setting-typed/vip")).Size.Width
+	if vipW >= modeW-20 {
+		t.Fatalf("short select trigger should shrink to fit its label instead of using a fixed width: modeW=%g vipW=%g", modeW, vipW)
+	}
+	ui.Press("id:plugin-setting-typed/vip")
+	opt := ui.Find("id:plugin-setting-typed/vip-0")
+	if opt.Parent == nil {
+		t.Fatal("select option missing parent row")
+	}
+	optBounds, rowBounds := reviewBounds(opt), reviewBounds(opt.Parent)
+	optCenter := optBounds.Origin.Y + optBounds.Size.Height/2
+	rowCenter := rowBounds.Origin.Y + rowBounds.Size.Height/2
+	if absPoints(optCenter-rowCenter) > 2 {
+		t.Fatalf("dropdown option content is not vertically centered: opt=%+v row=%+v", optBounds, rowBounds)
+	}
+	ui.Key("escape")
+
 	boolRow := reviewBounds(ui.Find("id:plugin-setting-row-typed/history"))
 	if boolRow.Size.Height > 44 {
 		t.Fatalf("plugin boolean setting should fit on one compact row: row=%+v", boolRow)
-	}
-	signout := ui.Find("id:plugin-signout-typed").Frame.Size
-	if signout.Height < 32 || signout.Height > 40 || signout.Width > 160 {
-		t.Fatalf("plugin signout button size = %+v, want compact button", signout)
 	}
 }
 
