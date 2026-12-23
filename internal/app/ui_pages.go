@@ -730,6 +730,31 @@ func (a *app) playlistTrackMenu(tr music.Track, playlist string, index int) []co
 	return items
 }
 
+// phoneDetailIconButton renders a compact, unemphasized secondary icon action
+// beside the primary Play button in mobile detail headers.
+func (a *app) phoneDetailIconButton(p palette, id, label string, svg *core.SVG, color core.Color, disabled func() bool, onPress func()) core.Node {
+	return base.Button{
+		TestID:   id,
+		Label:    label,
+		Disabled: disabled,
+		OnPress: func(core.PressEvent) {
+			if onPress != nil {
+				onPress()
+			}
+		},
+		Style: core.Style{
+			Width:          core.Pt(38),
+			Height:         core.Pt(38),
+			FlexShrink:     core.NoShrink,
+			CornerRadius:   19,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Active:         &core.Style{Background: p.hover},
+		},
+		Children: []core.Node{icon(svg, 18, color)},
+	}
+}
+
 // playButtons are the Play and Shuffle buttons of a page.
 func (a *app) playButtons(p palette, tracks func() []music.Track) core.Node {
 	play := func() {
@@ -747,9 +772,9 @@ func (a *app) playButtons(p palette, tracks func() []music.Track) core.Node {
 		}
 	}
 	if a.phoneLayout(a.cx) {
-		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-			base.Button{Label: i18n.T("Play"), Disabled: func() bool { return len(tracks()) == 0 }, OnPress: func(core.PressEvent) { play() }, Style: core.Style{FlexGrow: 1, Height: core.Pt(48), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8, CornerRadius: 24, Background: p.accent, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{icon(lucidePlay, 18, p.onAccent), text(i18n.T("Play"), 14, core.FontWeightSemibold, p.onAccent)}},
-			base.Button{Label: i18n.T("Shuffle"), Disabled: func() bool { return len(tracks()) == 0 }, OnPress: func(core.PressEvent) { shuffle() }, Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink, CornerRadius: 24, Background: p.sidebar, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}, Children: []core.Node{icon(lucideShuffle, 20, p.text)}},
+		return core.View{TestID: "phone-play-actions", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+			base.Button{TestID: "phone-action-play", Label: i18n.T("Play"), Disabled: func() bool { return len(tracks()) == 0 }, OnPress: func(core.PressEvent) { play() }, Style: core.Style{FlexGrow: 1, Height: core.Pt(38), Padding: core.Symmetric(0, 18), Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 6, CornerRadius: 19, Background: p.accent, Active: &core.Style{Opacity: core.Alpha(.8)}}, Children: []core.Node{icon(lucidePlay, 15, p.onAccent), text(i18n.T("Play"), 13, core.FontWeightSemibold, p.onAccent)}},
+			a.phoneDetailIconButton(p, "phone-action-shuffle", i18n.T("Shuffle"), lucideShuffle, p.muted, func() bool { return len(tracks()) == 0 }, shuffle),
 		}}
 	}
 	return core.View{Style: core.Style{Direction: core.Row, Gap: 10, Margin: core.Edges{Top: 10}}, Children: []core.Node{

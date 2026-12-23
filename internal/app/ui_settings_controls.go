@@ -38,8 +38,12 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 		title = s.Options[chosen].Label
 	}
 	height := core.Points(26)
+	itemHeight := core.Points(26)
+	triggerPad := core.Symmetric(0, 9)
 	if s.Touch {
-		height = 48
+		height = 36
+		itemHeight = 40
+		triggerPad = core.Edges{Left: 6, Right: 2}
 	}
 	fieldStyle := core.Style{Height: core.Pt(height), BorderWidth: 1, BorderColor: p.hairline, CornerRadius: 6, Background: p.hover, Hover: &core.Style{Background: p.press}, FocusVisible: &core.Style{OutlineWidth: 3, OutlineColor: ui.Alpha(p.accent, .25)}}
 	valueColor, align := p.text, core.TextAlignStart
@@ -79,13 +83,13 @@ func (s settingsChoice[T]) Render(cx *core.Scope) core.Node {
 		RootStyle: core.Style{FlexShrink: core.NoShrink}.Merge(s.Style),
 		Style:     fieldStyle,
 		Trigger: core.View{Style: core.Style{FlexGrow: 1, Direction: core.Row, AlignItems: core.AlignCenter,
-			Padding: core.Symmetric(0, 9), Gap: 8}, Children: []core.Node{
+			Padding: triggerPad, Gap: 6}, Children: []core.Node{
 			core.Text{Content: title, MaxLines: 1, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: valueColor, TextAlign: align}},
 			icon(lucideChevronDown, 11, p.muted),
 		}},
 		PopupStyle: popupStyle, BackdropStyle: core.Style{Background: core.RGBA(0x000000, .45)},
 		ListStyle: listStyle,
-		ItemStyle: core.Style{MinHeight: core.Pt(height), Padding: core.Symmetric(3, 7), CornerRadius: 5,
+		ItemStyle: core.Style{MinHeight: core.Pt(itemHeight), Padding: core.Symmetric(3, 7), CornerRadius: 5,
 			Focus: &core.Style{Background: p.accent, Color: p.onAccent}, Color: p.text},
 		RenderItem: func(e base.SelectEntry) core.Node {
 			check := core.Color(0)
@@ -120,7 +124,7 @@ func (s settingsSwitch) Render(cx *core.Scope) core.Node {
 	p := s.palette
 	minHeight := core.Points(0)
 	if s.Touch {
-		minHeight = 48
+		minHeight = 34
 	}
 	return base.Switch{Checked: s.Checked, OnChange: s.OnChange, Disabled: s.Disabled, Label: s.Label, TestID: s.TestID,
 		Style: core.Style{MinHeight: core.Pt(minHeight), JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink, Padding: core.Symmetric(4, 0),

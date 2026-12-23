@@ -360,7 +360,7 @@ func (a *app) pluginMoreMenu(pal palette, p *plugin.Plugin, enabled bool) core.N
 
 	side := core.Points(28)
 	if phone {
-		side = 48
+		side = 36
 	}
 	return base.Menu{
 		TestID: "plugin-more-" + info.ID,
@@ -464,7 +464,7 @@ func (a *app) pluginPermissionsView(pal palette, p *plugin.Plugin) core.Node {
 		rowStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}
 		if a.settingsInMain && a.phoneLayout(a.cx) {
 			rowStyle.Direction = core.Column
-			rowStyle.AlignItems = core.AlignStretch
+			rowStyle.AlignItems = core.AlignStart
 			rowStyle.Gap = 8
 		}
 		children = append(children, core.View{
@@ -507,7 +507,7 @@ func (a *app) sourceSettingView(pal palette, p *plugin.Plugin, st music.Setting)
 	}
 	inputHeight := core.Points(34)
 	if a.settingsInMain && a.phoneLayout(a.cx) {
-		inputHeight = 44
+		inputHeight = 36
 	}
 	commit := func() {
 		if *draft != a.pendingPluginSetting(p, st.Key) {
@@ -573,61 +573,89 @@ func (a *app) typedSourceSettingView(pal palette, p *plugin.Plugin, st music.Set
 	var children []core.Node
 	switch st.Type {
 	case "boolean":
-		children = append(children, core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
-			Children: []core.Node{
-				settingsSwitch{
-					palette:  pal,
-					Touch:    phone,
-					Label:    st.Label,
-					TestID:   testID,
-					Checked:  func() bool { draft.read(); return draft.value == "true" },
-					Disabled: func() bool { draft.read(); return draft.saving },
-					OnChange: func(on bool) {
-						draft.value = strconv.FormatBool(on)
-						a.keepTypedSetting(p, st.Key, draft)
-					},
-				},
-				core.Text{Content: st.Label, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
+		sw := settingsSwitch{
+			palette:  pal,
+			Touch:    phone,
+			Label:    st.Label,
+			TestID:   testID,
+			Checked:  func() bool { draft.read(); return draft.value == "true" },
+			Disabled: func() bool { draft.read(); return draft.saving },
+			OnChange: func(on bool) {
+				draft.value = strconv.FormatBool(on)
+				a.keepTypedSetting(p, st.Key, draft)
 			},
-		})
+		}
+		if phone {
+			children = append(children, core.View{
+				TestID: "plugin-setting-row-" + id + "/" + st.Key,
+				Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(36)},
+				Children: []core.Node{
+					core.Text{Content: st.Label, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: pal.text}},
+					sw,
+				},
+			})
+		} else {
+			children = append(children, core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+				Children: []core.Node{
+					sw,
+					core.Text{Content: st.Label, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
+				},
+			})
+		}
 	case "select":
-		children = append(children,
-			core.Text{Content: st.Label, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
-			core.Dynamic(func(*core.Scope) core.Node {
-				draft.read()
-				options := make([]ui.Option[string], 0, len(st.Options)+1)
-				found := false
-				for _, opt := range st.Options {
-					options = append(options, ui.Option[string]{Value: opt.Value, Label: opt.Label})
-					if opt.Value == draft.value {
-						found = true
-					}
+		choice := core.Dynamic(func(*core.Scope) core.Node {
+			draft.read()
+			options := make([]ui.Option[string], 0, len(st.Options)+1)
+			found := false
+			for _, opt := range st.Options {
+				options = append(options, ui.Option[string]{Value: opt.Value, Label: opt.Label})
+				if opt.Value == draft.value {
+					found = true
 				}
-				if !found {
-					legacyLabel := fmt.Sprintf("%s [%s]", i18n.T("Current value"), draft.value)
-					options = append([]ui.Option[string]{{Value: draft.value, Label: legacyLabel}}, options...)
-				}
-				return settingsChoice[string]{
-					palette:  pal,
-					Touch:    phone,
-					Label:    st.Label,
-					TestID:   testID,
-					Options:  options,
-					Value:    func() string { return draft.value },
-					Disabled: func() bool { return draft.saving },
-					OnChange: func(v string) {
-						draft.value = v
-						a.keepTypedSetting(p, st.Key, draft)
-					},
-					Style: core.Style{Width: core.Pt(240), MaxWidth: core.Pct(100)},
-				}
-			}),
-		)
+			}
+			if !found {
+				legacyLabel := fmt.Sprintf("%s [%s]", i18n.T("Current value"), draft.value)
+				options = append([]ui.Option[string]{{Value: draft.value, Label: legacyLabel}}, options...)
+			}
+			choiceStyle := core.Style{Width: core.Pt(240), MaxWidth: core.Pct(100)}
+			if phone {
+				choiceStyle = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
+			}
+			return settingsChoice[string]{
+				palette:  pal,
+				Touch:    phone,
+				Label:    st.Label,
+				TestID:   testID,
+				Options:  options,
+				Value:    func() string { return draft.value },
+				Disabled: func() bool { return draft.saving },
+				OnChange: func(v string) {
+					draft.value = v
+					a.keepTypedSetting(p, st.Key, draft)
+				},
+				Style: choiceStyle,
+			}
+		})
+		if phone {
+			children = append(children, core.View{
+				TestID: "plugin-setting-row-" + id + "/" + st.Key,
+				Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, MinHeight: core.Pt(36)},
+				Children: []core.Node{
+					core.Text{Content: st.Label, MaxLines: 2, Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: pal.text}},
+					choice,
+				},
+			})
+		} else {
+			children = append(children,
+				core.Text{Content: st.Label, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
+				choice,
+			)
+		}
 	case "password":
 		inputHeight := core.Points(34)
 		if phone {
-			inputHeight = 44
+			inputHeight = 36
 		}
 		children = append(children,
 			core.Text{Content: st.Label, Style: core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: pal.text}},
@@ -801,10 +829,12 @@ func (a *app) savePluginSetting(p *plugin.Plugin, key, value string, done func(e
 
 func (a *app) settingsPrimaryAction(p palette, label, testID string, disabled bool, onPress func()) core.Node {
 	bg, fg := p.accent, p.onAccent
-	style := core.Style{Padding: core.Symmetric(4, 10), CornerRadius: 7, Background: bg}
+	style := core.Style{Padding: core.Symmetric(4, 10), CornerRadius: 7, Background: bg, FlexShrink: core.NoShrink}
 	fontSize := core.Points(12)
 	if a.phoneLayout(a.cx) {
-		style.MinHeight = core.Pt(48)
+		style.MinHeight = core.Pt(34)
+		style.Padding = core.Symmetric(6, 12)
+		style.CornerRadius = 8
 		style.AlignItems = core.AlignCenter
 		style.JustifyContent = core.JustifyCenter
 		fontSize = phoneFontBody

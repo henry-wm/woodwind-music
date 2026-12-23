@@ -165,14 +165,6 @@ func (a *app) playlistHero(p palette, pl *music.Playlist, visible func() []music
 		details = append(details, core.Text{Content: strings.Join(strings.Fields(description), " "), MaxLines: 2,
 			Style: core.Style{FontSize: 12.5, Color: p.muted, LineHeightMultiple: 1.45, Margin: core.Edges{Top: 2}}})
 	}
-	var actions []core.Node
-	if a.disk != nil && a.source() != a.local && len(pl.Tracks) > 0 {
-		actions = append(actions, a.settingsAction(p, i18n.T("Keep Offline"), "playlist-keep-offline", false, func() { a.pinTracks(pl.Tracks, "") }))
-	}
-	if len(pl.Tracks) > 0 || !a.phoneLayout(a.cx) {
-		play := a.playButtons(p, visible).(core.View)
-		actions = append(actions, play.Children...)
-	}
 	own := pl.Mine
 	for _, list := range a.mine {
 		if list.ID == pl.ID && list.Mine {
@@ -180,6 +172,49 @@ func (a *app) playlistHero(p palette, pl *music.Playlist, visible func() []music
 			break
 		}
 	}
+	if a.phoneLayout(a.cx) {
+		var phoneActions []core.Node
+		if len(pl.Tracks) > 0 {
+			play := a.playButtons(p, visible).(core.View)
+			phoneActions = append(phoneActions, play.Children...)
+		}
+		if a.disk != nil && a.source() != a.local && len(pl.Tracks) > 0 {
+			phoneActions = append(phoneActions, a.phoneDetailIconButton(p, "playlist-keep-offline", i18n.T("Keep Offline"), lucideDownload, p.muted, nil, func() { a.pinTracks(pl.Tracks, "") }))
+		}
+		if a.can("savePlaylist") && !own {
+			saved := a.playlistSaved(*pl)
+			glyph, label, color := lucideBookmark, i18n.TC("Save", "library"), p.muted
+			if saved {
+				glyph, label, color = lucideBookmarkCheck, i18n.T("Saved"), p.accent
+			}
+			phoneActions = append(phoneActions, a.phoneDetailIconButton(p, "playlist-save", label, glyph, color, nil, func() { a.setPlaylistSaved(pl.ID, !saved) }))
+		}
+		if items := a.playlistMenu(*pl); len(items) > 0 {
+			phoneActions = append(phoneActions, a.phoneDetailIconButton(p, "phone-playlist-more", i18n.T("More"), lucideMore, p.muted, nil, func() { a.phonePlaylist = pl.ID; a.openPhoneSheet("playlist") }))
+		}
+		children := []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
+				core.View{TestID: "playlist-cover", Style: core.Style{Width: core.Pt(112), Height: core.Pt(112), FlexShrink: core.NoShrink, CornerRadius: 14, Overflow: core.Hidden}, Children: []core.Node{a.cover(p, pl.ImageURL, 112, 14)}},
+				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
+					text(i18n.T("Playlist"), 11, core.FontWeightMedium, p.muted), core.Text{TestID: "playlist-title", Content: pl.Name, MaxLines: 3, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.2, Color: p.text}}, text(strings.Join(meta, " · "), 12, core.FontWeightNormal, p.muted),
+				}},
+			}},
+			core.Show{When: func() bool { return strings.TrimSpace(pl.Description) != "" }, Then: func(*core.Scope) core.Node {
+				return core.Text{Content: strings.Join(strings.Fields(pl.Description), " "), MaxLines: 2, Style: core.Style{FontSize: 12, Color: p.muted, LineHeightMultiple: 1.4}}
+			}},
+		}
+		if len(phoneActions) > 0 {
+			children = append(children, core.View{TestID: "phone-playlist-actions", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4}, Children: phoneActions})
+		}
+		return core.View{TestID: "playlist-header", Style: core.Style{Gap: 14, Margin: core.Edges{Top: 8, Bottom: 18}}, Children: children}
+	}
+
+	var actions []core.Node
+	if a.disk != nil && a.source() != a.local && len(pl.Tracks) > 0 {
+		actions = append(actions, a.settingsAction(p, i18n.T("Keep Offline"), "playlist-keep-offline", false, func() { a.pinTracks(pl.Tracks, "") }))
+	}
+	play := a.playButtons(p, visible).(core.View)
+	actions = append(actions, play.Children...)
 	if a.can("savePlaylist") && !own {
 		saved := a.playlistSaved(*pl)
 		glyph, label := lucidePlus, i18n.TC("Save", "library")
@@ -190,30 +225,12 @@ func (a *app) playlistHero(p palette, pl *music.Playlist, visible func() []music
 		button.TestID = "playlist-save"
 		actions = append(actions, button)
 	}
-	if a.phoneLayout(a.cx) {
-		if items := a.playlistMenu(*pl); len(items) > 0 {
-			actions = append(actions, a.phoneIcon(p, "phone-playlist-more", i18n.T("More"), lucideMore, p.muted, func() { a.phonePlaylist = pl.ID; a.openPhoneSheet("playlist") }))
-		}
-	} else {
-		if items := a.playlistDesktopMenu(*pl, false); len(items) > 0 {
-			actions = append(actions, ui.Menu{TestID: "playlist-more", Trigger: ui.Button{Label: i18n.T("More"), Variant: ui.ButtonGhost, Side: 34},
-				Face: icon(lucideMore, 18, p.muted), Children: items})
-		}
+	if items := a.playlistDesktopMenu(*pl, false); len(items) > 0 {
+		actions = append(actions, ui.Menu{TestID: "playlist-more", Trigger: ui.Button{Label: i18n.T("More"), Variant: ui.ButtonGhost, Side: 34},
+			Face: icon(lucideMore, 18, p.muted), Children: items})
 	}
 	if len(actions) > 0 {
 		details = append(details, core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 10, Margin: core.Edges{Top: 10}}, Children: actions})
-	}
-	if a.phoneLayout(a.cx) {
-		return core.View{TestID: "playlist-header", Style: core.Style{Gap: 14, Margin: core.Edges{Top: 8, Bottom: 18}}, Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16}, Children: []core.Node{
-				core.View{TestID: "playlist-cover", Style: core.Style{Width: core.Pt(112), Height: core.Pt(112), FlexShrink: core.NoShrink, CornerRadius: 14, Overflow: core.Hidden}, Children: []core.Node{a.cover(p, pl.ImageURL, 112, 14)}},
-				core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 8}, Children: []core.Node{
-					text(i18n.T("Playlist"), 11, core.FontWeightMedium, p.muted), core.Text{TestID: "playlist-title", Content: pl.Name, MaxLines: 3, Style: core.Style{FontSize: phoneFontTitle, FontWeight: core.FontWeightSemibold, LineHeightMultiple: 1.2, Color: p.text}}, text(strings.Join(meta, " · "), 12, core.FontWeightNormal, p.muted),
-				}},
-			}}, core.Show{When: func() bool { return strings.TrimSpace(pl.Description) != "" }, Then: func(*core.Scope) core.Node {
-				return core.Text{Content: strings.Join(strings.Fields(pl.Description), " "), MaxLines: 2, Style: core.Style{FontSize: 12, Color: p.muted, LineHeightMultiple: 1.4}}
-			}}, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: actions},
-		}}
 	}
 
 	coverURL := a.playlistCoverURL(*pl)

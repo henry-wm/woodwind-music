@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -127,6 +128,8 @@ func TestPhoneNavigationPressFeedback(t *testing.T) {
 					t.Fatalf("%s should keep its accessible name with an icon-only display", id)
 				}
 				indicator := "id:" + item.id + "-icon"
+				glyph := "id:" + item.id + "-glyph"
+				unselectedOps := append([]core.DrawOp(nil), ui.Find(glyph).Ops...)
 				if ui.Find(indicator).Style.Background != 0 {
 					t.Fatalf("%s highlighted an unselected tab", id)
 				}
@@ -143,8 +146,11 @@ func TestPhoneNavigationPressFeedback(t *testing.T) {
 				if !tab.Props.Selected || tab.Style.Opacity != 1 {
 					t.Fatalf("%s did not switch to the selected state at full opacity after release", id)
 				}
-				if tab.Style.Background != 0 || ui.Find(indicator).Style.Background == 0 {
-					t.Fatalf("%s should highlight only the icon", id)
+				if tab.Style.Background != 0 || ui.Find(indicator).Style.Background != 0 {
+					t.Fatalf("%s should not render a selected background behind the icon", id)
+				}
+				if reflect.DeepEqual(ui.Find(glyph).Ops, unselectedOps) {
+					t.Fatalf("%s should change icon color when selected", id)
 				}
 			}
 		})
@@ -511,7 +517,22 @@ func TestPhonePlayerUnifiedMenuAndLyricsTapToggle(t *testing.T) {
 	ui.Settle()
 
 	// Cover <-> Lyrics toggle via tapping cover and tapping lyrics (line, header, empty).
-	ui.Find("id:np-cover")
+	cover := reviewBounds(ui.Find("id:np-cover"))
+	coverLyric := reviewBounds(ui.Find("id:np-cover-lyric"))
+	if coverLyric.Origin.Y < cover.Origin.Y+cover.Size.Height {
+		t.Fatalf("cover lyric should appear below the cover: cover=%+v lyric=%+v", cover, coverLyric)
+	}
+	if got := ui.Find("id:np-cover-lyric-text").Text; got != "第一句歌词" {
+		t.Fatalf("cover lyric text = %q, want %q", got, "第一句歌词")
+	}
+	a.post(func() {
+		a.pl.Hold(12 * time.Second)
+		a.tick.Update(func(n int) int { return n + 1 })
+	})
+	ui.Settle()
+	if got := ui.Find("id:np-cover-lyric-text").Text; got != "第二句歌词" {
+		t.Fatalf("cover lyric text after seek = %q, want %q", got, "第二句歌词")
+	}
 	ui.Press("id:np-cover")
 	ui.Find("id:lyrics-list")
 	ui.Advance(time.Second)
@@ -562,5 +583,58 @@ func TestPhonePlayerUnifiedMenuAndLyricsTapToggle(t *testing.T) {
 	}
 	if r := a.route.GetUntracked(); r.page != pageComments || r.id != track.ID {
 		t.Fatalf("comments route = %+v, want pageComments for %q", r, track.ID)
+	}
+}
+
+func TestPhonePlaylistAndLikedActionsEmphasizePlay(t *testing.T) {
+	ui, a := startPhone(t)
+	src := &phonePolishSource{Source: a.local, caps: map[string]bool{
+		"liked": true, "playlists": true, "savePlaylist": true,
+	}}
+	track := music.Track{ID: "pl-1", Source: src.Info().ID, Name: "山风", Duration: 180000}
+	pl := &music.Playlist{ID: "remote-1", Name: "秋日歌单", Tracks: []music.Track{track}, TrackCount: 1}
+	a.post(func() {
+		a.sources.items[src.Info().ID] = src
+		a.active = src
+		a.playlists[pl.ID] = &playlistData{playlist: pl}
+		a.liked = []music.Track{track}
+		a.route.Set(route{page: pagePlaylist, id: pl.ID, src: src.Info().ID})
+		a.bump()
+	})
+	ui.Settle()
+
+	play := ui.Find("id:phone-action-play")
+	if play.Style.Background == 0 {
+		t.Fatal("mobile playlist Play button should keep a prominent background")
+	}
+	if play.Frame.Size.Height != 38 {
+		t.Fatalf("mobile playlist Play height = %g, want 38", play.Frame.Size.Height)
+	}
+	for _, id := range []string{"phone-action-shuffle", "playlist-keep-offline", "playlist-save"} {
+		btn := ui.Find("id:" + id)
+		if btn.Style.Background != 0 {
+			t.Fatalf("secondary playlist action %s should not have a prominent background", id)
+		}
+		if btn.Frame.Size.Height != 38 || btn.Frame.Size.Width != 38 {
+			t.Fatalf("secondary playlist action %s size = %+v, want 38x38", id, btn.Frame.Size)
+		}
+		if reviewBounds(btn).Origin.X <= reviewBounds(play).Origin.X {
+			t.Fatalf("secondary playlist action %s should follow Play: play=%+v btn=%+v", id, reviewBounds(play), reviewBounds(btn))
+		}
+	}
+
+	a.post(func() {
+		a.route.Set(route{page: pageLiked, src: src.Info().ID})
+		a.bump()
+	})
+	ui.Settle()
+
+	likedPlay := ui.Find("id:phone-action-play")
+	likedShuffle := ui.Find("id:phone-action-shuffle")
+	if likedPlay.Style.Background == 0 || likedPlay.Frame.Size.Height != 38 {
+		t.Fatalf("Liked Songs Play button style/height = bg:%v h:%g, want prominent 38pt", likedPlay.Style.Background, likedPlay.Frame.Size.Height)
+	}
+	if likedShuffle.Style.Background != 0 || likedShuffle.Frame.Size.Height != 38 {
+		t.Fatalf("Liked Songs Shuffle button style/height = bg:%v h:%g, want unemphasized 38pt", likedShuffle.Style.Background, likedShuffle.Frame.Size.Height)
 	}
 }

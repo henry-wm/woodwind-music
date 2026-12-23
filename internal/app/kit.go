@@ -100,6 +100,8 @@ var (
 	lucideImage         = lucide.Image()
 	lucideCamera        = lucide.Camera()
 	lucideRefreshCw     = lucide.RefreshCw()
+	lucideBookmark      = lucide.Bookmark()
+	lucideBookmarkCheck = lucide.BookmarkCheck()
 )
 
 func (a *app) palette(cx *core.Scope) palette {

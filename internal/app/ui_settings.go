@@ -331,12 +331,16 @@ func (a *app) settingsGroupCard(p palette, g settingsGroupDef) core.Node {
 			row.Style.AlignItems = core.AlignStretch
 			row.Style.Gap = 8
 			row.Style.Padding = core.Symmetric(10, 12)
-			// Short choices and switches stay beside their labels. Compound
-			// plugin controls and folder actions can use the whole next line.
+			// Short choices, switches and single action buttons stay beside their
+			// labels. Compound plugin controls and multi-button rows wrap below.
 			switch control := children[len(children)-1].(type) {
 			case settingsSwitch:
 				row.Style.Direction = core.Row
 				row.Style.AlignItems = core.AlignCenter
+			case base.Button:
+				row.Style.Direction = core.Row
+				row.Style.AlignItems = core.AlignCenter
+				row.Style.Gap = 12
 			case settingsChoice[string]:
 				control.Style = core.Style{Width: core.Pct(52), MaxWidth: core.Pt(190), FlexShrink: core.Shrink(1)}
 				row.Children[len(row.Children)-1] = control
@@ -725,10 +729,12 @@ func (a *app) clearCacheControl(p palette) core.Node {
 // has nothing to do.
 func (a *app) settingsAction(p palette, label, testID string, disabled bool, onPress func()) core.Node {
 	fg := p.text
-	style := core.Style{Padding: core.Symmetric(4, 10), CornerRadius: 7, Background: p.hover}
+	style := core.Style{Padding: core.Symmetric(4, 10), CornerRadius: 7, Background: p.hover, FlexShrink: core.NoShrink}
 	fontSize := core.Points(12)
 	if a.phoneLayout(a.cx) {
-		style.MinHeight = core.Pt(48)
+		style.MinHeight = core.Pt(34)
+		style.Padding = core.Symmetric(6, 12)
+		style.CornerRadius = 8
 		style.AlignItems = core.AlignCenter
 		style.JustifyContent = core.JustifyCenter
 		fontSize = phoneFontBody

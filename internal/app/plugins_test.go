@@ -210,8 +210,20 @@ func TestPhonePluginMarketplace(t *testing.T) {
 	if ui.Exists("id:plugin-catalog-install-kugou-lite") || ui.Exists("id:plugin-catalog-install-bilibili") {
 		t.Fatal("settings still offer preselected plugins")
 	}
-	if height := ui.Find("id:plugin-marketplace").Frame.Size.Height; height < 48 {
-		t.Errorf("marketplace has a %g-point touch target, want at least 48", height)
+	market := ui.Find("id:plugin-marketplace")
+	if market.Frame.Size.Height < 32 || market.Frame.Size.Height > 40 {
+		t.Errorf("marketplace button height = %g, want compact 32-40pt", market.Frame.Size.Height)
+	}
+	if market.Frame.Size.Width > 160 {
+		t.Errorf("marketplace button width = %g, should not stretch across the row", market.Frame.Size.Width)
+	}
+	feedInput := reviewBounds(ui.Find("id:plugin-feed-url"))
+	feedAdd := reviewBounds(ui.Find("id:plugin-feed-add"))
+	if feedAdd.Size.Height < 32 || feedAdd.Size.Height > 40 || feedAdd.Size.Width > 160 {
+		t.Errorf("feed subscribe button size = %+v, want compact button", feedAdd.Size)
+	}
+	if feedAdd.Origin.X <= feedInput.Origin.X || absPoints(feedAdd.Origin.Y-feedInput.Origin.Y) > 6 {
+		t.Errorf("feed subscribe button should stay on the same row as the URL input: input=%+v btn=%+v", feedInput, feedAdd)
 	}
 	ui.Press("id:plugin-marketplace")
 	if got := ui.OpenedURLs; len(got) != 1 || got[0] != "https://music.egoist.dev/zh/plugins/" {
@@ -275,8 +287,8 @@ func TestPhonePluginPageActionsHaveTouchTargets(t *testing.T) {
 			return d != nil && d.loaded
 		})
 		for _, id := range test.ids {
-			if height := ui.Find("id:" + id).Frame.Size.Height; height < 48 {
-				t.Errorf("%s has a %g-point touch target, want at least 48", id, height)
+			if height := ui.Find("id:" + id).Frame.Size.Height; height < 32 {
+				t.Errorf("%s has a %g-point touch target, want at least 32", id, height)
 			}
 		}
 	}
@@ -830,4 +842,76 @@ func TestDesktopPluginRemoveTrashesOnGraphGoroutine(t *testing.T) {
 	if len(ui.TrashedFiles) != 1 || ui.TrashedFiles[0] != pluginDir {
 		t.Fatalf("trashed files = %v, want [%s]", ui.TrashedFiles, pluginDir)
 	}
+}
+
+func TestPhonePluginSettingsInlineAndCompactActions(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("WOOD_WIND_MUSIC_DATA_DIR", dir)
+	plugDir := filepath.Join(dir, "plugins", "typed")
+	if err := os.MkdirAll(plugDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{
+		"id": "typed",
+		"name": "酷狗概念版",
+		"version": "1.0.0",
+		"permissions": {"network": ["api.example.com"]},
+		"settings": [
+			{"key": "mode", "label": "请求方式", "type": "select", "options": [
+				{"value": "auto", "label": "自动"},
+				{"value": "direct", "label": "直连"}
+			]},
+			{"key": "vip", "label": "每日免费VIP", "type": "select", "options": [
+				{"value": "auto", "label": "自动领取"},
+				{"value": "off", "label": "关闭"}
+			]},
+			{"key": "history", "label": "同步历史", "type": "boolean"}
+		]
+	}`
+	if err := os.WriteFile(filepath.Join(plugDir, "plugin.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(plugDir, "index.js"), []byte(`export function account(){return {id:"u1",name:"Tester"}}; export function signOut(){}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var a *app
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a = newApp(cx)
+		return a.view(cx)
+	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Locale: "zh-CN", SafeArea: core.Edges{Top: 24, Bottom: 24}}))
+	t.Cleanup(a.closePlugins)
+	ui.WaitUntil(2*time.Second, func() bool { return !a.homeBusy && len(a.plugins) == 1 })
+	a.post(func() {
+		a.settingsPage = "plugins"
+		a.openSettings()
+		a.bump()
+	})
+	ui.WaitUntil(2*time.Second, func() bool { return ui.Exists("id:plugin-signout-typed") })
+
+	for _, key := range []string{"mode", "vip"} {
+		row := reviewBounds(ui.Find("id:plugin-setting-row-typed/" + key))
+		ctrl := reviewBounds(ui.Find("id:plugin-setting-typed/" + key))
+		if row.Size.Height > 44 || ctrl.Size.Height > 40 {
+			t.Fatalf("plugin select setting %s should fit on one compact row: row=%+v ctrl=%+v", key, row, ctrl)
+		}
+		if absPoints(ctrl.Origin.Y-row.Origin.Y) > 6 {
+			t.Fatalf("plugin select setting %s control wrapped below label: row=%+v ctrl=%+v", key, row, ctrl)
+		}
+	}
+	boolRow := reviewBounds(ui.Find("id:plugin-setting-row-typed/history"))
+	if boolRow.Size.Height > 44 {
+		t.Fatalf("plugin boolean setting should fit on one compact row: row=%+v", boolRow)
+	}
+	signout := ui.Find("id:plugin-signout-typed").Frame.Size
+	if signout.Height < 32 || signout.Height > 40 || signout.Width > 160 {
+		t.Fatalf("plugin signout button size = %+v, want compact button", signout)
+	}
+}
+
+func absPoints(v core.Points) core.Points {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

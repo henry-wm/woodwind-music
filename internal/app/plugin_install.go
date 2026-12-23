@@ -984,14 +984,10 @@ func (a *app) pluginFeedsGroup() settingsGroupDef {
 			inputHeight := core.Points(34)
 			pad := core.Symmetric(12, 16)
 			if phone {
-				inputHeight = 44
+				inputHeight = 36
 				pad = core.Symmetric(10, 12)
 			}
 			rowStyle := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}
-			if phone {
-				rowStyle.Direction = core.Column
-				rowStyle.AlignItems = core.AlignStretch
-			}
 			label := i18n.T("Subscribe")
 			if a.installer.feedBusy {
 				label = i18n.T("Loading…")

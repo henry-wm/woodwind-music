@@ -8,6 +8,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/HengWh/woodwind-music/internal/i18n"
+	"github.com/HengWh/woodwind-music/internal/lyrics"
 )
 
 // The cover and lyrics occupy the same stage; controls stay within thumb reach.
@@ -73,11 +74,11 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 				return a.phonePlayerStatusText()
 			})
 			safe, size := cx.Env().SafeArea(), cx.Env().Window()
-			coverSize := min(size.Width-safe.Left-safe.Right-64, max(100, size.Height-safe.Top-safe.Bottom-308-core.Points(max(0, cx.Env().FontScale()-1))*100), 340)
+			coverSize := min(size.Width-safe.Left-safe.Right-64, max(96, size.Height-safe.Top-safe.Bottom-344-core.Points(max(0, cx.Env().FontScale()-1))*100), 340)
 			return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Padding: core.Edges{Left: 24, Right: 24, Bottom: 12}, Direction: core.Column}, Children: []core.Node{
 				core.View{TestID: "phone-player-stage", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Overflow: core.Hidden}, Children: []core.Node{
 					core.Show{When: lyrics.Get, Then: func(cx *core.Scope) core.Node { return a.lyricsPane(cx, white) }, Else: func(cx *core.Scope) core.Node {
-						return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+						return core.View{Style: core.Style{FlexGrow: 1, Direction: core.Column, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 14},
 							PanActivation: core.PanActivation{ActiveOffsetX: 24, FailOffsetY: 16}, OnPan: func(e core.PanEvent) {
 								if e.Phase == core.GestureEnded && (e.Translation.X > 60 || e.Translation.X < -60) {
 									lyrics.Set(true)
@@ -86,6 +87,7 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 								base.Button{TestID: "np-cover", Label: i18n.T("Lyrics"), OnPress: func(core.PressEvent) { lyrics.Set(true) },
 									Style: core.Style{Width: core.Pt(coverSize), Height: core.Pt(coverSize), CornerRadius: 20,
 										ShadowColor: core.RGBA(0x000000, 0.35), ShadowRadius: 30, ShadowOffset: core.Point{Y: 16}}, Children: []core.Node{a.cover(ink, tr.Album.ImageURL, coverSize, 20)}},
+								a.phoneCoverLyric(cx, func() { lyrics.Set(true) }),
 							}}
 					}},
 				}},
@@ -156,6 +158,57 @@ func (a *app) phoneNowPlaying(cx *core.Scope, p palette) core.Node {
 			}}
 		}),
 	}}
+}
+
+func (a *app) phoneCoverLyric(cx *core.Scope, openLyrics func()) core.Node {
+	words := a.currentLyrics(cx)
+	line := core.NewMemo(cx, func() string {
+		a.tick.Get()
+		w := words.Get()
+		if !w.loaded || len(w.lines) == 0 {
+			return ""
+		}
+		if i := lyrics.Index(w.lines, a.pl.Position()); i >= 0 {
+			return strings.TrimSpace(w.lines[i].Text)
+		}
+		for _, l := range w.lines {
+			if s := strings.TrimSpace(l.Text); s != "" {
+				return s
+			}
+		}
+		return ""
+	})
+	return base.Button{
+		TestID: "np-cover-lyric",
+		Label:  i18n.T("Lyrics"),
+		OnPress: func(core.PressEvent) {
+			if openLyrics != nil {
+				openLyrics()
+			}
+		},
+		Style: core.Style{
+			Width:          core.Pct(100),
+			MinHeight:      core.Pt(24),
+			FlexShrink:     core.NoShrink,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Padding:        core.Symmetric(2, 4),
+			Active:         &core.Style{Opacity: core.Alpha(0.75)},
+		},
+		Children: []core.Node{
+			core.Text{
+				TestID:      "np-cover-lyric-text",
+				ContentFunc: line.Get,
+				MaxLines:    1,
+				Style: core.Style{
+					Width:     core.Pct(100),
+					FontSize:  phoneFontSong,
+					Color:     core.RGBA(0xffffff, 0.8),
+					TextAlign: core.TextAlignCenter,
+				},
+			},
+		},
+	}
 }
 
 func (a *app) phonePlayerStatusText() string {

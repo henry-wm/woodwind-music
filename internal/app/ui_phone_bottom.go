@@ -103,15 +103,10 @@ func (a *app) phoneDestination(p palette, active *core.Memo[int], tab int, id, l
 				Active: &core.Style{Opacity: core.Alpha(0.72)},
 			}, Children: []core.Node{
 				core.View{TestID: id + "-icon", PointerEvents: core.PointerEventsNone, Style: core.Style{
-					Width: core.Pt(50), Height: core.Pt(36), CornerRadius: 18,
+					Width: core.Pt(50), Height: core.Pt(36),
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-				}, StyleFunc: func() core.Style {
-					if selected() {
-						return core.Style{Background: p.accent.Faded(.12)}
-					}
-					return core.Style{}
 				}, Children: []core.Node{
-					core.Icon{SVG: svg, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)},
+					core.Icon{TestID: id + "-glyph", SVG: svg, Style: core.Style{Width: core.Pt(22), Height: core.Pt(22)},
 						StyleFunc: func() core.Style {
 							if selected() {
 								return core.Style{Color: p.accent}
